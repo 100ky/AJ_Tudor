@@ -109,6 +109,17 @@ void main() {
       expect(prompt, contains('Když doporučení míří k faktům z profilu (práce a IT'));
     });
 
+    test('a student who does not understand gets a simpler question and a new topic always comes with one', () {
+      // Lekce 45: po dvou „nevím“ tutor řekl „Let's talk about something else instead!“ a skončil
+      for (final immersive in [false, true]) {
+        final prompt = SystemPromptBuilder.buildTutorPrompt(isImmersive: immersive);
+        expect(prompt, contains('KDYŽ STUDENT NEROZUMÍ NEBO NEVÍ, CO ŘÍCT'));
+        expect(prompt, contains('KDYŽ MĚNÍŠ TÉMA, v TOMTÉŽ tahu nové téma rovnou začni a polož k němu jednu'));
+        // V pohlcujícím režimu se do češtiny nepřekládá
+        expect(prompt.contains('Těžké slovo z otázky mu klidně přelož do češtiny'), !immersive);
+      }
+    });
+
     test('errors from past lessons are marked as past so the tutor does not correct them now', () {
       final prompt = SystemPromptBuilder.buildTutorPrompt(
         targetLevel: 'B1',
@@ -137,7 +148,7 @@ void main() {
       expect(promptWithBriefing.contains('A2 – Waystage'), true);
       expect(promptWithBriefing.contains('B1 – Threshold'), true);
       expect(promptWithBriefing.contains('B2 – Vantage'), true);
-      expect(promptWithBriefing.contains('MEMORY PRUNING (Zapomínání):'), true);
+      expect(promptWithBriefing.contains('ZVLÁDNUTÉ CHYBY (`resolvedErrors`):'), true);
       expect(promptWithBriefing.contains('SEBE-REFLEXE TUTORA (Self-Correction):'), true);
       expect(promptWithBriefing.contains('EXTRAKCE NOVÝCH OSOBNÍCH FAKTŮ O STUDENTOVI ("O MNĚ")'), true);
       expect(promptWithBriefing.contains('Celá správná vzorová anglická věta'), true);
@@ -180,6 +191,17 @@ void main() {
       final topic = (schema['properties'] as Map)['topics']['items'] as Map;
       expect(topic['properties']['area']['enum'], TopicCatalog.ids);
       expect(topic['required'], ['area', 'title', 'startedBy']);
+    });
+
+    test('the lesson analysis picks the mastered errors by number from the list it got', () {
+      final prompt = SystemPromptBuilder.buildAnalysisPrompt(pastErrors: ['in YouTube → on YouTube', 'depend to → depend on']);
+      expect(prompt, contains('CHYBY Z MINULÝCH LEKCÍ (jen pro úkol 3'));
+      expect(prompt, contains('1. in YouTube → on YouTube\n2. depend to → depend on'));
+      expect(prompt, contains('a ani jednou ho znovu nepokazil'));
+      expect(SystemPromptBuilder.buildAnalysisPrompt(), isNot(contains('CHYBY Z MINULÝCH LEKCÍ (jen pro úkol 3')));
+
+      final resolved = (SystemPromptBuilder.getAnalysisResponseSchema()['properties'] as Map)['resolvedErrors'] as Map;
+      expect((resolved['items'] as Map)['type'], 'integer');
     });
 
     test('getAnalysisResponseSchema provides valid schema structure with all required fields', () {
@@ -356,6 +378,19 @@ void main() {
       expect(required.contains('studentHint'), true);
       expect(required.contains('newLearnedFacts'), true);
       expect(required.contains('incrementalSummary'), true);
+    });
+
+    test('the director asks simple questions and leaves a question the student cannot answer', () {
+      // Lekce 45: po „I don't what you mean“ radil dál „problem-solving at work“
+      final prompt = SystemPromptBuilder.buildDirectorPrompt(targetLevel: 'B1');
+      expect(prompt, contains('Navrhuješ-li otázku, ať je konkrétní a jednoduchá'));
+      expect(prompt, contains('dej topicHealth nejvýš 4 a v té otázce ani v její obměně nepokračuj'));
+      expect(prompt, contains('nebo nastav needsPivot=true a navrhni nové téma'));
+
+      // Ve scénáři se téma nemění
+      final scenario = SystemPromptBuilder.buildDirectorPrompt(targetLevel: 'B1', scenarioContext: 'At the vet.');
+      expect(scenario, contains('Vrať tutora k hlavní situaci scénáře jednodušší otázkou'));
+      expect(scenario, isNot(contains('nebo nastav needsPivot=true a navrhni nové téma')));
     });
 
     test('the director gets the flashcards to weave in only when there are some', () {

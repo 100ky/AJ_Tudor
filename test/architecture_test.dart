@@ -95,6 +95,33 @@ void main() {
     expect(stale, isEmpty, reason: 'smažte je ze seznamu knownOversized');
   });
 
+  test('the prompts do not depend on Flutter, so the prompt evaluation can run them', () {
+    // tool/prompt_eval běží přes `dart run`, kde Flutter není. 13. 12. ho sem zatáhl import
+    // načítání zpráv a test promptů nešel spustit, aniž by si toho kdo všiml.
+    final byPath = {for (final file in sources) libPath(file): file};
+    final flutterImport = RegExp(r'^package:(flutter|shared_preferences|drift_flutter|path_provider)');
+    final seen = <String>{};
+    final found = <String>[];
+    final queue = [
+      'services/prompt/system_prompt_builder.dart',
+      'services/prompt/live_tutor_prompts.dart',
+      'core/constants/gemini_models.dart',
+    ];
+    while (queue.isNotEmpty) {
+      final path = queue.removeLast();
+      final file = byPath[path];
+      if (file == null || !seen.add(path)) continue;
+      for (final match in importPattern.allMatches(file.readAsStringSync())) {
+        final uri = match.group(1)!;
+        if (flutterImport.hasMatch(uri)) found.add('$path importuje $uri');
+        final target = resolveImport(path, uri);
+        if (target != null) queue.add(target);
+      }
+    }
+    expect(seen.length, greaterThan(5));
+    expect(found, isEmpty);
+  });
+
   test('only GeminiRestCore and the news feeds create a Dio client', () {
     // Na Gemini se volá jen přes GeminiRestCore. Kanály zpráv mají vlastního klienta
     // schválně: společný by cizím webům poslal v hlavičce API klíč.

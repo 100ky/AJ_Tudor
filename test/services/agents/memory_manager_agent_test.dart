@@ -188,7 +188,7 @@ void main() {
         "totalErrors": 1,
         "briefing": "Student byl velmi komunikativní a reagoval pohotově.",
         "tutorFeedback": "Mluv trochu pomaleji.",
-        "resolvedErrors": ["Past simple"],
+        "resolvedErrors": [1, 7, "nesmysl"],
         "vocabulary": ["engineer", "espresso"],
         "newLearnedUserFacts": ["Pracuje jako softwarový inženýr", "Rád pije espresso"],
         "errors": [
@@ -240,7 +240,13 @@ void main() {
       expect(profile?.memoryBriefing?.contains('KRITICKÁ SEBE-REFLEXE'), true);
       expect(profile?.memoryBriefing?.contains('Mluv trochu pomaleji.'), true);
 
-      // 4. Memory pruning removed "Past simple errors"
+      // 4. Zvládnutá chyba č. 1 z profilu zmizela, číslo mimo seznam se přeskočilo
+      final analysisPrompt = verify(() => mockGemini.sendMessage(
+            any(),
+            responseSchema: any(named: 'responseSchema'),
+            systemPrompt: captureAny(named: 'systemPrompt'),
+          )).captured.single as String;
+      expect(analysisPrompt, contains('1. Past simple errors\n2. Articles a/the'));
       final List<dynamic> recurring = jsonDecode(profile!.recurringErrors);
       expect(recurring.contains('Articles a/the'), true);
       expect(recurring.any((e) => e.toString().toLowerCase().contains('past simple')), false);
@@ -266,6 +272,31 @@ void main() {
       // 8. ScenarioPlanner and TopicPreparation triggered
       verify(() => mockScenarioPlanner.planScenarios()).called(1);
       expect(fakeTopicAgent.prepareAfterLessonCalls, 1);
+    });
+
+    test('an older lesson analyzed again does not resolve errors from newer lessons', () async {
+      final older = (await repo.startNewSession()).getOrThrow();
+      await repo.addTranscript(sessionId: older, speaker: 'user', content: 'It depends on the weather.');
+      await repo.addTranscript(sessionId: older, speaker: 'user', content: 'I like it.');
+      final newer = (await repo.startNewSession()).getOrThrow();
+      await repo.addTranscript(sessionId: newer, speaker: 'user', content: 'It depend to signal.');
+      await profileRepo.updateUserMemory('Init');
+      await profileRepo.updateUserRecurringErrors(['depend to → depend on']);
+
+      when(() => mockGemini.sendMessage(
+        any(),
+        responseSchema: any(named: 'responseSchema'),
+        systemPrompt: any(named: 'systemPrompt'),
+      )).thenAnswer((_) async => jsonEncode({
+            'topicSummary': 'Počasí',
+            'fluencyScore': 0.7,
+            'resolvedErrors': [1],
+            'errors': [],
+          }));
+
+      expect(await container.read(memoryManagerAgentProvider).analyzeSession(older), isTrue);
+
+      expect((await profileRepo.getUserProfile())!.recurringErrorsList, ['depend to → depend on']);
     });
 
     test('a long briefing keeps its beginning and the tutor critique has its own limit', () async {

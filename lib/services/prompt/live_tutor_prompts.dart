@@ -75,7 +75,8 @@ abstract final class LiveTutorPrompts {
   ///
   /// Rada vzniká z hovoru před poslední replikou studenta. Když student mezitím začal
   /// o něčem jiném, tutor má zůstat u studenta (lekce 36: student začal o prodeji
-  /// monitoru a rada z dřívějška vrátila hovor k výletům).
+  /// monitoru a rada z dřívějška vrátila hovor k výletům). Stejně tak když na otázku z rady
+  /// neuměl odpovědět (lekce 45: rada se přesto držela „problem-solving at work“).
   static String directorWhisper(String whisper, {String? cardTarget, String? cardCzech}) {
     if (cardTarget == null || cardTarget.isEmpty) return '[DIRECTOR WHISPER] $whisper$_followStudent';
     final maskedWhisper = whisper.replaceAll(
@@ -88,7 +89,8 @@ abstract final class LiveTutorPrompts {
 
   static const String _followStudent =
       ' (Use this only if it still fits what the student is talking about now. '
-      'If they have moved on to something else, stay with what they brought up.)';
+      'If they have moved on to something else, stay with what they brought up. '
+      'If they did not understand your last question or did not know what to say, drop this advice and ask something simpler.)';
 
   /// Student odpovídá opakovaně jen pár slovy – zmírnit a odlehčit.
   ///
@@ -173,12 +175,12 @@ abstract final class LiveTutorPrompts {
       "protože se konverzace zacyklila. Přestaň klást otázky k dosavadnímu okruhu "
       "a plynule přejdi na zcela nové, neotřelé téma mimo ohraná fakta z profilu studenta "
       "(vyhni se práci v IT, grilování, zahradě, lodi i seriálům). Použij přirozený "
-      "oslí můstek. Neupozorňuj nahlas, že měníš téma na příkaz systému.";
+      "oslí můstek a v tomtéž tahu k novému tématu polož jednu konkrétní otázku. Neupozorňuj nahlas, že měníš téma na příkaz systému.";
 
   /// Konverzace se zacyklila: nové téma z oblastí, které nabídl plánovač témat.
   static String changeTopicSilentlyTo(List<String> areas) =>
       "CRITICAL INSTRUCTION: Okamžitě opusti současné téma hovoru, "
       "protože se konverzace zacyklila. Přestaň klást otázky k dosavadnímu okruhu "
       "a plynule přejdi na nové téma z jedné z těchto oblastí: ${areas.join(', ')}. Použij přirozený "
-      "oslí můstek. Neupozorňuj nahlas, že měníš téma na příkaz systému.";
+      "oslí můstek a v tomtéž tahu k novému tématu polož jednu konkrétní otázku. Neupozorňuj nahlas, že měníš téma na příkaz systému.";
 }

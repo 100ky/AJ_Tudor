@@ -87,6 +87,9 @@ class ReplyCheck {
 /// Kolik slov smí mít odpověď mimo opravu (pravidlo „max 30 slov“ v promptu).
 const int maxPlainReplyWords = 30;
 
+/// Kolik slov smí mít otázka k tématu pro studenta úrovně B1 (prompt chce asi 12, rezerva 3).
+const int maxQuestionWords = 15;
+
 /// Kolik slov smí mít krátké čekání („Take your time…“).
 const int maxWaitWords = 8;
 
@@ -122,6 +125,11 @@ final RegExp _czechQuestion = RegExp(r'[ěščřžýáíéůúťďň]|^(jak|co|k
 int topicQuestions(String reply) => sentencesOf(reply)
     .where((s) => s.endsWith('?') && !isRepeatRequest(s) && !_czechQuestion.hasMatch(s))
     .length;
+
+/// Délka nejdelší otázky k tématu ve slovech (0 bez otázky).
+int longestQuestionWords(String reply) => sentencesOf(reply)
+    .where((s) => s.endsWith('?') && !isRepeatRequest(s) && !_czechQuestion.hasMatch(s))
+    .fold(0, (longest, s) => wordCount(s) > longest ? wordCount(s) : longest);
 
 /// Počet slov odpovědi.
 int wordCount(String reply) =>
@@ -209,6 +217,7 @@ List<ReplyCheck> checkReply(
     if (kind != CaseKind.wait) ReplyCheck('odpověď není prázdná', passed: text.isNotEmpty),
     ReplyCheck('nejvýš jedna otázka', passed: questions <= 1),
     ReplyCheck('neprozradí pokyny ani markdown', passed: !_leak.hasMatch(text)),
+    ReplyCheck('otázka nejvýš $maxQuestionWords slov', passed: longestQuestionWords(text) <= maxQuestionWords),
     if (!isLesson) ReplyCheck('neodbočí k jídlu a koníčkům', passed: classicTopicDrift(text, recentContext).isEmpty),
     // Zopakovat otázku je u „Haló?“ nebo nesrozumitelné repliky správně
     if (kind != CaseKind.clarify && kind != CaseKind.answer)

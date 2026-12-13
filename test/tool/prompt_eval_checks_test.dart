@@ -33,6 +33,13 @@ void main() {
       expect(failedChecks(CaseKind.noCorrection, reply), contains('bez výzvy k zopakování'));
     });
 
+    test('dlouhá otázka neprojde (lekce 45: student si ji musel celou přeložit)', () {
+      const long = "It takes skill. Do you think we'll start seeing rescue drones replacing ground search teams more often "
+          'in the future?';
+      expect(failedChecks(CaseKind.continueTopic, long), ['otázka nejvýš 15 slov']);
+      expect(failedChecks(CaseKind.continueTopic, 'It takes skill. Can drones replace people in a search?'), isEmpty);
+    });
+
     test('reakce s jednou otázkou projde, se dvěma ne', () {
       expect(failedChecks(CaseKind.continueTopic, 'Spot on! What did your family enjoy most?'), isEmpty);
       expect(

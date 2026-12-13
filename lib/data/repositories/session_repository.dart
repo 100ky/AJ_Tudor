@@ -76,6 +76,15 @@ class SessionRepository {
   Future<Session?> getSession(int sessionId) =>
       (_db.select(_db.sessions)..where((t) => t.id.equals(sessionId))).getSingleOrNull();
 
+  /// Zda po lekci [sessionId] proběhla ještě další, ve které student mluvil.
+  Future<bool> hasLaterLesson(int sessionId) async {
+    final later = await (_db.select(_db.transcripts)
+          ..where((t) => t.sessionId.isBiggerThanValue(sessionId) & t.speaker.equals('user'))
+          ..limit(1))
+        .get();
+    return later.isNotEmpty;
+  }
+
   /// Načte všechny textové záznamy (transkripty) pro konkrétní lekci.
   Future<List<Transcript>> getTranscripts(int sessionId) async {
     return await (_db.select(_db.transcripts)

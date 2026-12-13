@@ -55,6 +55,7 @@ void main() {
       LiveTutorPrompts.directorWhisper('Ask what he does when he feels ill.', cardTarget: 'take a sick day'),
     ]) {
       expect(whisper, contains('only if it still fits what the student is talking about now'));
+      expect(whisper, contains('drop this advice and ask something simpler'));
     }
   });
 

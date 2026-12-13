@@ -80,7 +80,7 @@ void main() {
       expect(errors.length, 10);
     });
 
-    test('pruneResolvedErrors removes resolved errors with case-insensitive fuzzy matching', () async {
+    test('removeResolvedErrors removes exactly the given entries and counts them', () async {
       await repo.updateUserMemory('Init');
       await repo.updateUserRecurringErrors([
         'Chyba v předložkách at/on',
@@ -88,8 +88,9 @@ void main() {
         'Člen the před městy',
       ]);
 
-      // Prune matching resolved errors
-      await repo.pruneResolvedErrors(['předložkách at/on', 'člen the']);
+      // Popis jevu vlastními slovy nic nesmaže (tak dřív mazání v lekcích 39–45 vyšlo pětkrát naprázdno)
+      expect(await repo.removeResolvedErrors(['předložky at a on']), 0);
+      expect(await repo.removeResolvedErrors(['Chyba v předložkách at/on', 'Člen the před městy']), 2);
 
       final profile = await repo.getUserProfile();
       final List<dynamic> errors = jsonDecode(profile!.recurringErrors);

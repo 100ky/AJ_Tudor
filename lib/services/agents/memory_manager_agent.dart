@@ -6,6 +6,7 @@ import '../gemini/gemini_batch_client.dart';
 import '../system/wakelock_service.dart';
 import '../gemini/gemini_providers.dart';
 import '../../data/repositories/flashcard_repository.dart';
+import '../../data/repositories/profile_repository.dart';
 import '../../core/utils/logger.dart';
 import '../../data/models/error_category.dart';
 import '../flashcards/conversation_cards.dart';
@@ -214,7 +215,10 @@ class MemoryManagerAgent {
       // Načtení předchozího profilu pro získání staršího briefingu (dlouhodobé paměti)
       final userProfile = await profileRepo.getUserProfile();
       final previousBriefing = userProfile?.memoryBriefing;
-      
+      // Rozbor starší lekce o chybách z novějších lekcí nic neříká
+      final pastErrors =
+          await sessionRepo.hasLaterLesson(sessionId) ? const <String>[] : userProfile?.recurringErrorsList ?? const [];
+
       // Zjistíme, zda byla lekce příliš krátká (méně než 2 zprávy od uživatele)
       final userMessagesCount = transcripts.where((t) => t.speaker == 'user').length;
       final isTooShort = userMessagesCount < 2;
@@ -231,6 +235,7 @@ class MemoryManagerAgent {
           previousBriefing: previousBriefing,
           knownFacts: userProfile?.userFacts,
           studentShare: studentShare,
+          pastErrors: pastErrors,
         ),
         responseSchema: SystemPromptBuilder.getAnalysisResponseSchema(),
       );
@@ -243,7 +248,13 @@ class MemoryManagerAgent {
       // (třeba na nečekaném tvaru odpovědi), zůstane lekci předchozí rozbor celý. Dřív po
       // takové chybě zbyl smazaný starý rozbor a půlka nového.
       await _ref.read(databaseProvider).transaction(
-            () => _saveAnalysis(sessionId, data, studentWords: studentWords, isTooShort: isTooShort),
+            () => _saveAnalysis(
+              sessionId,
+              data,
+              studentWords: studentWords,
+              isTooShort: isTooShort,
+              pastErrors: pastErrors,
+            ),
           );
 
       L.i('Analýza session $sessionId dokončena přesně (JSON).');
@@ -275,6 +286,7 @@ class MemoryManagerAgent {
 
   /// Zapíše výsledek rozboru [data] lekce [sessionId] do databáze: nahradí předchozí rozbor,
   /// uloží hodnocení lekce, chyby a kartičky z nich a upraví profil studenta.
+  /// [pastErrors] je číslovaný seznam chyb, který rozbor dostal (viz `resolvedErrors`).
   ///
   /// Volá se uvnitř jedné transakce ([_analyzeSession]), výjimka tedy vrátí všechno zpět.
   Future<void> _saveAnalysis(
@@ -282,6 +294,7 @@ class MemoryManagerAgent {
     dynamic data, {
     required int studentWords,
     required bool isTooShort,
+    required List<String> pastErrors,
   }) async {
     final sessionRepo = _ref.read(sessionRepositoryProvider);
     final profileRepo = _ref.read(profileRepositoryProvider);
@@ -315,8 +328,9 @@ class MemoryManagerAgent {
     if (data['tutorFeedback'] != null && data['tutorFeedback'].toString().isNotEmpty) {
       analysisLines.writeln('⚠️ Tutor Feedback (sebe-reflexe): ${data['tutorFeedback']}');
     }
-    if (data['resolvedErrors'] != null && (data['resolvedErrors'] as List).isNotEmpty) {
-      analysisLines.writeln('✅ Resolved Errors (Memory Pruning): ${(data['resolvedErrors'] as List).join(', ')}');
+    final resolvedErrors = _resolvedErrors(data['resolvedErrors'], pastErrors);
+    if (resolvedErrors.isNotEmpty) {
+      analysisLines.writeln('✅ Zvládnuté chyby: ${resolvedErrors.map((e) => L.truncate(e, 80)).join(' | ')}');
     }
     if (data['vocabulary'] != null && (data['vocabulary'] as List).isNotEmpty) {
       analysisLines.writeln('📖 Nová slovíčka: ${(data['vocabulary'] as List).join(', ')}');
@@ -362,22 +376,10 @@ class MemoryManagerAgent {
         .read(topicHistoryRepositoryProvider)
         .replaceForSession(sessionId, session?.startedAt ?? DateTime.now(), topics);
 
-    // --- ALGORITMUS ODNAUČOVÁNÍ (Memory Pruning) ---
-    // Extrahujeme seznam chyb, které student přestal opakovat.
-    if (data['resolvedErrors'] != null && data['resolvedErrors'] is List) {
-      // Bezpečné parsování pouze stringů z pole
-      final List<String> resolved = (data['resolvedErrors'] as List)
-          .map((e) => e?.toString() ?? '')
-          .where((s) => s.isNotEmpty)
-          .toList();
-
-      if (resolved.isNotEmpty) {
-        L.i('Detekováno zlepšení studenta. Aplikuji Memory Pruning a prořezávám chyby: $resolved');
-
-        // Repozitář provede vyhledání a odstranění těchto jevů z opakujících se chyb,
-        // čímž se efektivně uvolní kapacita kontextového okna a zabrání zacyklení
-        await profileRepo.pruneResolvedErrors(resolved); 
-      }
+    // Zvládnuté chyby z profilu zmizí, tutor ani dril je už neprocvičují
+    if (resolvedErrors.isNotEmpty) {
+      final removed = await profileRepo.removeResolvedErrors(resolvedErrors);
+      L.i('Zvládnuté chyby: z profilu odstraněno $removed z ${pastErrors.length}.');
     }
 
     // --- INTEGRACE FRUSTRACE A SEBE-REFLEXE ---
@@ -525,6 +527,19 @@ class MemoryManagerAgent {
       }
     }
   }
+}
+
+/// Chyby z [pastErrors], které rozbor označil čísly (od 1) jako zvládnuté.
+/// Číslo mimo seznam nebo text místo čísla se přeskočí.
+List<String> _resolvedErrors(Object? numbers, List<String> pastErrors) {
+  if (numbers is! List) return const [];
+  final indexes = {
+    for (final n in numbers) (n is num ? n.toInt() : int.tryParse('$n') ?? 0) - 1,
+  };
+  return [
+    for (final i in indexes)
+      if (i >= 0 && i < pastErrors.length) pastErrors[i],
+  ];
 }
 
 /// Poskytuje globální instanci [MemoryManagerAgent] napříč aplikací.

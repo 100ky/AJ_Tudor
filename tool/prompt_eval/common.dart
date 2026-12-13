@@ -6,6 +6,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:aj_tudor/core/constants/gemini_models.dart';
+import 'package:aj_tudor/services/topics/topic_catalog.dart';
+import 'package:aj_tudor/services/topics/topic_planner.dart';
 
 /// Složka s případy a výsledky (git ji ignoruje, obsahuje repliky z lekcí).
 final Uri privateDir = Platform.script.resolve('private/');
@@ -399,6 +401,27 @@ Future<void> compareRuns(String a, String b) async {
       stdout.writeln('  $id: ${(100 * before).round()} % → ${(100 * after).round()} % ${after > before ? '↑' : '↓'}');
     }
   }
+}
+
+/// Oblasti témat, které případ nabízí (pole `offers` s klíči z [TopicCatalog]), jako by
+/// o nich student ještě nemluvil. Bez pole null: prompt pak nabídku témat nemá.
+TopicPlan? planFor(Map<String, dynamic> testCase) {
+  final ids = (testCase['offers'] as List?)?.cast<String>();
+  if (ids == null) return null;
+  return TopicPlan(
+    offers: [
+      for (final area in ids.map((id) => TopicCatalog.byId(id)!))
+        TopicOffer(
+          area: area,
+          isNew: true,
+          lastDiscussed: null,
+          recentTitles: const [],
+          seeds: area.seeds.take(3).toList(),
+        ),
+    ],
+    resting: const [],
+    now: DateTime.now(),
+  );
 }
 
 /// Přepínače příkazové řádky obou testů.

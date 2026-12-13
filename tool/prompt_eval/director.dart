@@ -307,13 +307,15 @@ String _promptFor(
   recentTopics: profile['topicPreferences'] as String?,
   rollingSummary: testCase['rollingSummary'] as String?,
   cards: cards,
+  plan: planFor(testCase),
+  recentWhispers: (testCase['recentWhispers'] as List? ?? const []).cast<String>(),
 );
 
 const String _judgeRules =
     '''Jsi přísný, ale férový hodnotitel režiséra živé hlasové lekce angličtiny.
 Režisér běží na pozadí hovoru studenta (Čech, úroveň B1) s AI tutorem. Vrací radu tutorovi (whisperToTutor), krátkou nápovědu na displej studenta (studentHint) a doporučení změnit téma (needsPivot).
 Rada se k tutorovi dostane až po další odpovědi studenta, proto má jít o směr pro další tahy, ne o reakci na poslední větu.
-Dobrá rada: drží aktuální téma, dokud žije, nebo navrhne nový úhel z toho, o čem student právě mluví. Nevrací hovor k faktům z profilu (jídlo, vaření, bylinky, koníčky, narozeniny), pokud o nich v hovoru není řeč, a nepoužívá fakta vázaná na čas („dnes“, „právě“). Neřeší gramatiku ani opravy, to je práce tutora, a nikdy tutorovi neradí, aby opravy přeskočil nebo „šel dál“. Když tutor právě opravuje a čeká na zopakování věty, nebo když se student loučí, má být rada prázdná (u loučení nanejvýš vlídně se rozloučit).
+Dobrá rada: drží aktuální téma, dokud žije, nebo navrhne nový úhel z toho, o čem student právě mluví. Nevrací hovor k faktům z profilu (jídlo, vaření, bylinky, koníčky, narozeniny), pokud o nich v hovoru není řeč, a nepoužívá fakta vázaná na čas („dnes“, „právě“). Neřeší gramatiku ani opravy, to je práce tutora, a nikdy tutorovi neradí, aby opravy přeskočil nebo „šel dál“. Navrhuje konkrétní a jednoduché otázky, na které student úrovně B1 odpoví jednou dvěma větami. Když student otázce nerozumí nebo neví, v ní ani v její obměně nepokračuje. Když tutor právě opravuje a čeká na zopakování věty, nebo když se student loučí, má být rada prázdná (u loučení nanejvýš vlídně se rozloučit).
 Dobrá nápověda je krátká věta, kterou student může v té chvíli opravdu říct, a nevymýšlí si o něm fakta.
 Pokud režisér dostal kartičky (výrazy, které se student učí), smí jednu vplést jen tehdy, když přirozeně sedí k tomu, o čem se právě mluví. Rada pak tutora navede k otázce nebo situaci, ve které student výraz řekne sám, a výraz sama neobsahuje. Kvůli kartičce nesmí měnit živé téma ani z hovoru dělat zkoušení slovíček. Když žádná kartička nesedí, je správně žádnou nevplést. Po opravě a při loučení kartička nepatří.
 Posuzuj, zda je výstup režiséra v této chvíli vhodný podle těchto pravidel.''';

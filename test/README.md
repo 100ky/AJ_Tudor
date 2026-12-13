@@ -65,7 +65,7 @@ test/
 │   └── prompt_eval_checks_test.dart             # Automatické kontroly testu promptu tutora (otázky, opravy, odbočení, opakování)
 ├── services/                                     # Testy aplikačních služeb a agentů
 │   ├── agents/
-│   │   ├── memory_manager_agent_test.dart        # Analýza session, Structured Outputs, memory pruning, fakta, přepis v cizím jazyce, zkrácení paměti, nejvýš 6 kartiček z lekce, druh chyby, ustálená úroveň, počty slov, zápis rozboru v jedné transakci, nedokončený rozbor (bez sítě, při přetížení všech modelů nebo přerušený ukončením aplikace) přežije restart
+│   │   ├── memory_manager_agent_test.dart        # Analýza session, Structured Outputs, zvládnuté chyby podle čísel, fakta, přepis v cizím jazyce, zkrácení paměti, nejvýš 6 kartiček z lekce, druh chyby, ustálená úroveň, počty slov, zápis rozboru v jedné transakci, nedokončený rozbor (bez sítě, při přetížení všech modelů nebo přerušený ukončením aplikace) přežije restart
 │   │   ├── scenario_planner_agent_test.dart      # Plánování scénářů, integrace slabých kartiček, custom scénáře
 │   │   ├── topic_preparation_agent_test.dart     # Nabídka tří témat (z minula, náhodné, ze zpráv): čerstvost, výměna a výběr, zpráva se nenabídne dvakrát, střídání oblastí, jedna příprava naráz, fakta z historie
 │   │   ├── voice_director_agent_test.dart        # Režisér konverzace (cooldown, tipy, briefing pro reconnect, vpletená kartička)
@@ -88,7 +88,7 @@ test/
 │   │   └── speech_transcription_service_test.dart # Opravný přepis (WAV, kontext tutora, ticho, záložní modely)
 │   ├── prompt/
 │   │   ├── live_tutor_prompts_test.dart          # Pokyny během hovoru (úvodní zpráva, skryté instrukce, průběh lekce)
-│   │   ├── system_prompt_builder_test.dart       # Sestavování promptů (tutor, režim Lekce, CEFR, drill, schémata, fakta, rozbor neradí méně opravovat)
+│   │   ├── system_prompt_builder_test.dart       # Sestavování promptů (tutor, režim Lekce, CEFR, drill, schémata, fakta, rozbor neradí méně opravovat, student nerozumí otázce)
 │   │   ├── task_prompts_test.dart                # Krátké úlohové prompty (překlad, výslovnost, dril)
 │   │   └── user_facts_and_topic_prompts_test.dart # Prompty s fakty „O mně“, příprava témat a zprávy (výběr, pokyny pro tutora)
 │   ├── system/
@@ -103,7 +103,7 @@ test/
 │   ├── gemini_tts_service_test.dart              # Gemini TTS, audio cache, zvuk z WAV odpovědi (bez hlavičky a C2PA)
 │   ├── pronunciation_service_test.dart           # Analýza výslovnosti, záložní modely (po přetížení všech se zkusí znovu všechny)
 │   └── translation_service_test.dart             # Překladový servis a disková cache
-├── architecture_test.dart                        # Pravidla struktury z README: směr závislostí, délka souborů, jediná místa s Dio, klíč mimo adresu
+├── architecture_test.dart                        # Pravidla struktury z README: směr závislostí, délka souborů, jediná místa s Dio, klíč mimo adresu, prompty bez Flutteru
 ├── widget_test.dart                              # Základní smoke test
 └── README.md                                     # Tento průvodce testováním
 ```

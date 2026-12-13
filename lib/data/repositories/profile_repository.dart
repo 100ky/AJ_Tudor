@@ -101,38 +101,26 @@ class ProfileRepository {
     );
   }
 
-  /// Prořezává (odstraňuje) vyřešené chyby z profilu studenta (Memory Pruning).
+  /// Odstraní z profilu chyby, které už student zvládl. Vrátí, kolik jich odstranil.
   ///
-  /// Porovnává seznam [resolvedErrors] z analýzy s aktuálními `recurringErrors` v profilu.
-  /// Používá case-insensitive `contains` pro fuzzy shodu, protože formulace chyb
-  /// se mohou mezi analýzami mírně lišit.
-  Future<void> pruneResolvedErrors(List<String> resolvedErrors) async {
-    if (resolvedErrors.isEmpty) return;
+  /// [resolvedErrors] jsou přesné záznamy z `recurringErrors`, jak je rozbor lekce dostal.
+  Future<int> removeResolvedErrors(List<String> resolvedErrors) async {
+    if (resolvedErrors.isEmpty) return 0;
 
     final user = await (_db.select(_db.userProfiles)..where((t) => t.id.equals(1))).getSingleOrNull();
-    if (user == null) return;
+    if (user == null) return 0;
 
-    final List<dynamic> currentErrors = jsonDecode(user.recurringErrors);
-    final List<String> errorsList = currentErrors.map((e) => e.toString()).toList();
-
-    final int originalCount = errorsList.length;
-
-    // Pro každou vyřešenou chybu hledáme sémantickou shodu v existujících záznamech
-    errorsList.removeWhere((existingError) {
-      final lowerExisting = existingError.toLowerCase();
-      return resolvedErrors.any((resolved) =>
-          lowerExisting.contains(resolved.toLowerCase()) ||
-          resolved.toLowerCase().contains(lowerExisting));
-    });
-
-    if (errorsList.length < originalCount) {
-      L.i('Memory Pruning: Odstraněno ${originalCount - errorsList.length} vyřešených chyb z profilu.');
+    final errors = user.recurringErrorsList;
+    final remaining = errors.where((e) => !resolvedErrors.contains(e)).toList();
+    final removed = errors.length - remaining.length;
+    if (removed > 0) {
       await (_db.update(_db.userProfiles)..where((t) => t.id.equals(1))).write(
         UserProfilesCompanion(
-          recurringErrors: Value(jsonEncode(errorsList)),
+          recurringErrors: Value(jsonEncode(remaining)),
         ),
       );
     }
+    return removed;
   }
 
   /// Aktualizuje seznam zapamatovaných osobních faktů o studentovi ("O mně").

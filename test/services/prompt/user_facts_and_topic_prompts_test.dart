@@ -129,6 +129,8 @@ void main() {
       expect(prompt, contains('ZPRÁVA, KTEROU HOVOR ZAČÍNÁ (skutečná zpráva, BBC News, 12. 12. 2026)'));
       expect(prompt, contains('Co se ví: A tiger was on the loose for a week.'));
       expect(prompt, contains('O zprávě víš jen to, co je tady napsané.'));
+      // Lekce 45: na otázku po zraněných odpověděl „Thankfully, no one was harmed“, ve zprávě to nebylo
+      expect(prompt, contains('netvrď, jestli se někomu něco stalo'));
       expect(
         SystemPromptBuilder.buildTutorPrompt(targetLevel: 'B1'),
         isNot(contains('ZPRÁVA, KTEROU HOVOR ZAČÍNÁ')),

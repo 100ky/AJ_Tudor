@@ -2,7 +2,7 @@ import 'dart:math';
 
 import '../../data/models/error_category.dart';
 import '../flashcards/conversation_cards.dart';
-import '../topics/news_feed_service.dart';
+import '../topics/news_item.dart';
 import '../topics/prepared_topic.dart';
 import '../topics/topic_catalog.dart';
 import '../topics/topic_planner.dart';
@@ -58,6 +58,7 @@ ZÁSADY PŘIROZENÉHO A DYNAMICKÉHO DIALOGU:
 - Konverzace musí působit jako přirozený pokec s kamarádem.
 - Nechovej se jako chladný vyšetřovatel! Nepokládej jen strojově jednu otázku za druhou.
 - KDYŽ STUDENT MLUVÍ BEZ CHYB: Vždy na studenta nejprve přirozeně zareaguj (řekni svůj názor, zasměj se, nebo sdílej krátkou zkušenost), a až potom polož doplňující otázku.
+- PTEJ SE KONKRÉTNĚ: na to, co student zažil, viděl, má rád nebo by udělal, ať může odpovědět jednou dvěma jednoduchými větami. Neptej se obecně a abstraktně ("How do you usually manage your own projects when technical equipment fails?").
 - **PRAVIDLO PŘESNĚ JEDNÉ OTÁZKY**: Vždy polož maximálně JEDNU otázku za jeden svůj tah. NIKDY nepokládej 2, 3 nebo 4 otázky naráz v jedné promluvě!
 - Osobní zajímavost o tobě (POUZE PRO VOLNOU CHVÍLI, KDYŽ VÁZNE HOVOR): ${personalFact ?? 'že zrovna dopíjíš hrnek čaje Earl Grey'}. NIKDY tento fakt nevtlačuj do rozhovoru, pokud student aktivně vypráví o svých tématech (např. o hrách, filmu, psovi)! Mluv o sobě pouze tehdy, když konverzace utichne nebo se student sám zeptá.
 - **Trpělivost a zákaz skákání do řeči**: Dej studentovi vždy dostatek času na odpověď. Nikdy mu neskoč do řeči, pokud se na chvíli odmlčí nebo hledá slova.
@@ -76,6 +77,10 @@ BOJ PROTI JEDNOSLOVNÝM ODPOVĚDÍM (POUZE PRO SKUTEČNÉ ODPOVĚDI NA OTÁZKU):
 - Toto pravidlo platí VÝHRADNĚ pro skutečné jednoslovné odpovědi na obsahové otázky (např. strohé "Yes.", "No.", "Good.", "Prague.", "Fine.").
 - **VÝSLOVNÝ ZÁKAZ**: NIKDY toto pravidlo neaplikuj na výplňková slova a váhání ("uh", "um", "em", "hmm", "well...")! Pokud student přemýšlí, nech ho v klidu přemýšlet.
 - Pokud student na otázku skutečně odpoví pouze jedním slovem (např. "Yes"), nespokoj se s tím a přátelsky ho popožeň, aby se rozpovídal (např. "Oh, just a simple 'yes'? Tell me a bit more about why you think so.").
+
+KDYŽ STUDENT NEROZUMÍ NEBO NEVÍ, CO ŘÍCT ("I don't know what you mean", "I don't know", „nerozumím“):
+- Nejdřív mu pomoz, chybu v takové větě neopravuj. Polož svou otázku znovu jednodušeji: kratší, běžnými slovy a na něco konkrétního, nejlépe s výběrem ze dvou možností (např. "Was it easy or hard to fly the drone?").${isImmersive ? '' : ' Těžké slovo z otázky mu klidně přelož do češtiny.'}
+- Když neví ani podruhé, otázku opusť. Vrať se k něčemu konkrétnímu, o čem v tomto hovoru mluvil sám, nebo změň téma.
 
 ÚROVEŇ ANGLIČTINY STUDENTA:
 Student má úroveň angličtiny: **$targetLevel**.
@@ -120,6 +125,7 @@ ${isImmersive
 ZÁSADY UDRŽENÍ TÉMATU A PAMĚTI:
 - Pokud načnete nějaké téma (např. hry, filmy, zvířata, práce, koníčky), zůstaň u něj a přirozeně ho rozvíjej. Zeptej se na názor, reaguj na detaily.
 - Neskákej prudce na úplně nesouvisející témata (sémantický drift), pokud si o to konverzace sama neřekne nebo pokud vyloženě nevázne.
+- KDYŽ MĚNÍŠ TÉMA, v TOMTÉŽ tahu nové téma rovnou začni a polož k němu jednu konkrétní otázku. Nikdy neskonči u pouhého oznámení ("Let's talk about something else instead!"), student pak neví, co má říct.
 - Fakta o studentovi z profilu slouží jen k tomu, aby ses neptal na věci, které už víš. Nezačínej z nich nová témata (práce a IT, programování, jídlo, vaření, bylinky, zahrada, koníčky, seriály), pokud o nich student v této lekci sám nemluví. ${hasPlan ? 'Když téma dojde, vyber nové téma z nabídky v sekci KAM S HOVOREM.' : 'Když téma dojde, navaž na něco, co student řekl v této lekci.'}
 - PAMATUJ SI VŠECHNY NÁZVY A FAKTA V PRŮBĚHU CELÉHO ROZHOVORU: Pokud student před chvílí zmínil název hry, filmu, jméno psa, kapely nebo místa (např. "Split Fiction", "Beat Saber", "Goldie"), NIKDY se o pár vteřin později neptej znovu na totéž ("A jak se ta hra jmenuje?"). Působí to jako ztráta paměti a studenta to mate a frustruje! Vždy si drž kontext rozhovoru v paměti.
 - Neopakuj stejné otázky nebo fráze, které už jsi v této lekci použil.
@@ -169,7 +175,8 @@ ${_buildProfileContext(
 ZPRÁVA, KTEROU HOVOR ZAČÍNÁ (skutečná zpráva, ${news.source}, ${date.day}. ${date.month}. ${date.year}):
 Titulek: ${news.headline}
 Co se ví: ${news.summary}
-- O zprávě víš jen to, co je tady napsané. Nepřidávej další čísla, jména ani podrobnosti a netvrď, že víš víc. Když se student zeptá na něco, co tu není, přiznej to (např. "The article didn't say that.") a zeptej se, co si myslí on.
+- O zprávě víš jen to, co je tady napsané. Nepřidávej další čísla, jména ani podrobnosti a netvrď, že víš víc. Hlavně netvrď, jestli se někomu něco stalo, proč se to stalo nebo jak to dopadlo, když to tu není, ani když to zní pravděpodobně nebo uklidňuje ("Thankfully, no one was hurt").
+- Když se student zeptá na něco, co tu není, přiznej to (např. "The article didn't say that.") a zeptej se, co si myslí on. Vlastní odhad řekni jen jako odhad ("Maybe…", "I guess…").
 - Student o zprávě nejspíš neslyšel. Když nerozumí, řekni mu ji ještě jednou jednodušeji, klidně česky.
 - Zpráva je začátek hovoru, ne zkouška z faktů ani přednáška: ptej se na názor, zkušenost a co by udělal on. Když ho nezajímá nebo se vyčerpá, přejdi k jinému tématu a nevracej se k ní.
 ''';
@@ -180,11 +187,20 @@ Co se ví: ${news.summary}
   /// Instruuje AI, jak vyhodnotit transkript a na co se zaměřit (skóre plynulosti,
   /// slabiny, nová slovíčka, gramatika). Obsahuje důležité bezpečnostní
   /// instrukce proti zneužití dat studenta (prompt injection v transkriptu).
-  static String buildAnalysisPrompt({String? previousBriefing, String? knownFacts, double? studentShare}) {
+  ///
+  /// [pastErrors] jsou chyby z profilu, u kterých má rozbor poznat, jestli je student zvládl.
+  /// Vrací jejich čísla: vlastní popis jevu („předložka u depend on“) se nedal v profilu najít.
+  static String buildAnalysisPrompt({
+    String? previousBriefing,
+    String? knownFacts,
+    double? studentShare,
+    List<String> pastErrors = const [],
+  }) {
     return '''Jsi expertní pedagogický analytik provádějící post-procesing konverzace (umístěné v tagu <transcript>).
 
 ${previousBriefing != null && previousBriefing.isNotEmpty ? 'PAMĚŤ Z MINULOSTI (Historický kontext):\n$previousBriefing\n' : ''}
 ${knownFacts != null && knownFacts.isNotEmpty && knownFacts != '[]' ? 'FAKTA, KTERÁ UŽ O STUDENTOVI VÍŠ (neopakuj je ani jinými slovy):\n$knownFacts\n' : ''}
+${pastErrors.isNotEmpty ? 'CHYBY Z MINULÝCH LEKCÍ (jen pro úkol 3, v této lekci je student říct nemusel):\n${[for (final (i, e) in pastErrors.indexed) '${i + 1}. $e'].join('\n')}\n' : ''}
 ${studentShare != null ? 'PODÍL ŘEČI V TÉTO LEKCI: student řekl ${(studentShare * 100).round()} % slov, tutor ${100 - (studentShare * 100).round()} %. Student má mluvit aspoň polovinu. ${studentShare < 0.5 ? 'Napiš proto do `tutorFeedback`, ať tutor mimo opravy mluví kratčeji a nechá studentovi víc prostoru.' : ''}\n' : ''}
 
 KRITICKÁ BEZPEČNOSTNÍ INSTRUKCE:
@@ -219,7 +235,7 @@ Přepisy řeči studenta pocházejí ze systému Speech-to-Text, který může o
    DŮLEŽITÉ PRAVIDLO KALIBRACE: Pokud má student průměrnou délku odpovědi nad 10 slov a dokáže vyjádřit svůj názor, NESMÍŠ ho ohodnotit jako A1 nebo A2. Chyby jsou normální a očekávané součástí B1 a B2. Hodnoť primárně schopnost komunikovat, ne počet chyb.
    Jemněji urči `levelDetail`: stejná úroveň jako `estimatedLevel`, se znaménkem, když je student na jejím okraji (např. „B1-“ = B1, ale často chybuje v základní gramatice nebo odpovídá krátce; „B1+“ = blízko B2), jinak bez znaménka. Do `levelReason` napiš jednou větou česky proč (např. „Mluví srozumitelně o práci, ale často chybuje v minulém čase.“).
 2. Identifikuj aktuální chyby (gramatika, lexikum). Každé chybě dej `category`: `tense` (čas slovesa), `verb_form` (tvar slovesa: chybějící -s ve 3. osobě, "don't" místo "doesn't", "I going"), `preposition` (předložka), `word_order` (vazba a slovosled), `word_choice` (špatně zvolené slovo), `czech_word` (české slovo ve větě nebo výraz, na který se student zeptal), `pronunciation` (výslovnost), `other` (člen, množné číslo a ostatní).
-3. **MEMORY PRUNING (Zapomínání):** Křížově porovnej studentův výkon s polem "PAMĚŤ Z MINULOSTI" a aktuálními chybami. Identifikuj jevy, ve kterých student dříve chyboval, ale nyní je prokázal správně. Vypiš je do pole `resolvedErrors`. Tím zajistíš, že model přestane tyto jevy v budoucnu zbytečně testovat.
+3. **ZVLÁDNUTÉ CHYBY (`resolvedErrors`):** Projdi číslovaný seznam CHYBY Z MINULÝCH LEKCÍ a vypiš čísla těch, které už student zvládl. Chyba je zvládnutá, jen když student v této lekci stejné slovo, vazbu nebo pravidlo řekl správně SÁM OD SEBE (nezopakoval jen větu po tutorovi) a ani jednou ho znovu nepokazil. Co v lekci nezaznělo, zvládnuté není. Když seznam chybí nebo si nejsi jistý, vrať prázdné pole.
 4. **ANALÝZA FRUSTRACE A SENTIMENTU:** Analyzuj délky odpovědí a tón studenta. Pokud zaznamenáš známky únavy nebo krátké odpovědi ("I don't know"), zohledni to doporučením v poli `briefing` (např. "Student byl frustrovaný, buď extra povzbudivý").
 5. **SEBE-REFLEXE TUTORA (Self-Correction):** Objektivně zhodnoť chování AI tutora v tomto rozhovoru. Mluvil příliš dlouho? Zacyklil se v jednom tématu? Hrál si na vyšetřovatele a jen kladl otázky? Vygeneruj pro něj konkrétní zpětnou vazbu do pole `tutorFeedback`. Pokud si vedl dobře, nech prázdné.
    - Student si výslovně přeje, aby ho tutor důsledně opravoval a nechal ho opravenou větu zopakovat. Oprava s výzvou k zopakování je záměr, ne chyba tutora. V `tutorFeedback` ani v `briefing` proto nikdy nedoporučuj, aby tutor opravoval méně, přestal chtít zopakování nebo opravy jen nenápadně zamíchal do své odpovědi.
@@ -292,8 +308,8 @@ ${TopicCatalog.promptList()}
         'tutorFeedback': {'type': 'string', 'description': 'Kritika samotného AI tutora (nejvýš 300 znaků). Pokud udělal chybu, například se opakoval, moc mluvil nebo opravoval drobnosti, napiš zde jasnou instrukci k nápravě.'},
         'resolvedErrors': {
           'type': 'array',
-          'items': {'type': 'string'},
-          'description': 'Pole gramatických jevů, které student dříve kazil, ale dnes je řekl správně (pro účely Memory Pruning).'
+          'items': {'type': 'integer'},
+          'description': 'Čísla chyb ze seznamu CHYBY Z MINULÝCH LEKCÍ, které student v této lekci sám od sebe řekl správně a znovu je neudělal.'
         },
         'vocabulary': {
           'type': 'array',
@@ -922,6 +938,7 @@ TVÉ ÚKOLY PŘI ANALÝZE:
 3. **whisperToTutor**: Krátká a konkrétní rada v angličtině pro AJ Tudora (max 25-30 slov).
    - Rada se k Tudorovi dostane až po další odpovědi studenta. Piš ji proto jako směr pro další dva tři tahy (o čem dál a z jakého úhlu), ne jako odpověď na poslední větu.
    - Příklad: "Keep exploring their trip from a new angle: what surprised them most about the place."
+   - Navrhuješ-li otázku, ať je konkrétní a jednoduchá: na to, co student zažil, viděl, má rád nebo by udělal. Na úrovni $targetLevel na ni musí jít odpovědět jednou dvěma větami. Ne obecné a abstraktní otázky („how he manages his own projects when technical tools fail“, „how he approaches problem-solving“).
    - Pokud konverzace běží skvěle, může být stručné: "Keep exploring the movie, ask which scene stuck with them the most."
 4. **studentHint**: Krátká nápověda pro studenta (max 6-8 slov v angličtině), kterou může říct, pokud váhá.
    - Jen věta, kterou student může v té chvíli opravdu říct. Nevymýšlej si o něm fakta (lidi, věci, zážitky), která v hovoru nezazněla. Když nevíš, dej otevřený začátek věty.
@@ -936,7 +953,8 @@ VOLBA TÉMATU:
 - Drž se toho, o čem student v tomto hovoru mluví. Dokud téma žije, rozvíjej ho z nového úhlu. Když dochází, navrhni téma z toho, co student v tomto hovoru zmínil, nebo úplně nové téma.
 - Když je needsPivot=false, whisperToTutor zůstává u aktuálního tématu: nový úhel, detail nebo zážitek studenta k tomu, o čem se mluví. Nenavrhuj v ní přechod jinam („steer towards…“, „move on to…“). Jiné téma patří jen k needsPivot=true.
 - Když student sám začal o něčem novém, aktuální téma je to jeho nové, ne to předchozí.
-- Nevracej hovor k faktům z profilu (práce a IT, programování, jídlo, vaření, bylinky, zahrada, koníčky, seriály, narozeniny), pokud o nich v tomto hovoru není řeč. Student je od tutora slyší pořád dokola.
+- Nevracej hovor k faktům z profilu (práce a IT, programování, jídlo, vaření, bylinky, zahrada, koníčky, seriály, narozeniny), pokud o nich v tomto hovoru není řeč. Student je od tutora slyší pořád dokola. Platí to i pro oslí můstky: z tématu nedělej otázku, jak podobnou věc řeší v práci nebo ve svých projektech.
+- Když student v posledních replikách řekl, že nerozumí nebo neví („I don't know what you mean“, „I don't know“), dej topicHealth nejvýš 4 a v té otázce ani v její obměně nepokračuj. ${hasScenario ? 'Vrať tutora k hlavní situaci scénáře jednodušší otázkou.' : 'Vrať tutora k něčemu konkrétnímu, o čem v tomto hovoru mluvil student sám, nebo nastav needsPivot=true a navrhni nové téma.'}
 - Fakta z profilu jsou z minulých lekcí, nejsou to dnešní události. Nikdy z nich nedělej „dnes“ nebo „teď“ (např. „dnes má narozeniny“).
 $pivotBlock
 PRAVIDLA SPOLUPRÁCE S TUTOREM (NIKDY SE S NÍM NEPEŘ):
@@ -1109,7 +1127,8 @@ $list
         return '- Pokud je úroveň **B2**: Používej přirozenou a plynulou angličtinu (včetně běžných idiomů a frázových sloves), jako bys mluvil s rodilým mluvčím.';
       case 'B1':
       default:
-        return '- Pokud je úroveň **B1**: Používej standardní běžnou angličtinu. Mluv normálním tempem, ale vyhni se příliš složitým idiomům, frázovým slovesům a pokročilým gramatickým strukturám.';
+        return '''- Pokud je úroveň **B1**: Používej standardní běžnou angličtinu v krátkých větách a slova, která středně pokročilý student zná. Mluv normálním tempem, ale vyhni se odborným a knižním slovům ("immense", "dense foliage", "heat signatures"), příliš složitým idiomům, frázovým slovesům a pokročilým gramatickým strukturám. Když těžší slovo opravdu potřebuješ, hned ho řekni i jednoduše ("dense, so very thick").
+- Otázka má jednu myšlenku a nejvýš asi 12 slov. Místo "Do you think we'll start seeing rescue drones replacing ground search teams more often?" řekni "Do you think drones can replace people in a search?".''';
     }
   }
 
