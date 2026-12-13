@@ -14,19 +14,6 @@ import '../../data/data_providers.dart';
 import '../prompt/task_prompts.dart';
 import 'gemini_rest_core.dart';
 
-/// Výsledek překladu slova/fráze včetně případně vytvořené kartičky.
-class TranslationResult {
-  final String originalText;
-  final String translatedText;
-  final int? flashcardId;
-
-  const TranslationResult({
-    required this.originalText,
-    required this.translatedText,
-    this.flashcardId,
-  });
-}
-
 /// Služba pro bleskový kontextový překlad slov a frází s automatickým zařazením do Smart Flashcards.
 class WordTranslationService {
   final Ref _ref;

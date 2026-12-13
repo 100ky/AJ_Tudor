@@ -290,12 +290,6 @@ class GeminiTtsService {
     return null;
   }
 
-  /// Zastaví aktuálně probíhající přehrávání výslovnosti.
-  Future<void> stop() async {
-    final audioPlayback = _ref.read(audioPlaybackServiceProvider);
-    await audioPlayback.stop();
-  }
-
   /// Očistí text od markdown značek (hvězdičky, mřížky, odrážky),
   /// aby syntetizér četl přirozeně a nevyslovoval formátovací značky.
   static String sanitizeTextForSpeech(String rawText) {

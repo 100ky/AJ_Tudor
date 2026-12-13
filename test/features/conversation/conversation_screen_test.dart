@@ -6,7 +6,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:aj_tudor/features/conversation/conversation_screen.dart';
 import 'package:aj_tudor/core/app_theme.dart';
-import 'package:aj_tudor/features/conversation/widgets/smart_chat_bubble.dart';
+import 'package:aj_tudor/features/conversation/widgets/chat_bubble.dart';
 import 'package:aj_tudor/features/conversation/widgets/interactive_tutor_text.dart';
 import 'package:aj_tudor/data/repositories/session_repository.dart';
 import 'package:aj_tudor/core/config/config_providers.dart';
@@ -100,7 +100,7 @@ void main() {
       // Verify AI response message is displayed via InteractiveTutorText
       expect(find.byType(InteractiveTutorText), findsOneWidget);
       expect(find.text('Vysvětlení:'), findsOneWidget);
-      expect(find.byType(SmartChatBubble), findsNWidgets(2)); // User kickoff + Tutor response
+      expect(find.byType(ChatBubble), findsNWidgets(2)); // User kickoff + Tutor response
     });
 
     testWidgets('sends user translation via text field and receives evaluation',

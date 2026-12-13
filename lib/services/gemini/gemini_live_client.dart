@@ -56,12 +56,6 @@ class GeminiLiveClient {
   /// Vrací [bool] vyjadřující, zda je klient momentálně připojen a nemá aktivní pokusy o reconnect.
   bool get isConnected => _channel != null && _isSetupComplete && _reconnectAttempts == 0 && !_isReconnecting;
 
-  /// Vrací [bool], zda se zrovna v reproduktoru fyzicky přehrává zvuk AI.
-  bool get isPlaybackPlaying => _playbackService.isPlaying;
-
-  /// Přístup k audio playback službě.
-  AudioPlaybackService get playbackService => _playbackService;
-
   /// Při pozastaveném hovoru se příchozí audio tutora nepřehrává (přepis se dál přijímá).
   bool muteOutput = false;
 

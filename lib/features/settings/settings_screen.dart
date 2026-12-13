@@ -68,9 +68,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       children: const [
                         SectionLabel('Můj profil a paměť tutora'),
                         ProfileMemorySection(),
-                        SizedBox(height: 24),
-                        SectionLabel('Multi-agentní systém'),
-                        AgentsLinkTile(),
                       ],
                     ),
             ),

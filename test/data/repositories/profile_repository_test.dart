@@ -108,17 +108,6 @@ void main() {
       expect(profile?.targetLevel, 'C1');
     });
 
-    test('getLatestBriefing returns Result with briefing or null', () async {
-      final b1 = await repo.getLatestBriefing();
-      expect(b1.isSuccess, true);
-      expect(b1.valueOrNull, isNull);
-
-      await repo.updateUserMemory('A briefing to remember');
-      final b2 = await repo.getLatestBriefing();
-      expect(b2.isSuccess, true);
-      expect(b2.valueOrNull, 'A briefing to remember');
-    });
-
     test('UserProfileLists decodes JSON list columns and tolerates invalid JSON', () async {
       await repo.updateUserMemory('Init');
       await repo.updateUserVocabulary(['apple', 'banana']);

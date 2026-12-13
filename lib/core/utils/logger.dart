@@ -168,26 +168,6 @@ class L {
 
   // ─────────────── KATEGORIZOVANÉ TAGY ───────────────
 
-  /// Loguje zprávu s tagem [SESSION] — životní cyklus lekce.
-  static void session(String message) {
-    _out('🟢 [SESSION] $message');
-  }
-
-  /// Loguje zprávu s tagem [PROMPT] — systémový prompt a jeho parametry.
-  static void prompt(String message) {
-    _out('🟣 [PROMPT] $message');
-  }
-
-  /// Loguje zprávu s tagem [PROFILE] — data profilu studenta.
-  static void profile(String message) {
-    _out('🧑 [PROFILE] $message');
-  }
-
-  /// Loguje zprávu s tagem [ANALYSIS] — výsledky analýzy lekce.
-  static void analysis(String message) {
-    _out('🔬 [ANALYSIS] $message');
-  }
-
   /// Loguje metriku s jednotným formátem: `📊 [METRIC] název: hodnota jednotka`.
   static void metric(String name, dynamic value, [String unit = '']) {
     final unitSuffix = unit.isNotEmpty ? ' $unit' : '';
@@ -199,11 +179,6 @@ class L {
     if (kDebugMode) {
       _out('🎙️ [VAD] $message');
     }
-  }
-
-  /// Loguje zprávu s tagem [SCENARIO] — plánování scénářů.
-  static void scenario(String message) {
-    _out('🎭 [SCENARIO] $message');
   }
 
   /// Loguje zprávu s tagem [TOPIC] — příprava konverzačních témat.
@@ -290,38 +265,6 @@ class L {
     _out('║ Reconnecty: $reconnects | Frustrace detekce: $frustrationDetections${' ' * (8 - reconnects.toString().length - frustrationDetections.toString().length).clamp(0, 8)}║');
     _out('╚══════════════════════════════════════════════════════╝');
     _out('');
-  }
-
-  // ─────────────── STRUKTUROVANÝ MAP VÝPIS ───────────────
-
-  /// Přehledný výpis `Map<String, dynamic>` jako ohraničený blok.
-  ///
-  /// Vhodné pro výpis výsledků Gemini Structured Outputs.
-  static void structuredBlock(String tag, String title, Map<String, dynamic> data) {
-    final header = '┌─── [$tag] $title ';
-    final padding = '─' * (60 - header.length).clamp(0, 60);
-    _out('$header$padding┐');
-    for (final entry in data.entries) {
-      final value = entry.value;
-      if (value is List) {
-        if (value.isEmpty) {
-          _out('│ ${entry.key}: []');
-        } else if (value.first is Map) {
-          _out('│ ${entry.key}: (${value.length} položek)');
-          for (int i = 0; i < value.length; i++) {
-            final prefix = i < value.length - 1 ? '├─' : '└─';
-            final mapItem = value[i] as Map;
-            final summary = mapItem.entries.map((e) => '${e.key}: ${truncate(e.value.toString(), 40)}').join(' | ');
-            _out('│   $prefix $summary');
-          }
-        } else {
-          _out('│ ${entry.key}: ${value.join(', ')}');
-        }
-      } else {
-        _out('│ ${entry.key}: ${truncate(value.toString(), 80)}');
-      }
-    }
-    _out('└${'─' * 59}┘');
   }
 
   /// Zkrátí text na zadanou maximální délku, přidá "..." pokud byl oříznut.

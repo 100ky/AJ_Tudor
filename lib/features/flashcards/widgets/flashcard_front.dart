@@ -16,7 +16,6 @@ class FlashcardFront extends StatelessWidget {
   final bool isRecording;
   final double recordingVolume;
   final bool showFlipHint;
-  final VoidCallback onStartRecording;
   final VoidCallback onStopRecording;
 
   const FlashcardFront({
@@ -28,7 +27,6 @@ class FlashcardFront extends StatelessWidget {
     required this.isRecording,
     required this.recordingVolume,
     this.showFlipHint = false,
-    required this.onStartRecording,
     required this.onStopRecording,
   });
 

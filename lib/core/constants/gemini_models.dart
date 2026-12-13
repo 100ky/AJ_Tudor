@@ -1,6 +1,6 @@
 /// Třída obsahující identifikátory a konfiguraci modelů Google Gemini.
 /// 
-/// Centralizuje názvy modelů pro různé účely (chat, audio, embedding) a poskytuje
+/// Centralizuje názvy modelů pro různé účely (chat, audio) a poskytuje
 /// lidsky čitelné popisky pro uživatelské rozhraní.
 class GeminiModels {
   // Aktuální verze modelů Gemini (k 13. 12. 2026, aistudio.google.com/docs/latest-model, /models a /changelog).
@@ -30,9 +30,6 @@ class GeminiModels {
   /// Model pro přesný přepis audia (Speech-to-Text) s časovými značkami slov a detekcí jazyka.
   static const String transcribe = 'gemini-3.5-transcribe';
 
-  /// Model pro živý přepis audia přes WebSockets v reálném čase.
-  static const String transcribeLive = 'gemini-3.5-transcribe-live';
-
   /// Model pro syntézu přirozené řeči (Text-to-Speech). Text čte doslova, vrací WAV (24 kHz).
   static const String tts = 'gemini-3.8-flash-tts';
   /// Rychlejší a levnější záložní TTS (modely 2.5 TTS se vypínají 17. 11. 2026).
@@ -50,9 +47,6 @@ class GeminiModels {
   
   /// Výchozí model používaný pro hlasového tutora.
   static const String defaultLiveModel = liveVoiceModel;
-
-  /// Model pro generování multimodálních embeddingů (text, obraz, audio, video).
-  static const String embedding = 'gemini-embedding-2';
 
   /// Výchozí model pro standardní textový chat.
   /// gemini-3.8-flash: vydán 2. 9. 2026, nejinteligentnější Flash model optimalizovaný pro

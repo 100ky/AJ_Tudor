@@ -99,9 +99,6 @@ void main() {
       // Reminders switch
       expect(find.text('Denní připomínky'), findsOneWidget);
 
-      // Smart bubbles switch
-      expect(find.text('Chytré bubliny chatu'), findsOneWidget);
-
       await drainTimers(tester);
     });
 
@@ -160,30 +157,7 @@ void main() {
       await drainTimers(tester);
     });
 
-    testWidgets('toggles smart bubbles configuration', (WidgetTester tester) async {
-      configureViewport(tester);
-      await tester.pumpWidget(buildTestWidget());
-      await tester.pumpAndSettle();
-
-      final smartBubblesTile = find.widgetWithText(SwitchListTile, 'Chytré bubliny chatu');
-      expect(smartBubblesTile, findsOneWidget);
-
-      // Default is true, tapping it toggles to false
-      await tester.tap(smartBubblesTile);
-      await tester.pumpAndSettle();
-
-      expect(prefs.getBool('smart_bubbles_enabled'), isFalse);
-
-      // Tap again to toggle back to true
-      await tester.tap(smartBubblesTile);
-      await tester.pumpAndSettle();
-
-      expect(prefs.getBool('smart_bubbles_enabled'), isTrue);
-
-      await drainTimers(tester);
-    });
-
-    testWidgets('switches to Můj profil tab and displays profile and agents sections',
+    testWidgets('switches to Můj profil tab and displays the profile section',
         (WidgetTester tester) async {
       configureViewport(tester);
       await tester.pumpWidget(buildTestWidget());
@@ -193,8 +167,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Můj profil a paměť tutora'), findsOneWidget);
-      expect(find.text('Multi-agentní systém'), findsOneWidget);
-      expect(find.text('Správa a přehled AI agentů'), findsOneWidget);
 
       await drainTimers(tester);
     });

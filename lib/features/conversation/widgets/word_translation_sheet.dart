@@ -12,13 +12,11 @@ import '../../../services/agents/voice_tutor_agent.dart';
 class WordTranslationSheet extends ConsumerStatefulWidget {
   final String englishText;
   final String? contextSentence;
-  final VoidCallback? onDismissed;
 
   const WordTranslationSheet({
     super.key,
     required this.englishText,
     this.contextSentence,
-    this.onDismissed,
   });
 
   /// Statická pomocná metoda pro otevření spodní karty
@@ -55,7 +53,6 @@ class WordTranslationSheet extends ConsumerStatefulWidget {
         builder: (ctx) => WordTranslationSheet(
           englishText: englishText,
           contextSentence: contextSentence,
-          onDismissed: onDismissed,
         ),
       );
     } finally {

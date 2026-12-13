@@ -14,7 +14,7 @@ class FlashcardRepository {
   /// Inicializuje repozitář s instancí databáze.
   FlashcardRepository(this._db);
 
-  /// Vloží novou kartičku do databáze (např. z chytré bubliny nebo analýzy chyb).
+  /// Vloží novou kartičku do databáze (např. z překladu slova nebo analýzy chyb).
   /// Pokud kartička se stejným backText nebo errorLogId již existuje, přeskočí vytvoření
   /// a vrátí ID existující kartičky (zachování SRS pokroku).
   Future<Result<int>> addFlashcard({
@@ -184,16 +184,6 @@ class FlashcardRepository {
     final query = _db.selectOnly(_db.flashcards)
       ..addColumns([_db.flashcards.masteryScore, _db.flashcards.nextReviewAt]);
     return query.watch().map(_computeFlashcardStats);
-  }
-
-  /// Načte jednorázově agregované statistiky kartiček.
-  /// 
-  /// Optimalizováno: vybírá pouze sloupce `masteryScore` a `nextReviewAt` bez řazení a těžkých textových polí.
-  Future<FlashcardStats> getFlashcardStats() async {
-    final query = _db.selectOnly(_db.flashcards)
-      ..addColumns([_db.flashcards.masteryScore, _db.flashcards.nextReviewAt]);
-    final rows = await query.get();
-    return _computeFlashcardStats(rows);
   }
 
   /// Aktualizuje stav kartičky po studentově procvičení (SRS algoritmus).
@@ -403,48 +393,6 @@ class FlashcardRepository {
       return deletedCount;
     } catch (e, stack) {
       L.e('Chyba při čištění neplatných kartiček', e, stack);
-      return 0;
-    }
-  }
-
-  /// Odstraní duplicitní kartičky (se stejným backText).
-  /// Z každé skupiny duplicit zachová tu s nejlepším masteryScore (nejvíce pokročilou).
-  /// Volá se jednorázově při migraci databáze.
-  Future<int> removeDuplicateFlashcards() async {
-    try {
-      await cleanupInvalidFlashcards();
-      final allCards = await getAllFlashcards();
-      if (allCards.length <= 1) return 0;
-
-      // Seskupení kartiček podle backText (case-insensitive)
-      final groups = <String, List<Flashcard>>{};
-      for (final card in allCards) {
-        final key = card.backText.trim().toLowerCase();
-        groups.putIfAbsent(key, () => []).add(card);
-      }
-
-      int removedCount = 0;
-      for (final group in groups.values) {
-        if (group.length <= 1) continue;
-
-        // Seřadíme podle masteryScore sestupně — zachováme tu nejlepší
-        group.sort((a, b) => b.masteryScore.compareTo(a.masteryScore));
-        final keep = group.first;
-
-        for (int i = 1; i < group.length; i++) {
-          await (_db.delete(_db.flashcards)..where((t) => t.id.equals(group[i].id))).go();
-          removedCount++;
-        }
-
-        L.i('Deduplikace: zachována kartička #${keep.id} (mastery=${keep.masteryScore}), smazáno ${group.length - 1} duplikátů pro "${keep.backText}".');
-      }
-
-      if (removedCount > 0) {
-        L.i('Celkem odstraněno $removedCount duplicitních kartiček.');
-      }
-      return removedCount;
-    } catch (e, stack) {
-      L.e('Chyba při odstraňování duplicitních kartiček', e, stack);
       return 0;
     }
   }

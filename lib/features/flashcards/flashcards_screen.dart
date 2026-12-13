@@ -587,7 +587,6 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen>
       isRecording: _isRecording,
       recordingVolume: _recordingVolume,
       showFlipHint: _showFlipHint,
-      onStartRecording: _startRecording,
       onStopRecording: () => _stopRecording(card),
     );
   }

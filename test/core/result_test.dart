@@ -12,11 +12,11 @@ void main() {
     });
 
     test('Failure should return failure and be isFailure', () {
-      const failure = ApiFailure('Error');
+      const failure = DatabaseFailure('Error');
       final result = Result<int>.failure(failure);
       expect(result.isSuccess, false);
       expect(result.isFailure, true);
-      expect(() => result.getOrThrow(), throwsA(isA<ApiFailure>()));
+      expect(() => result.getOrThrow(), throwsA(isA<DatabaseFailure>()));
     });
 
     test('fold should work correctly for success', () {
@@ -29,7 +29,7 @@ void main() {
     });
 
     test('fold should work correctly for failure', () {
-      const result = Result<String>.failure(ApiFailure('bad'));
+      const result = Result<String>.failure(DatabaseFailure('bad'));
       final value = result.fold(
         (s) => s,
         (f) => 'fail',

@@ -45,32 +45,6 @@ Vrať VÝHRADNĚ validní JSON pole objektů bez formátování a bez dalšího 
 Věty k překladu:
 ${jsonEncode(cards)}''';
 
-  /// Vygenerování nových slovíček na míru úrovni a zájmům studenta.
-  /// Odpověď: JSON pole `[{"czech": ..., "english": ..., "exampleSentence": ...}]`.
-  static String randomVocabulary({
-    required int count,
-    required String level,
-    required List<String> interests,
-    required Iterable<String> existingWords,
-  }) =>
-      '''Jsi expert na výuku angličtiny. Vygeneruj přesně $count náhodných, užitečných a moderních anglických slovíček nebo hovorových frází/idiomů pro studenta na úrovni $level.
-${interests.isNotEmpty ? 'Témata a zájmy studenta (zaměř se na ně): ${interests.join(', ')}.' : ''}
-${existingWords.isNotEmpty ? 'Vyhni se těmto již známým slovíčkům: ${existingWords.take(40).join(', ')}.' : ''}
-
-Každé slovíčko musí mít:
-1. "czech": České slovo nebo fráze v základním tvaru (zadání k překladu). Např. "těšit se na", "vytrvalost", "vzdát se".
-2. "english": Správný anglický ekvivalent. Např. "look forward to", "perseverance", "give up".
-3. "exampleSentence": Příkladová anglická věta s českým překladem a vysvětlením. Např. "I look forward to seeing you. (Těším se, až tě uvidím - vazba se slovesem v -ing)."
-
-Vrať VÝHRADNĚ validní JSON pole objektů bez formátování:
-[
-  {
-    "czech": "těšit se na",
-    "english": "look forward to",
-    "exampleSentence": "I look forward to seeing you. (Těším se, až tě uvidím.)"
-  }
-]''';
-
   // ── Bleskový překlad slova v chatu ──────────────────────────────────────
 
   /// Systémová instrukce bleskového překladače slov.

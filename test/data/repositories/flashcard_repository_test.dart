@@ -1,4 +1,3 @@
-import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aj_tudor/data/database/app_database.dart';
@@ -125,51 +124,6 @@ void main() {
       expect(await repo.getAllFlashcards(), isEmpty);
     });
 
-    test('removeDuplicateFlashcards keeps highest masteryScore card', () async {
-      // Manually insert 3 cards with same backText but varying mastery
-      final now = DateTime.now();
-      await db.into(db.flashcards).insert(
-        FlashcardsCompanion.insert(
-          frontText: 'Pes 1',
-          backText: 'Dog',
-          explanation: 'Zvire',
-          masteryScore: const Value(0.2),
-          nextReviewAt: now,
-          createdAt: now,
-        ),
-      );
-
-      final id2 = await db.into(db.flashcards).insert(
-        FlashcardsCompanion.insert(
-          frontText: 'Pes 2',
-          backText: 'dog', // case-insensitive
-          explanation: 'Zvire',
-          masteryScore: const Value(0.9), // highest!
-          nextReviewAt: now,
-          createdAt: now,
-        ),
-      );
-
-      await db.into(db.flashcards).insert(
-        FlashcardsCompanion.insert(
-          frontText: 'Pes 3',
-          backText: 'DOG',
-          explanation: 'Zvire',
-          masteryScore: const Value(0.5),
-          nextReviewAt: now,
-          createdAt: now,
-        ),
-      );
-
-      final removedCount = await repo.removeDuplicateFlashcards();
-      expect(removedCount, 2);
-
-      final remaining = await repo.getAllFlashcards();
-      expect(remaining.length, 1);
-      expect(remaining.first.id, id2);
-      expect(remaining.first.masteryScore, 0.9);
-    });
-
     test('cleanupInvalidFlashcards deletes cards with tutor monologue leaks and oversized cards', () async {
       // 1. Valid card
       await repo.addFlashcard(
@@ -264,8 +218,8 @@ void main() {
       expect(cards.first.backText, 'for one month');
     });
 
-    test('getFlashcardStats computes aggregate mastery metrics correctly', () async {
-      final initialStats = await repo.getFlashcardStats();
+    test('watchFlashcardStats computes aggregate mastery metrics correctly', () async {
+      final initialStats = await repo.watchFlashcardStats().first;
       expect(initialStats.totalCards, 0);
       expect(initialStats.masteredPercentage, 0);
 
@@ -278,7 +232,7 @@ void main() {
       );
       final cardId = cardRes.getOrThrow();
 
-      final statsAfterAdd = await repo.getFlashcardStats();
+      final statsAfterAdd = await repo.watchFlashcardStats().first;
       expect(statsAfterAdd.totalCards, 1);
       expect(statsAfterAdd.dueCards, 1);
       expect(statsAfterAdd.newCards, 1);
@@ -290,7 +244,7 @@ void main() {
       await repo.reviewFlashcard(flashcardId: cardId, rating: 3); // 0.75
       await repo.reviewFlashcard(flashcardId: cardId, rating: 3); // 1.0 -> mastered!
 
-      final statsAfterMastery = await repo.getFlashcardStats();
+      final statsAfterMastery = await repo.watchFlashcardStats().first;
       expect(statsAfterMastery.masteredCards, 1);
       expect(statsAfterMastery.masteredPercentage, 100);
       expect(statsAfterMastery.newCards, 0);
@@ -308,7 +262,7 @@ void main() {
       // Po jednom hodnocení "Snadné" se karta okamžitě započítá do zvládnutých
       await repo.reviewFlashcard(flashcardId: cardId, rating: 3);
 
-      final stats = await repo.getFlashcardStats();
+      final stats = await repo.watchFlashcardStats().first;
       expect(stats.masteredCards, 1);
       expect(stats.masteredPercentage, 100);
     });
@@ -368,7 +322,7 @@ void main() {
       );
       final id = insertRes.getOrThrow();
 
-      final statsAfterAdd = await repo.getFlashcardStats();
+      final statsAfterAdd = await repo.watchFlashcardStats().first;
       expect(statsAfterAdd.totalCards, 1);
       expect(statsAfterAdd.newCards, 1);
       expect(statsAfterAdd.masteredCards, 0);
@@ -376,7 +330,7 @@ void main() {
       // Ohodnotíme jako Snadné
       await repo.reviewFlashcard(flashcardId: id, rating: 3);
 
-      final statsAfterReview = await repo.getFlashcardStats();
+      final statsAfterReview = await repo.watchFlashcardStats().first;
       expect(statsAfterReview.totalCards, 1);
       expect(statsAfterReview.newCards, 0);
       expect(statsAfterReview.masteredCards, 1);

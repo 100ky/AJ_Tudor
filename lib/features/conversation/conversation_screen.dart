@@ -2,15 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/app_theme.dart';
-import '../../core/config/config_providers.dart';
 import '../../core/widgets/grouped_section.dart';
 import '../../data/data_providers.dart';
-import '../../data/models/chat_message.dart';
 import 'grammar_drill_controller.dart';
 import 'widgets/chat_bubble.dart';
 import 'widgets/drill/drill_empty_state.dart';
 import 'widgets/drill/drill_input_bar.dart';
-import 'widgets/smart_chat_bubble.dart';
 
 /// Obrazovka pro interaktivní gramatický dril a textové cvičení s AI.
 ///
@@ -145,7 +142,7 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
                       controller: _scrollController,
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                       children: [
-                        ...drill.messages.map(_buildChatBubble),
+                        for (final message in drill.messages) ChatBubble(message: message),
                         if (drill.isLoading) const DrillThinkingBubble(),
                       ],
                     ),
@@ -160,19 +157,6 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildChatBubble(ChatMessage msg) {
-    final useSmartBubbles = ref.watch(smartBubblesEnabledProvider);
-    if (useSmartBubbles) {
-      return SmartChatBubble(
-        message: msg,
-      );
-    }
-    return ChatBubble(
-      text: msg.text,
-      isUser: msg.isUser,
     );
   }
 }

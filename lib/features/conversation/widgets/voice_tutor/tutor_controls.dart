@@ -6,7 +6,6 @@ import '../../../../services/agents/voice_tutor_agent.dart';
 /// Spodní ovládání: během hovoru Pauza, Ukončit a Jiné téma (v klidu se hovor spouští z navigace).
 class TutorControls extends StatelessWidget {
   final TutorState status;
-  final bool isIdle;
   final bool isActive;
   final VoidCallback onTogglePause;
   final VoidCallback onMainPressed;
@@ -15,7 +14,6 @@ class TutorControls extends StatelessWidget {
   const TutorControls({
     super.key,
     required this.status,
-    required this.isIdle,
     required this.isActive,
     required this.onTogglePause,
     required this.onMainPressed,

@@ -1,9 +1,6 @@
 import 'dart:convert';
 import 'package:drift/drift.dart';
 import '../database/app_database.dart';
-import '../../core/error/error_handling.dart';
-import '../../core/utils/result.dart';
-import '../../core/utils/logger.dart';
 
 /// Repozitář profilu studenta: dlouhodobá paměť tutora, slovní zásoba,
 /// opakující se chyby, fakta „O mně“, cílová úroveň a připravené téma.
@@ -228,16 +225,6 @@ class ProfileRepository {
     return user?.preparedTopic;
   }
 
-  /// Načte poslední uložený briefing (paměť) pro potřeby AI tutora.
-  Future<Result<String?>> getLatestBriefing() async {
-    try {
-      final user = await (_db.select(_db.userProfiles)..where((t) => t.id.equals(1))).getSingleOrNull();
-      return Result.success(user?.memoryBriefing);
-    } catch (e, stack) {
-      L.e('Chyba při načítání briefingu', e, stack);
-      return Result.failure(DatabaseFailure('Nepodařilo se načíst paměť tutora.'));
-    }
-  }
 
   /// Stream pro sledování změn v uživatelském profilu (reaktivní UI).
   Stream<UserProfile?> watchUserProfile() {

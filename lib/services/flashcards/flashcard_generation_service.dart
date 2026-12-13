@@ -4,7 +4,6 @@ import '../../core/utils/logger.dart';
 import '../../core/utils/result.dart';
 import '../../data/data_providers.dart';
 import '../../data/repositories/flashcard_repository.dart';
-import '../../data/repositories/profile_repository.dart';
 import '../../data/repositories/session_repository.dart';
 import '../gemini/gemini_batch_client.dart';
 import '../gemini/gemini_json.dart';
@@ -12,13 +11,12 @@ import '../gemini/gemini_rest_core.dart';
 import '../prompt/task_prompts.dart';
 
 /// Tvorba a údržba kartiček pomocí AI: kartičky z chyb studenta, překlad starých
-/// anglických zadání do češtiny a nová slovíčka na míru studentovi.
+/// anglických zadání do češtiny a vysvětlení výrazů.
 class FlashcardGenerationService {
   final SessionRepository _sessions;
   final FlashcardRepository _flashcards;
-  final ProfileRepository _profile;
 
-  FlashcardGenerationService(this._sessions, this._flashcards, this._profile);
+  FlashcardGenerationService(this._sessions, this._flashcards);
 
   /// Kratke ceske vysvetleni vyrazu [english] pro rub karticky, volitelne v kontextu vety.
   ///
@@ -179,40 +177,6 @@ class FlashcardGenerationService {
     }
   }
 
-  /// Uloží opravu z chytré bubliny jako kartičku.
-  ///
-  /// Líc je český překlad [correctForm] přes [geminiClient]. Když se nepodaří,
-  /// použije se česká část [explanation], jinak obecné zadání.
-  Future<Result<int>> saveCorrection({
-    required String correctForm,
-    required String explanation,
-    required String errorType,
-    String? sourceSentence,
-    GeminiBatchClient? geminiClient,
-  }) async {
-    String front = '';
-    if (geminiClient != null) {
-      try {
-        front = await translateToCzech(geminiClient, correctForm) ?? '';
-      } catch (_) {}
-    }
-
-    if (front.isEmpty) {
-      final extracted = FlashcardRepository.extractCzechFromExplanation(explanation);
-      front = (extracted != null && extracted.isNotEmpty)
-          ? extracted
-          : 'Přeložte do angličtiny';
-    }
-
-    return _flashcards.addFlashcard(
-      frontText: front,
-      backText: correctForm,
-      explanation: explanation,
-      errorType: errorType,
-      sourceSentence: sourceSentence,
-    );
-  }
-
   /// Automaticky přeloží a opraví staré kartičky se zadáním v chybné angličtině do přirozené češtiny.
   Future<int> autoMigrateLegacyCardsToCzech(GeminiBatchClient geminiClient) async {
     try {
@@ -297,66 +261,6 @@ class FlashcardGenerationService {
       return 0;
     }
   }
-
-  /// Vygeneruje sadu nových náhodných slovíček přizpůsobených úrovni a zájmům studenta.
-  Future<Result<int>> generateRandomVocabularyCards({
-    required GeminiBatchClient geminiClient,
-    int count = 5,
-  }) async {
-    try {
-      final user = await _profile.getUserProfile();
-      final level = user?.targetLevel ?? 'B1';
-
-      // Získáme fakta studenta ("O mně") pro personalizaci slovní zásoby
-      final facts = await _profile.getUserFacts();
-      final interests = facts.take(5).toList();
-
-      // Získáme dosud existující kartičky pro kontrolu duplicit
-      final existingCards = await _flashcards.getAllFlashcards();
-      final existingWords = existingCards
-          .map((c) => c.backText.trim().toLowerCase())
-          .toSet();
-
-      final responseText = await geminiClient.sendMessage(
-        TaskPrompts.randomVocabulary(
-          count: count,
-          level: level,
-          interests: interests,
-          existingWords: existingWords,
-        ),
-      );
-      final dynamic decoded = decodeModelJson(responseText);
-      if (decoded is! List) {
-        return Result.failure(ApiFailure('Neplatný formát odpovědi od AI.'));
-      }
-
-      int insertedCount = 0;
-      for (var item in decoded) {
-        if (item is Map) {
-          final czech = item['czech']?.toString().trim() ?? '';
-          final english = item['english']?.toString().trim() ?? '';
-          final example = item['exampleSentence']?.toString().trim() ?? '';
-
-          if (czech.isEmpty || english.isEmpty) continue;
-          if (existingWords.contains(english.toLowerCase())) continue;
-
-          await _flashcards.addFlashcard(
-            frontText: czech,
-            backText: english,
-            explanation: example.isNotEmpty ? example : 'Užitečné slovíčko pro úroveň $level',
-            errorType: 'vocabulary',
-          );
-          insertedCount++;
-        }
-      }
-
-      L.i('Úspěšně vygenerováno $insertedCount náhodných slovíček do kartiček.');
-      return Result.success(insertedCount);
-    } catch (e, stack) {
-      L.e('Chyba při generování náhodných slovíček', e, stack);
-      return Result.failure(ApiFailure('Nepodařilo se vygenerovat nová slovíčka: $e'));
-    }
-  }
 }
 
 /// Poskytuje [FlashcardGenerationService] nad repozitáři aplikace.
@@ -364,6 +268,5 @@ final flashcardGenerationServiceProvider = Provider<FlashcardGenerationService>(
   return FlashcardGenerationService(
     ref.watch(sessionRepositoryProvider),
     ref.watch(flashcardRepositoryProvider),
-    ref.watch(profileRepositoryProvider),
   );
 });

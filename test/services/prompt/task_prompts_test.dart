@@ -29,32 +29,6 @@ void main() {
       expect(TaskPrompts.batchTranslateCardsToCzech(cards), endsWith(jsonEncode(cards)));
     });
 
-    test('randomVocabulary mentions interests and at most 40 known words', () {
-      final known = List.generate(50, (i) => 'word$i');
-      final prompt = TaskPrompts.randomVocabulary(
-        count: 5,
-        level: 'B2',
-        interests: ['fotbal'],
-        existingWords: known,
-      );
-      expect(prompt, contains('přesně 5'));
-      expect(prompt, contains('úrovni B2'));
-      expect(prompt, contains('fotbal'));
-      expect(prompt, contains('word39'));
-      expect(prompt, isNot(contains('word40')));
-    });
-
-    test('randomVocabulary omits empty optional sections', () {
-      final prompt = TaskPrompts.randomVocabulary(
-        count: 3,
-        level: 'A2',
-        interests: const [],
-        existingWords: const [],
-      );
-      expect(prompt, isNot(contains('Témata a zájmy')));
-      expect(prompt, isNot(contains('Vyhni se')));
-    });
-
     test('wordTranslationRequest adds sentence context only when present', () {
       expect(
         TaskPrompts.wordTranslationRequest(word: 'run', contextSentence: '  I run daily. '),

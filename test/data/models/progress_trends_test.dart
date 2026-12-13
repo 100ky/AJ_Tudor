@@ -55,7 +55,7 @@ void main() {
       expect(trends.previousLessons, 3);
     });
 
-    test('a lesson where the student said almost nothing counts neither in errors nor in the share', () {
+    test('a lesson where the student said almost nothing does not count', () {
       // 9. 11.: lekce 24 skončila po úvodu tutora (0 slov studenta, 30 slov tutora)
       final trends = ProgressTrends.from(
         [_session(1, student: 300, tutor: 300), _session(2, student: 0, tutor: 30)],
@@ -63,8 +63,6 @@ void main() {
       );
       expect(trends.analysedLessons, 1);
       expect(trends.categories.single.recent, 2);
-      expect(trends.averageShare, 0.5);
-      expect(trends.lastShare, 0.5);
     });
 
     test('without older lessons there is nothing to compare yet', () {
@@ -73,13 +71,8 @@ void main() {
       expect(trends.categories.single.improved, isFalse);
     });
 
-    test('the student share of words comes from the latest lessons', () {
-      final trends = ProgressTrends.from(
-        [_session(1, student: 100, tutor: 300), _session(2, student: 300, tutor: 300), _session(3)],
-        const [],
-      );
-      expect(trends.lastShare, 0.5);
-      expect(trends.averageShare, closeTo(0.375, 1e-9));
+    test('the student share of words is known only for lessons with word counts', () {
+      expect(ProgressTrends.studentShare(_session(1, student: 100, tutor: 300)), 0.25);
       expect(ProgressTrends.studentShare(_session(4)), isNull);
     });
 

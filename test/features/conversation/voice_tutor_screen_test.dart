@@ -6,7 +6,6 @@ import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:aj_tudor/core/app_theme.dart';
 import 'package:aj_tudor/features/conversation/widgets/chat_bubble.dart';
-import 'package:aj_tudor/features/conversation/widgets/smart_chat_bubble.dart';
 import 'package:aj_tudor/data/database/app_database.dart';
 import 'package:aj_tudor/data/models/chat_message.dart';
 import 'package:aj_tudor/data/repositories/session_repository.dart';
@@ -83,14 +82,6 @@ class FakeTopicPreparationAgent extends TopicPreparationAgent {
   }
 }
 
-class FakeSmartBubblesNotifier extends SmartBubblesNotifier {
-  final bool initialValue;
-  FakeSmartBubblesNotifier([this.initialValue = true]);
-
-  @override
-  bool build() => initialValue;
-}
-
 class FakeVoiceDirectorAgent extends VoiceDirectorAgent {
   final VoiceDirectorState initialState;
   bool dismissTipCalled = false;
@@ -149,7 +140,6 @@ void main() {
     required FakeVoiceTutorAgent fakeTutorAgent,
     FakeVoiceDirectorAgent? fakeDirectorAgent,
     TopicPreparationState? topicState,
-    bool smartBubbles = true,
     List<Flashcard>? dueCards,
   }) {
     return ProviderScope(
@@ -160,7 +150,6 @@ void main() {
         sessionRepositoryProvider.overrideWithValue(repo),
         audioSessionControllerProvider.overrideWithValue(mockAudio),
         scenarioPlannerAgentProvider.overrideWithValue(mockPlanner),
-        smartBubblesEnabledProvider.overrideWith(() => FakeSmartBubblesNotifier(smartBubbles)),
         voiceTutorAgentProvider.overrideWith(() => fakeTutorAgent),
         voiceDirectorAgentProvider.overrideWith(() => fakeDirectorAgent ?? FakeVoiceDirectorAgent()),
         topicPreparationAgentProvider
@@ -545,7 +534,7 @@ void main() {
         ),
       );
 
-      await tester.pumpWidget(buildTestWidget(fakeTutorAgent: fakeAgent, smartBubbles: false));
+      await tester.pumpWidget(buildTestWidget(fakeTutorAgent: fakeAgent));
       await tester.pump(const Duration(milliseconds: 300));
 
       // In active state, wave, timer, stop and pause buttons should be visible
@@ -555,7 +544,6 @@ void main() {
       expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
       expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
 
-      // Messages rendered as ChatBubble when smartBubbles is false
       expect(find.byType(ChatBubble), findsNWidgets(2));
       expect(find.text('Good morning Tudor!'), findsOneWidget);
       expect(find.text('morning!'), findsOneWidget);
@@ -584,31 +572,6 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 4));
       expect(find.text('00:05'), findsOneWidget);
-
-      await drainTimers(tester);
-    });
-
-    testWidgets('renders SmartChatBubble when smartBubbles is enabled',
-        (WidgetTester tester) async {
-      configureViewport(tester);
-      final activeMessages = [
-        ChatMessage(
-          'Hello Tudor',
-          isUser: true,
-        ),
-      ];
-
-      final fakeAgent = FakeVoiceTutorAgent(
-        VoiceTutorState(
-          status: TutorState.listening,
-          messages: activeMessages,
-        ),
-      );
-
-      await tester.pumpWidget(buildTestWidget(fakeTutorAgent: fakeAgent, smartBubbles: true));
-      await tester.pump(const Duration(milliseconds: 300));
-
-      expect(find.byType(SmartChatBubble), findsOneWidget);
 
       await drainTimers(tester);
     });

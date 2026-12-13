@@ -246,7 +246,6 @@ void main() {
                 child: Scaffold(
                   body: WordTranslationSheet(
                     englishText: 'dog',
-                    onDismissed: () {},
                   ),
                 ),
               ),

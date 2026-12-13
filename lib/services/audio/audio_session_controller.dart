@@ -56,10 +56,6 @@ class AudioSessionController {
 
   /// Zbývající čas přehrávání v milisekundách
   int get remainingPlaybackMs => _playbackService.remainingDurationMs;
-
-  void playPcm(List<int> bytes) {
-    _playbackService.playPcmData(bytes);
-  }
 }
 
 final audioSessionControllerProvider = Provider<AudioSessionController>((ref) {

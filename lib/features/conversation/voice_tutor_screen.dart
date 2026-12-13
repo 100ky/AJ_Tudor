@@ -3,10 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/app_theme.dart';
-import '../../core/config/config_providers.dart';
 import '../../data/data_providers.dart';
 import '../../data/database/app_database.dart';
-import '../../data/models/chat_message.dart';
 import '../../services/agents/scenario_planner_agent.dart';
 import '../../services/agents/topic_preparation_agent.dart';
 import '../../services/agents/voice_director_agent.dart';
@@ -14,7 +12,6 @@ import '../../services/agents/voice_tutor_agent.dart';
 import '../../services/audio/audio_session_controller.dart';
 import '../../services/flashcards/due_conversation_cards.dart';
 import 'widgets/chat_bubble.dart';
-import 'widgets/smart_chat_bubble.dart';
 import 'widgets/voice_tutor/follow_end_scroll.dart';
 import 'widgets/voice_tutor/free_talk_tab.dart';
 import 'widgets/voice_tutor/lesson_tab.dart';
@@ -315,7 +312,6 @@ class _VoiceTutorScreenState extends ConsumerState<VoiceTutorScreen>
             // ── Spodní ovládací panel ──────────────────────────────────────────
             TutorControls(
               status: tutorState.status,
-              isIdle: isIdle,
               isActive: isActive,
               onTogglePause: () {
                 if (tutorState.status == TutorState.paused) {
@@ -450,24 +446,11 @@ class _VoiceTutorScreenState extends ConsumerState<VoiceTutorScreen>
             return AnimatedOpacity(
               duration: const Duration(milliseconds: 400),
               opacity: opacity,
-              child: _buildMessageBubble(msg),
+              child: ChatBubble(message: msg),
             );
           },
         ),
       ),
-    );
-  }
-
-  Widget _buildMessageBubble(ChatMessage msg) {
-    final useSmartBubbles = ref.watch(smartBubblesEnabledProvider);
-    if (useSmartBubbles) {
-      return SmartChatBubble(
-        message: msg,
-      );
-    }
-    return ChatBubble(
-      text: msg.text,
-      isUser: msg.isUser,
     );
   }
 }

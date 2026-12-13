@@ -1,43 +1,45 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:aj_tudor/features/conversation/widgets/chat_bubble.dart';
 import 'package:aj_tudor/features/conversation/widgets/interactive_tutor_text.dart';
 import 'package:aj_tudor/core/app_theme.dart';
+import 'package:aj_tudor/data/models/chat_message.dart';
+import 'package:aj_tudor/services/gemini/gemini_tts_service.dart';
+
+class MockGeminiTtsService extends Mock implements GeminiTtsService {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  Widget buildTestWidget({
-    required Widget child,
-    ThemeMode themeMode = ThemeMode.light,
-  }) {
-    return MaterialApp(
-      theme: AppTheme.darkTheme,
-      themeMode: themeMode,
-      home: Scaffold(
-        body: child,
+  late MockGeminiTtsService mockTts;
+
+  setUp(() {
+    mockTts = MockGeminiTtsService();
+    when(() => mockTts.speak(any())).thenAnswer((_) async => true);
+  });
+
+  Widget buildTestWidget({required String text, required bool isUser}) {
+    return ProviderScope(
+      overrides: [geminiTtsServiceProvider.overrideWithValue(mockTts)],
+      child: MaterialApp(
+        theme: AppTheme.darkTheme,
+        home: Scaffold(body: ChatBubble(message: ChatMessage(text, isUser: isUser))),
       ),
     );
   }
 
   group('ChatBubble Tests', () {
-    testWidgets('renders user message on right with gradient and without tutor avatar',
+    testWidgets('renders user message on right as plain text',
         (WidgetTester tester) async {
       await tester.pumpWidget(
-        buildTestWidget(
-          child: const ChatBubble(
-            text: 'Hello, tutor!',
-            isUser: true,
-          ),
-        ),
+        buildTestWidget(text: 'Hello, tutor!', isUser: true),
       );
 
       // Verify text
       expect(find.text('Hello, tutor!'), findsOneWidget);
-
-      // Verify avatar is NOT present for user
-      expect(find.byIcon(Icons.smart_toy_rounded), findsNothing);
 
       // Verify alignment
       final align = tester.widget<Align>(find.byType(Align).first);
@@ -47,19 +49,11 @@ void main() {
       expect(find.byType(InteractiveTutorText), findsNothing);
     });
 
-    testWidgets('renders tutor message on left without avatar and with InteractiveTutorText',
+    testWidgets('renders tutor message on left with InteractiveTutorText',
         (WidgetTester tester) async {
       await tester.pumpWidget(
-        buildTestWidget(
-          child: const ChatBubble(
-            text: 'Hello! **How** are you doing today?',
-            isUser: false,
-          ),
-        ),
+        buildTestWidget(text: 'Hello! **How** are you doing today?', isUser: false),
       );
-
-      // Bublina tutora je bez avataru robota
-      expect(find.byIcon(Icons.smart_toy_rounded), findsNothing);
 
       // Verify InteractiveTutorText is used for tutor messages
       expect(find.byType(InteractiveTutorText), findsOneWidget);
@@ -69,26 +63,15 @@ void main() {
       expect(align.alignment, Alignment.centerLeft);
     });
 
-    testWidgets('calls onTap callback when user taps on user message',
-        (WidgetTester tester) async {
-      bool tapped = false;
+    testWidgets('tutor message can be played aloud, user message cannot', (WidgetTester tester) async {
+      await tester.pumpWidget(buildTestWidget(text: 'Great job! Keep it up.', isUser: false));
 
-      await tester.pumpWidget(
-        buildTestWidget(
-          child: ChatBubble(
-            text: 'Tap test',
-            isUser: true,
-            onTap: () {
-              tapped = true;
-            },
-          ),
-        ),
-      );
-
-      await tester.tap(find.text('Tap test'));
+      await tester.tap(find.byTooltip('Přehrát zprávu'));
       await tester.pump();
+      verify(() => mockTts.speak('Great job! Keep it up.')).called(1);
 
-      expect(tapped, isTrue);
+      await tester.pumpWidget(buildTestWidget(text: 'Thanks!', isUser: true));
+      expect(find.byTooltip('Přehrát zprávu'), findsNothing);
     });
 
     testWidgets('long press on user message copies text and shows SnackBar',
@@ -105,12 +88,7 @@ void main() {
       });
 
       await tester.pumpWidget(
-        buildTestWidget(
-          child: const ChatBubble(
-            text: 'Copy this message',
-            isUser: true,
-          ),
-        ),
+        buildTestWidget(text: 'Copy this message', isUser: true),
       );
 
       // Long press
@@ -122,33 +100,15 @@ void main() {
       expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
     });
 
-    testWidgets('respects maxWidthFraction constraints', (WidgetTester tester) async {
+    testWidgets('long message takes at most 85 % of the screen width', (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 600);
       tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
+      addTearDown(tester.view.reset);
 
-      await tester.pumpWidget(
-        buildTestWidget(
-          child: const ChatBubble(
-            text: 'Constraint test',
-            isUser: true,
-            maxWidthFraction: 0.50,
-          ),
-        ),
-      );
+      await tester.pumpWidget(buildTestWidget(text: 'long message ' * 40, isUser: true));
 
-      final containerFinder = find.descendant(
-        of: find.byType(ChatBubble),
-        matching: find.byType(Container),
-      );
-
-      final constrainedContainer = tester.widgetList<Container>(containerFinder).firstWhere(
-            (c) => c.constraints?.maxWidth != null,
-          );
-
-      // Screen width is 800, fraction is 0.50 -> maxWidth = 400
-      expect(constrainedContainer.constraints!.maxWidth, 400.0);
+      final bubble = find.descendant(of: find.byType(ChatBubble), matching: find.byType(Container)).first;
+      expect(tester.getSize(bubble).width, 680);
     });
   });
 }
-

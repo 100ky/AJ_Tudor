@@ -5,7 +5,7 @@ import '../../../core/config/config_providers.dart';
 import '../../../core/widgets/glass_container.dart';
 import 'settings_common.dart';
 
-/// Hlasové a konverzační nastavení: chytré bubliny, pohlcující režim,
+/// Hlasové a konverzační nastavení: pohlcující režim,
 /// hlas učitele a jeho trpělivost.
 class ConversationSettingsSection extends ConsumerWidget {
   const ConversationSettingsSection({super.key});
@@ -15,22 +15,6 @@ class ConversationSettingsSection extends ConsumerWidget {
     return GlassContainer(
       child: Column(
         children: [
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              'Chytré bubliny chatu',
-              style: AppTheme.font(fontWeight: FontWeight.w500, color: AppTheme.textPrimary),
-            ),
-            subtitle: Text(
-              'Zobrazuje interaktivní opravy chyb, vysvětlení gramatiky, poslech výslovnosti a tlačítko pro uložení do kartiček.',
-              style: AppTheme.font(fontSize: 13, color: AppTheme.textSecondary),
-            ),
-            value: ref.watch(smartBubblesEnabledProvider),
-            onChanged: (value) {
-              ref.read(smartBubblesEnabledProvider.notifier).toggle(value);
-            },
-          ),
-          const Divider(color: AppTheme.hairline),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(

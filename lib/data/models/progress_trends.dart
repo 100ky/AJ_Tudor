@@ -37,9 +37,6 @@ class ProgressTrends {
   /// Kolik lekcí se porovnává (poslední a stejný počet předtím).
   static const int window = 3;
 
-  /// Z kolika lekcí se počítá průměrný podíl řeči.
-  static const int shareWindow = 5;
-
   /// Lekce, kde student řekl méně slov, se do trendů nepočítá. Hovor ukončený hned
   /// po úvodu tutora (lekce 24: 0 slov) by vypadal jako lekce bez chyb a s podílem řeči 0 %.
   static const int minStudentWords = 50;
@@ -56,20 +53,12 @@ class ProgressTrends {
   /// Z kolika lekcí předtím jsou [CategoryTrend.previousCount] (nejvýš [window]).
   final int previousLessons;
 
-  /// Podíl slov studenta v poslední lekci a průměr posledních lekcí (0–1).
-  final double? lastShare;
-  final double? averageShare;
-
   const ProgressTrends({
     required this.categories,
     required this.analysedLessons,
     this.recentLessons = 0,
     this.previousLessons = 0,
-    this.lastShare,
-    this.averageShare,
   });
-
-  bool get isEmpty => categories.isEmpty && lastShare == null;
 
   /// Spočítá trendy z lekcí [sessions] a chyb [errors].
   ///
@@ -99,15 +88,11 @@ class ProgressTrends {
     ].where((t) => t.recent > 0 || (t.previous ?? 0) > 0).toList()
       ..sort((a, b) => b.recent.compareTo(a.recent));
 
-    final shares = [for (final s in analysed) ?studentShare(s)].take(shareWindow).toList();
-
     return ProgressTrends(
       categories: categories,
       analysedLessons: analysed.length,
       recentLessons: recent.length,
       previousLessons: previous.length,
-      lastShare: shares.isEmpty ? null : shares.first,
-      averageShare: shares.isEmpty ? null : shares.reduce((a, b) => a + b) / shares.length,
     );
   }
 

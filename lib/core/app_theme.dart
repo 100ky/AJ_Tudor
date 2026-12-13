@@ -105,40 +105,19 @@ abstract final class AppTheme {
 
   // ── Starší názvy (tmavé hodnoty) ──────────────────────────────────────────
 
-  static const Color backgroundDark = background;
-  static const Color backgroundSecondary = surface;
-  static const Color backgroundSecondaryDark = surface;
   static const Color glass = surface;
-  static const Color glassDark = surface;
-  static const Color glassLight = surfaceRaised;
-  static const Color glassLightDark = surfaceRaised;
-  static const Color glassBorder = hairline;
-  static const Color glassBorderDark = hairline;
-  static const List<BoxShadow> glassShadow = [];
-  static const List<BoxShadow> glassShadowLight = [];
-  static const List<BoxShadow> glassShadowDark = [];
   static const Color onBackground = textPrimary;
-  static const Color onBackgroundDark = textPrimary;
   static const Color onSurface = Color(0xFFD3D6DC);
-  static const Color onSurfaceDark = onSurface;
   static const Color onSurfaceMuted = textSecondary;
-  static const Color onSurfaceMutedDark = textSecondary;
-  static const Color onPrimary = Colors.white;
   static const Color outline = Color(0xFF262A31);
-  static const Color outlineDark = outline;
-  static const Color outlineLight = surfaceRaised;
-  static const Color outlineLightDark = surfaceRaised;
 
   // ── Pomocné metody (aplikace je jen tmavá, kontext se nepoužívá) ──────────
 
   static bool isDark(BuildContext context) => true;
-  static Color backgroundColor(BuildContext context) => background;
   static Color backgroundSecondaryColor(BuildContext context) => surface;
   static Color glassColor(BuildContext context) => surface;
   static Color glassLightColor(BuildContext context) => surfaceRaised;
   static Color glassBorderColor(BuildContext context) => hairline;
-  static List<BoxShadow> glassShadows(BuildContext context) => const [];
-  static List<BoxShadow> glassShadowsLight(BuildContext context) => const [];
   static Color textColor(BuildContext context) => textPrimary;
   static Color surfaceTextColor(BuildContext context) => onSurface;
   static Color mutedTextColor(BuildContext context) => textSecondary;

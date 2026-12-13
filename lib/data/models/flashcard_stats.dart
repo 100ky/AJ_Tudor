@@ -38,8 +38,5 @@ class FlashcardStats {
   /// Procento zvládnutých kartiček z celkového počtu (0 až 100).
   int get masteredPercentage =>
       totalCards > 0 ? ((masteredCards / totalCards) * 100).round() : 0;
-
-  /// Procento průměrného ovládnutí látky (0 až 100).
-  int get averageMasteryPercentage => (averageMastery * 100).round();
 }
 
