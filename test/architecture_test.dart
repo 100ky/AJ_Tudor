@@ -15,9 +15,9 @@ void main() {
   /// sem nepatří: rozdělte ho. Když se některý z nich zkrátí pod limit, ze seznamu ho smažte.
   const knownOversized = {
     'services/prompt/system_prompt_builder.dart': 'výjimka z pravidla: texty promptů',
-    'services/agents/voice_tutor_agent.dart': 'čeká na vyčlenění řízení tahů (bod 2 a 13)',
-    'features/conversation/widgets/word_translation_sheet.dart': 'čeká na controller a menší widgety (bod 3)',
-    'services/gemini/gemini_live_client.dart': 'čeká na samostatný parser zpráv (bod 3)',
+    'services/agents/voice_tutor_agent.dart': 'čeká na vyčlenění řízení tahů (bod 1)',
+    'features/conversation/widgets/word_translation_sheet.dart': 'čeká na controller a menší widgety (bod 2)',
+    'services/gemini/gemini_live_client.dart': 'čeká na samostatný parser zpráv (bod 2)',
   };
 
   final importPattern = RegExp(r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''', multiLine: true);

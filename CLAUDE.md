@@ -1,6 +1,6 @@
 # AJ Tudor – poznámky pro Claude
 
-Struktura projektu, pravidla a kontrola změn jsou v `README.md`, testy v `test/README.md`.
+Struktura projektu, pravidla a kontrola změn jsou v `README.md`, testy v `test/README.md`. Zápisy o změnách a rozborech lekcí patří do `docs/historie.md` (nejnovější nahoře), do `README.md` jen návod a otevřené body.
 
 ## Rozbor nahlášené lekce z telefonu
 

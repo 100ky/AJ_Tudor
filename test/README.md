@@ -18,7 +18,6 @@ test/
 │   ├── database/
 │   │   └── app_database_test.dart                # Opravy při otevření DB (deduplikace kartiček po restartu)
 │   ├── models/
-│   │   ├── chat_message_test.dart                # ChatMessage a opravy pro chytré bubliny
 │   │   ├── progress_trends_test.dart             # Co se zlepšuje: chyby podle druhu (průměr i počty), podíl řeči, gramatický cíl lekce
 │   │   ├── skill_profile_test.dart               # Profil dovedností: chyby na 100 slov, slova na chybu, historie pro graf, lepší/stejně/horší
 │   │   └── srs_scheduler_test.dart               # SRS plánovač (intervaly, mastery, meze)
@@ -38,15 +37,12 @@ test/
 │   │   └── widgets/
 │   │       ├── fluid_voice_wave_test.dart        # Vykreslování audio křivky (waveform, plynulé animace)
 │   │       ├── drill_input_bar_test.dart         # Bublina „tutor přemýšlí“ nepřeteče na úzkém displeji
-│   │       ├── chat_bubble_test.dart             # Konverzační bublina (uživatel vs tutor, clipboard)
-│   │       ├── smart_chat_bubble_test.dart       # Chytrá bublina (kartička opravy, akordeon, TTS, uložení)
+│   │       ├── chat_bubble_test.dart             # Konverzační bublina (uživatel vs tutor, clipboard, přehrání zprávy tutora)
 │   │       ├── interactive_tutor_text_test.dart  # Klepnutí, výběr fráze podržením, scroll přes text, čeština
 │   │       ├── tutor_text_tokens_test.dart       # Dělení textu na slova, tučný text, které slovo je česky
 │   │       └── word_translation_sheet_test.dart  # Bottom sheet kontextového překladu a rozšiřování frází
 │   ├── history/
 │   │   └── session_detail_controller_test.dart   # Chat nad lekcí (kontext posledních 10 replik), nahlášení problému, mazání lekce
-│   ├── agents/
-│   │   └── agents_screen_test.dart               # Multi-agentní přehled, generování scénářů na míru
 │   ├── progress/
 │   │   ├── lesson_history_tab_test.dart          # Historie lekcí v Pokroku po dnech, detail lekce, mazání podržením i z detailu
 │   │   └── progress_screen_test.dart             # Přehled pokroku, co se zlepšuje (víc je líp), na čem pracovat, rozbalovací podrobnosti, souhrn
@@ -59,7 +55,7 @@ test/
 │   │   ├── card_explanation_resolver_test.dart   # Vysvětlení výrazu na rubu (zástupné texty, příprava, selhání)
 │   │   └── sentence_highlight_test.dart          # Podtržení slov z kartičky v původní větě
 │   └── settings/
-│       ├── settings_screen_test.dart             # Nastavení API klíče, připomínky, chytré bubliny (vzhled je jen tmavý)
+│       ├── settings_screen_test.dart             # Nastavení API klíče, připomínky a povolení notifikací (vzhled je jen tmavý)
 │       └── settings_screen_layout_test.dart      # Responzivita a prvky v nastavení
 ├── tool/
 │   └── prompt_eval_checks_test.dart             # Automatické kontroly testu promptu tutora (otázky, opravy, odbočení, opakování)
@@ -81,11 +77,13 @@ test/
 │   ├── flashcards/
 │   │   ├── conversation_cards_test.dart          # Kartičky v hovoru: porovnání výrazu, jednoslovné cíle pro rozhodčího, zopakování po tutorovi, zásoba pro režiséra, druh kartičky
 │   │   ├── lesson_card_judge_test.dart           # Rozhodčí kartiček v lekci (odpověď modelu, chyby, bez klíče)
-│   │   └── flashcard_generation_service_test.dart # Kartičky z chyb, migrace starých zadání, nová slovíčka
+│   │   └── flashcard_generation_service_test.dart # Kartičky z chyb, migrace starých zadání, překlad
 │   ├── gemini/
 │   │   ├── gemini_live_client_test.dart          # Spotřeba tokenů na konci tahu, vynucený reconnect, další řeč až po potvrzení konce předchozí, souvislý hovor (token a komprese v nastavení spojení, navázání po výpadku, server ještě drží staré spojení, odmítnutí serverem, přetížený server)
 │   │   ├── gemini_rest_core_test.dart            # Pořadí modelů, eskalovaný cooldown při přetížení, denní a minutový limit, třídění chyb, dekódování JSON, API klíč v hlavičce místo adresy
 │   │   └── speech_transcription_service_test.dart # Opravný přepis (WAV, kontext tutora, ticho, záložní modely)
+│   ├── notifications/
+│   │   └── notification_service_test.dart        # Čas připomínky v místním pásmu a při změně času, přijímače v manifestu
 │   ├── prompt/
 │   │   ├── live_tutor_prompts_test.dart          # Pokyny během hovoru (úvodní zpráva, skryté instrukce, průběh lekce)
 │   │   ├── system_prompt_builder_test.dart       # Sestavování promptů (tutor, režim Lekce, CEFR, drill, schémata, fakta, rozbor neradí méně opravovat, student nerozumí otázce)
@@ -104,7 +102,6 @@ test/
 │   ├── pronunciation_service_test.dart           # Analýza výslovnosti, záložní modely (po přetížení všech se zkusí znovu všechny)
 │   └── translation_service_test.dart             # Překladový servis a disková cache
 ├── architecture_test.dart                        # Pravidla struktury z README: směr závislostí, délka souborů, jediná místa s Dio, klíč mimo adresu, prompty bez Flutteru
-├── widget_test.dart                              # Základní smoke test
 └── README.md                                     # Tento průvodce testováním
 ```
 
@@ -140,7 +137,6 @@ flutter test test/core/
 # Obrazovky
 flutter test test/features/conversation/voice_tutor_screen_test.dart
 flutter test test/features/progress/lesson_history_tab_test.dart
-flutter test test/features/agents/agents_screen_test.dart
 flutter test test/features/progress/progress_screen_test.dart
 flutter test test/features/flashcards/flashcards_screen_test.dart
 flutter test test/features/settings/settings_screen_test.dart
