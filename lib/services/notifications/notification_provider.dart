@@ -14,3 +14,7 @@ final notificationSyncProvider = Provider<void>((ref) {
     timeStr: time,
   );
 });
+
+/// Žádost o povolení posílat notifikace ([NotificationService.requestPermission]).
+final notificationPermissionProvider =
+    Provider<Future<bool> Function()>((ref) => NotificationService.requestPermission);

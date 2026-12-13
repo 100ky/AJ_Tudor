@@ -17,18 +17,12 @@ class GeminiModels {
   // - Spolehlivě rychlé na Free Tier (200 OK): gemini-3.5-flash-lite (500 RPD), gemini-decision-1
   //   (vydán 11. 11. 2026, Decisions API: 10 000 RPD / 200 RPM, nulové výstupní tokeny) a gemini-3.8-live.
   // Ověřeno 13. 12. 2026: gemini-4-live na Free Tier odpovídá.
-  static const String carbon4 = 'gemini-4-carbon';     // vydán 10. 11. 2026
-  static const String neon4 = 'gemini-4-neon';         // vydán 18. 11. 2026
   static const String hydrogen4 = 'gemini-4-hydrogen'; // vydán 12. 11. 2026
   static const String decision1 = 'gemini-decision-1'; // vydán 11. 11. 2026 (Decisions API)
   static const String flash3_8 = 'gemini-3.8-flash';   // vydán 2. 9. 2026
   static const String flash3_6 = 'gemini-3.6-flash';   // vydán 21. 7. 2026
   static const String flashLite3_5 = 'gemini-3.5-flash-lite';
   static const String flashLite3_1 = 'gemini-3.1-flash-lite'; // vypíná se 7. 5. 2027
-  static const String pro3_1 = 'gemini-3.1-pro-preview';
-
-  /// Model pro přesný přepis audia (Speech-to-Text) s časovými značkami slov a detekcí jazyka.
-  static const String transcribe = 'gemini-3.5-transcribe';
 
   /// Model pro syntézu přirozené řeči (Text-to-Speech). Text čte doslova, vrací WAV (24 kHz).
   static const String tts = 'gemini-3.8-flash-tts';
@@ -43,7 +37,6 @@ class GeminiModels {
   static const String liveVoiceModel = 'gemini-4-live';
   /// Předchozí model hlasového tutora, kdyby bylo potřeba se vrátit.
   static const String livePreviousVoiceModel = 'gemini-3.8-live';
-  static const String liveExtendedVoiceModel = 'gemini-3.8-live-extended-thinking';
   
   /// Výchozí model používaný pro hlasového tutora.
   static const String defaultLiveModel = liveVoiceModel;
@@ -54,28 +47,20 @@ class GeminiModels {
   static const String defaultModel = flash3_8;
 
   /// Seznam modelů, které si uživatel může vybrat v nastavení pro textový chat.
+  /// Modely, které na bezplatném klíči vždy vrátí 429 (Carbon, Neon, 3.1 Pro), tu nejsou.
   static const List<String> allowedChatModels = [
-    carbon4,
-    neon4,
     hydrogen4,
     flash3_8,
     flash3_6,
     flashLite3_5,
     flashLite3_1,
-    pro3_1,
   ];
 
-  /// Vrátí přehledný český název modelu pro zobrazení v UI.
+  /// Vrátí přehledný český název modelu z [allowedChatModels] pro zobrazení v UI.
   static String getLabel(String model) {
     switch (model) {
-      case carbon4:
-        return 'Gemini 4 Carbon (Placený tarif 🧠)';
-      case neon4:
-        return 'Gemini 4 Neon (Placený tarif ⚡)';
       case hydrogen4:
         return 'Gemini 4 Hydrogen (Free Tier / Nový ✨)';
-      case decision1:
-        return 'Gemini Decision 1 (Rozhodčí ⚖️)';
       case flash3_8:
         return 'Gemini 3.8 Flash (Výchozí)';
       case flash3_6:
@@ -84,20 +69,6 @@ class GeminiModels {
         return 'Gemini 3.5 Flash-Lite (Úsporný)';
       case flashLite3_1:
         return 'Gemini 3.1 Flash-Lite (Záložní)';
-      case pro3_1:
-        return 'Gemini 3.1 Pro (Placený tarif 🧠)';
-      case liveVoiceModel:
-        return 'Gemini 4 Live (Hlasový)';
-      case livePreviousVoiceModel:
-        return 'Gemini 3.8 Live (Hlasový, předchozí)';
-      case liveExtendedVoiceModel:
-        return 'Gemini 3.8 Live Extended (Hlasový s úvahami)';
-      case transcribe:
-        return 'Gemini 3.5 Transcribe (Přepis)';
-      case tts:
-        return 'Gemini 3.8 Flash TTS (Výslovnost)';
-      case ttsLite:
-        return 'Gemini 3.8 Flash-Lite TTS';
       default:
         return model;
     }

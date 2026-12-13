@@ -35,7 +35,6 @@ void main() {
     test('GeminiModels.tts points to updated TTS models', () {
       expect(GeminiModels.tts, 'gemini-3.8-flash-tts');
       expect(GeminiModels.ttsLite, 'gemini-3.8-flash-lite-tts');
-      expect(GeminiModels.getLabel(GeminiModels.tts), contains('Gemini 3.8 Flash TTS'));
     });
 
     group('audio from the model response', () {

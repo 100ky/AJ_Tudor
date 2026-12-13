@@ -11,6 +11,7 @@ import 'package:aj_tudor/data/repositories/session_repository.dart';
 import 'package:aj_tudor/features/settings/settings_screen.dart';
 import 'package:aj_tudor/core/config/config_providers.dart';
 import 'package:aj_tudor/data/data_providers.dart';
+import 'package:aj_tudor/services/notifications/notification_provider.dart';
 
 class MockSecureStorage extends Mock implements FlutterSecureStorage {}
 
@@ -58,13 +59,14 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
   }
 
-  Widget buildTestWidget() {
+  Widget buildTestWidget({bool notificationsAllowed = true}) {
     return ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
         secureStorageProvider.overrideWithValue(mockSecureStorage),
         databaseProvider.overrideWithValue(db),
         sessionRepositoryProvider.overrideWithValue(repo),
+        notificationPermissionProvider.overrideWithValue(() async => notificationsAllowed),
       ],
       child: MaterialApp(
         theme: AppTheme.darkTheme,
@@ -153,6 +155,21 @@ void main() {
       // Now extra settings should appear
       expect(find.text('Čas upozornění'), findsOneWidget);
       expect(find.text('Otravný režim 😈'), findsOneWidget);
+
+      await drainTimers(tester);
+    });
+
+    testWidgets('reminders stay off when the phone does not allow notifications', (WidgetTester tester) async {
+      configureViewport(tester);
+      await tester.pumpWidget(buildTestWidget(notificationsAllowed: false));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(SwitchListTile, 'Denní připomínky'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Čas upozornění'), findsNothing);
+      expect(prefs.getBool('reminders_enabled'), isNot(true));
+      expect(find.textContaining('nepovoluje notifikace'), findsOneWidget);
 
       await drainTimers(tester);
     });

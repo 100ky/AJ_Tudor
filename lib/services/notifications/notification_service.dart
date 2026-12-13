@@ -3,7 +3,12 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:flutter/foundation.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
+import '../../core/utils/logger.dart';
 
+/// Denní připomínky lekcí jako místní notifikace telefonu.
+///
+/// Doručuje je přijímač pluginu z `AndroidManifest.xml`, i když aplikace neběží.
 class NotificationService {
   static final FlutterLocalNotificationsPlugin _notifications = FlutterLocalNotificationsPlugin();
 
@@ -19,7 +24,8 @@ class NotificationService {
 
   static Future<void> init() async {
     tz.initializeTimeZones();
-    
+    await _useDeviceTimeZone();
+
     const AndroidInitializationSettings initializationSettingsAndroid =
         AndroidInitializationSettings('@mipmap/ic_launcher');
     
@@ -36,6 +42,29 @@ class NotificationService {
     );
   }
 
+  /// Nastaví časové pásmo telefonu. Bez něj by se čas připomínky bral v UTC.
+  static Future<void> _useDeviceTimeZone() async {
+    try {
+      final zone = await FlutterTimezone.getLocalTimezone();
+      tz.setLocalLocation(tz.getLocation(zone.identifier));
+    } catch (e, stack) {
+      L.e('Nepodařilo se zjistit časové pásmo, připomínky použijí UTC', e, stack);
+    }
+  }
+
+  /// Požádá o povolení posílat notifikace (Android 13+). Systém se zeptá, jen když povolení
+  /// ještě není a student ho dřív trvale neodmítl. Vrací, jestli aplikace notifikace posílat smí.
+  static Future<bool> requestPermission() async {
+    try {
+      final android =
+          _notifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      return await android?.requestNotificationsPermission() ?? false;
+    } catch (e, stack) {
+      L.e('Žádost o povolení notifikací selhala', e, stack);
+      return false;
+    }
+  }
+
   static Future<void> scheduleDailyReminders({
     required bool enabled,
     required bool annoyingMode,
@@ -45,6 +74,9 @@ class NotificationService {
     await _notifications.cancelAll();
 
     if (!enabled) return;
+    if (!await requestPermission()) {
+      L.w('Připomínky jsou zapnuté, ale telefon notifikace nepovoluje.');
+    }
 
     final timeParts = timeStr.split(':');
     final hour = int.parse(timeParts[0]);
@@ -92,25 +124,11 @@ class NotificationService {
     required int hour,
     required int minute,
   }) async {
-    final now = tz.TZDateTime.now(tz.local);
-    var scheduledDate = tz.TZDateTime(
-      tz.local,
-      now.year,
-      now.month,
-      now.day,
-      hour,
-      minute,
-    );
-
-    if (scheduledDate.isBefore(now)) {
-      scheduledDate = scheduledDate.add(const Duration(days: 1));
-    }
-
     await _notifications.zonedSchedule(
       id: id,
       title: title,
       body: body,
-      scheduledDate: scheduledDate,
+      scheduledDate: nextReminderTime(tz.TZDateTime.now(tz.local), hour, minute),
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           'aj_tudor_reminders',
@@ -123,6 +141,15 @@ class NotificationService {
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       matchDateTimeComponents: DateTimeComponents.time,
     );
+  }
+
+  /// Nejbližší čas [hour]:[minute] po [now] ve stejném časovém pásmu. Další den se počítá
+  /// podle kalendáře, ne přičtením 24 hodin, aby změna času připomínku neposunula.
+  @visibleForTesting
+  static tz.TZDateTime nextReminderTime(tz.TZDateTime now, int hour, int minute) {
+    final today = tz.TZDateTime(now.location, now.year, now.month, now.day, hour, minute);
+    if (today.isAfter(now)) return today;
+    return tz.TZDateTime(now.location, now.year, now.month, now.day + 1, hour, minute);
   }
 
   static String _getRandomMessage() {

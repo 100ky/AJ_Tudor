@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/app_theme.dart';
 import '../../../core/config/config_providers.dart';
 import '../../../core/widgets/glass_container.dart';
+import '../../../services/notifications/notification_provider.dart';
 
 /// Denní připomínky: zapnutí, čas a „otravný režim“.
 class RemindersSection extends ConsumerWidget {
@@ -26,9 +27,7 @@ class RemindersSection extends ConsumerWidget {
                 style: GoogleFonts.hankenGrotesk(
                     fontSize: 13, color: AppTheme.mutedTextColor(context))),
             value: remindersEnabled,
-            onChanged: (value) {
-              ref.read(remindersEnabledProvider.notifier).toggle(value);
-            },
+            onChanged: (value) => _toggleReminders(context, ref, value),
           ),
           if (remindersEnabled) ...[
             Divider(color: AppTheme.outlineLightColor(context)),
@@ -65,6 +64,19 @@ class RemindersSection extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  /// Připomínky se zapnou, jen když je telefon smí zobrazit.
+  Future<void> _toggleReminders(BuildContext context, WidgetRef ref, bool value) async {
+    if (value && !await ref.read(notificationPermissionProvider)()) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Telefon aplikaci nepovoluje notifikace. Povol je v nastavení Androidu.')),
+      );
+      return;
+    }
+    if (!context.mounted) return;
+    await ref.read(remindersEnabledProvider.notifier).toggle(value);
   }
 
   Future<void> _pickTime(BuildContext context, WidgetRef ref) async {
