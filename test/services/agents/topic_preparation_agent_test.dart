@@ -13,19 +13,44 @@ import 'package:aj_tudor/services/agents/topic_preparation_agent.dart';
 import 'package:aj_tudor/services/gemini/gemini_batch_client.dart';
 import 'package:aj_tudor/core/config/config_providers.dart';
 import 'package:aj_tudor/data/repositories/topic_history_repository.dart';
+import 'package:aj_tudor/services/topics/news_feed_service.dart';
 import 'package:aj_tudor/services/topics/topic_history_backfill.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class MockGeminiBatchClient extends Mock implements GeminiBatchClient {}
+
+/// Zprávy bez sítě. Bez [items] hlásí, že se kanály nenačetly.
+class _FakeNewsFeed extends NewsFeedService {
+  List<NewsItem>? items;
+
+  @override
+  Future<List<NewsItem>> loadRecent() async =>
+      items ?? (throw const NewsUnavailableException('Zprávy se nenačetly.'));
+}
+
+NewsItem _news(String headline) => NewsItem(
+      feed: NewsFeedService.feeds.first,
+      headline: headline,
+      summary: 'Shrnutí: $headline',
+      link: 'https://example.com/${Uri.encodeComponent(headline)}',
+      publishedAt: DateTime.now().subtract(const Duration(hours: 3)),
+    );
 
 void main() {
   late AppDatabase db;
   late SessionRepository repo;
   late ProfileRepository profileRepo;
   late MockGeminiBatchClient mockGemini;
+  late MockGeminiBatchClient newsGemini;
+  late _FakeNewsFeed newsFeed;
+  late SharedPreferences prefs;
   late ProviderContainer container;
 
-  setUp(() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({TopicHistoryBackfill.doneKey: true});
+    prefs = await SharedPreferences.getInstance();
+    newsGemini = MockGeminiBatchClient();
+    newsFeed = _FakeNewsFeed();
     db = AppDatabase.forTesting(NativeDatabase.memory());
     repo = SessionRepository(db);
     profileRepo = ProfileRepository(db);
@@ -36,9 +61,27 @@ void main() {
         sessionRepositoryProvider.overrideWithValue(repo),
         databaseProvider.overrideWithValue(db),
         geminiBatchClientProvider.overrideWithValue(mockGemini),
+        geminiNewsTopicClientProvider.overrideWithValue(newsGemini),
+        newsFeedServiceProvider.overrideWithValue(newsFeed),
+        sharedPreferencesProvider.overrideWithValue(prefs),
       ],
     );
   });
+
+  /// [gemini] odpoví tím, co vrátí [answer] pro daný systémový prompt.
+  void answerWith(
+    MockGeminiBatchClient gemini,
+    FutureOr<Map<String, Object?>> Function(String systemPrompt) answer,
+  ) {
+    when(() => gemini.sendMessage(
+          any(),
+          responseSchema: any(named: 'responseSchema'),
+          systemPrompt: any(named: 'systemPrompt'),
+        )).thenAnswer((invocation) async =>
+        jsonEncode(await answer(invocation.namedArguments[const Symbol('systemPrompt')] as String)));
+  }
+
+  bool isWildcard(String prompt) => prompt.contains('Divokou kartu');
 
   tearDown(() async {
     container.dispose();
@@ -66,7 +109,7 @@ void main() {
       expect(state.topic?.openerEn, 'Have you ever visited Scotland?');
     });
 
-    test('prepareTopic does nothing if geminiBatchClient is null', () async {
+    test('nothing is prepared without an API key', () async {
       final containerNoKey = ProviderContainer(
         overrides: [
           sessionRepositoryProvider.overrideWithValue(repo),
@@ -76,150 +119,244 @@ void main() {
       );
       addTearDown(containerNoKey.dispose);
 
-      final notifier = containerNoKey.read(topicPreparationAgentProvider.notifier);
-      await notifier.prepareTopic(force: true);
+      await containerNoKey.read(topicPreparationAgentProvider.notifier).prepareTopics();
 
       final state = containerNoKey.read(topicPreparationAgentProvider);
       expect(state.topic, isNull);
+      expect(state.errors, isEmpty);
     });
 
-    test('prepareTopic respects 12-hour freshness when force is false', () async {
-      final freshTopic = PreparedTopic(
-        title: 'Kavárny v Praze',
-        openerEn: 'What is your favorite cafe in Prague?',
-        rationale: 'Káva',
-        preparedAt: DateTime.now().subtract(const Duration(hours: 2)), // 2 hours old < 12h
-      );
+    test('the start offers one topic from the past, one random and one from the news', () async {
       await profileRepo.updateUserMemory('Init');
-      await profileRepo.savePreparedTopic(jsonEncode(freshTopic.toJson()));
+      newsFeed.items = [_news('Escaped tiger'), _news('Tiny tree')];
+      answerWith(
+        mockGemini,
+        (prompt) => isWildcard(prompt)
+            ? {'topicTitle': 'Stroj času', 'openerEn': 'Past or future?', 'rationale': 'Divoká karta.'}
+            : {'topicTitle': 'Králík Dobas', 'openerEn': 'How is Dobas?', 'rationale': 'Návrat.', 'areaId': 'zvirata'},
+      );
+      late String newsPrompt;
+      answerWith(newsGemini, (prompt) {
+        newsPrompt = prompt;
+        return {'newsNumber': 2, 'topicTitle': 'Zpráva dne', 'openerEn': 'Have you heard?', 'areaId': 'zvirata'};
+      });
 
-      final notifier = container.read(topicPreparationAgentProvider.notifier);
-      await Future.delayed(const Duration(milliseconds: 50));
+      await container.read(topicPreparationAgentProvider.notifier).prepareTopics();
 
-      // Force = false -> should NOT call Gemini
-      await notifier.prepareTopic(force: false);
+      final state = container.read(topicPreparationAgentProvider);
+      expect(state.isLoading, isFalse);
+      expect(state.topics.map((kind, topic) => MapEntry(kind, topic.title)), {
+        TopicKind.past: 'Králík Dobas',
+        TopicKind.random: 'Stroj času',
+        TopicKind.news: 'Zpráva dne',
+      });
+      expect(state.topic?.kind, TopicKind.past);
+      // Tutor dostane zprávu z kanálu pod vybraným číslem, ne převyprávění od modelu
+      final secondHeadline = RegExp(r'^2\. \[.+?\] (.+?) \|', multiLine: true).firstMatch(newsPrompt)!.group(1);
+      expect(state.topics[TopicKind.news]?.news?.headline, secondHeadline);
+      expect(state.topics[TopicKind.news]?.news?.summary, 'Shrnutí: $secondHeadline');
+
+      final stored = TopicSelection.decode(await profileRepo.getPreparedTopic());
+      expect(stored.topics.keys, unorderedEquals(TopicKind.values));
+    });
+
+    test('fresh topics stay and only old or missing ones are prepared', () async {
+      PreparedTopic topic(TopicKind kind, String title, Duration age) => PreparedTopic(
+            kind: kind,
+            title: title,
+            openerEn: 'Opener?',
+            rationale: '',
+            preparedAt: DateTime.now().subtract(age),
+          );
+      await profileRepo.updateUserMemory('Init');
+      await profileRepo.savePreparedTopic(TopicSelection(topics: {
+        TopicKind.past: topic(TopicKind.past, 'Kavárny v Praze', const Duration(hours: 2)),
+        TopicKind.random: topic(TopicKind.random, 'Stroj času', const Duration(days: 2)),
+        TopicKind.news: topic(TopicKind.news, 'Včerejší zpráva', const Duration(hours: 20)),
+      }).encode()!);
+      newsFeed.items = [_news('Tiny tree')];
+      answerWith(newsGemini, (_) => {'newsNumber': 1, 'topicTitle': 'Stromek', 'openerEn': 'Have you heard?'});
+
+      await container.read(topicPreparationAgentProvider.notifier).prepareTopics();
 
       verifyNever(() => mockGemini.sendMessage(
         any(),
         responseSchema: any(named: 'responseSchema'),
         systemPrompt: any(named: 'systemPrompt'),
       ));
-
-      expect(container.read(topicPreparationAgentProvider).topic?.title, 'Kavárny v Praze');
+      final topics = container.read(topicPreparationAgentProvider).topics;
+      expect(topics[TopicKind.past]?.title, 'Kavárny v Praze');
+      expect(topics[TopicKind.random]?.title, 'Stroj času');
+      expect(topics[TopicKind.news]?.title, 'Stromek');
     });
 
-    test('prepareTopic generates standard topic and updates database when forced', () async {
-      await profileRepo.updateUserMemory('Notes from last session');
-      await profileRepo.addUserFact('Pracuje jako programátor');
-
-      final standardTopicResponse = jsonEncode({
-        "topicTitle": "Nové technologie a AI",
-        "openerEn": "Hey! Have you seen any interesting new tech recently?",
-        "rationale": "Student se věnuje IT."
-      });
-
-      when(() => mockGemini.sendMessage(
-        any(),
-        responseSchema: any(named: 'responseSchema'),
-        systemPrompt: any(named: 'systemPrompt'),
-      )).thenAnswer((_) async => standardTopicResponse);
-
+    test('after a lesson the past and the used topic are new, the unused one stays', () async {
+      await profileRepo.updateUserMemory('Init');
+      newsFeed.items = [_news('Tiny tree'), _news('Escaped tiger')];
+      var past = 0, random = 0, news = 0;
+      answerWith(
+        mockGemini,
+        (prompt) => isWildcard(prompt)
+            ? {'topicTitle': 'Náhodné ${++random}', 'openerEn': 'Opener?'}
+            : {'topicTitle': 'Z minula ${++past}', 'openerEn': 'Opener?'},
+      );
+      answerWith(newsGemini, (_) => {'newsNumber': 1, 'topicTitle': 'Zpráva ${++news}', 'openerEn': 'Opener?'});
       final notifier = container.read(topicPreparationAgentProvider.notifier);
-      await notifier.prepareTopic(force: true);
+      await notifier.prepareTopics();
+      await notifier.selectTopic(TopicKind.news);
 
-      final state = container.read(topicPreparationAgentProvider);
-      expect(state.topic, isNotNull);
-      expect(state.topic?.title, 'Nové technologie a AI');
-      expect(state.topic?.isRandomTopic, false);
-      expect(state.refreshCount, 1);
+      await notifier.consumeTopic('Zpráva 1');
+      expect(container.read(topicPreparationAgentProvider).topic?.title, 'Z minula 1');
+      await notifier.prepareAfterLesson();
 
-      // Verify persisted to DB
-      final savedJson = await profileRepo.getPreparedTopic();
-      expect(savedJson, isNotNull);
-      expect(savedJson?.contains('Nové technologie a AI'), true);
+      final topics = container.read(topicPreparationAgentProvider).topics;
+      expect(topics.values.map((t) => t.title), unorderedEquals(['Z minula 2', 'Náhodné 1', 'Zpráva 2']));
     });
 
-    test('prepareTopic triggers random wildcard topic when isRandomTopic is explicitly true', () async {
-      await profileRepo.updateUserMemory('Notes');
-
-      final randomTopicResponse = jsonEncode({
-        "topicTitle": "Cestování časem",
-        "openerEn": "If you had a time machine, would you go to the future or the past?",
-        "rationale": "Divoká karta na přání."
+    test('a past topic prepared before the lesson ended is replaced by a new one', () async {
+      await profileRepo.updateUserMemory('Init');
+      newsFeed.items = const [];
+      final beforeLesson = Completer<Map<String, Object?>>();
+      var past = 0;
+      answerWith(mockGemini, (prompt) {
+        if (isWildcard(prompt)) return {'topicTitle': 'Náhodné', 'openerEn': 'Opener?'};
+        return ++past == 1 ? beforeLesson.future : {'topicTitle': 'Po lekci', 'openerEn': 'Opener?'};
       });
-
-      String? capturedPrompt;
-      when(() => mockGemini.sendMessage(
-        any(),
-        responseSchema: any(named: 'responseSchema'),
-        systemPrompt: any(named: 'systemPrompt'),
-      )).thenAnswer((invocation) async {
-        capturedPrompt = invocation.namedArguments[const Symbol('systemPrompt')] as String?;
-        return randomTopicResponse;
-      });
-
       final notifier = container.read(topicPreparationAgentProvider.notifier);
-      await notifier.prepareTopic(force: true, isRandomTopic: true);
+
+      final start = notifier.prepareTopics();
+      await Future.delayed(const Duration(milliseconds: 50));
+      final afterLesson = notifier.prepareAfterLesson();
+      beforeLesson.complete({'topicTitle': 'Před lekcí', 'openerEn': 'Opener?'});
+      await Future.wait([start, afterLesson]);
+
+      expect(past, 2);
+      expect(container.read(topicPreparationAgentProvider).topic?.title, 'Po lekci');
+    });
+
+    test('a story offered once does not come back', () async {
+      await profileRepo.updateUserMemory('Init');
+      newsFeed.items = [_news('Tiny tree'), _news('Escaped tiger')];
+      final prompts = <String>[];
+      answerWith(newsGemini, (prompt) {
+        prompts.add(prompt);
+        return {'newsNumber': 1, 'topicTitle': 'Zpráva ${prompts.length}', 'openerEn': 'Opener?', 'areaId': 'veda'};
+      });
+      final notifier = container.read(topicPreparationAgentProvider.notifier);
+
+      await notifier.refreshTopic(TopicKind.news);
+      final first = container.read(topicPreparationAgentProvider).topic!.news!.headline;
+      await notifier.refreshTopic(TopicKind.news);
+      final second = container.read(topicPreparationAgentProvider).topic!.news!.headline;
+      await notifier.refreshTopic(TopicKind.news);
+
+      expect({first, second}, {'Tiny tree', 'Escaped tiger'});
+      expect(prompts, hasLength(2));
+      expect(prompts[0], isNot(contains('UŽ NABÍDNUTÉ ZPRÁVY')));
+      expect(prompts[1], contains('UŽ NABÍDNUTÉ ZPRÁVY (od nejnovější):\n- $first'));
+      expect(prompts[1], contains('ZAKÁZANÉ OKRUHY (byly minule): Věda, vesmír a budoucnost'));
+      final state = container.read(topicPreparationAgentProvider);
+      expect(state.topic?.news?.headline, second);
+      expect(state.errors[TopicKind.news], 'Žádná nová zpráva, kterou bys ještě neměl v nabídce.');
+    });
+
+    test('a number outside the list is refused instead of showing another story', () async {
+      await profileRepo.updateUserMemory('Init');
+      newsFeed.items = [_news('Tiny tree')];
+      answerWith(newsGemini, (_) => {'newsNumber': 7, 'topicTitle': 'Vymyšlená', 'openerEn': 'Opener?'});
+
+      await container.read(topicPreparationAgentProvider.notifier).refreshTopic(TopicKind.news);
 
       final state = container.read(topicPreparationAgentProvider);
-      expect(state.topic, isNotNull);
-      expect(state.topic?.title, 'Cestování časem');
-      expect(state.topic?.isRandomTopic, true);
+      expect(state.topics[TopicKind.news], isNull);
+      expect(state.errors[TopicKind.news], 'Nové téma se nepodařilo připravit.');
+      expect(OfferedNews(prefs).entries(), isEmpty);
+    });
 
-      // Verify prompt was the wildcard random topic prompt
-      expect(capturedPrompt?.contains('Divokou kartu / Wildcard'), true);
+    test('a story saved before a long break is not offered any more', () async {
+      final lastWeek = DateTime.now().subtract(const Duration(days: 6));
+      final old = PreparedTopic(
+        kind: TopicKind.news,
+        title: 'Stará zpráva',
+        openerEn: 'Opener?',
+        rationale: '',
+        preparedAt: lastWeek,
+        news: TopicNews(
+          headline: 'Old',
+          summary: 'Old news',
+          source: 'BBC News',
+          link: 'https://example.com/old',
+          publishedAt: lastWeek,
+        ),
+      );
+      await profileRepo.updateUserMemory('Init');
+      await profileRepo.savePreparedTopic(TopicSelection(topics: {TopicKind.news: old}).encode()!);
+
+      container.read(topicPreparationAgentProvider.notifier);
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      expect(container.read(topicPreparationAgentProvider).topics, isEmpty);
+    });
+
+    test('the chosen topic is saved for the next call and a failed kind does not block the others', () async {
+      await profileRepo.updateUserMemory('Init');
+      answerWith(
+        mockGemini,
+        (prompt) => {'topicTitle': isWildcard(prompt) ? 'Stroj času' : 'Dobas', 'openerEn': 'Opener?'},
+      );
+      final notifier = container.read(topicPreparationAgentProvider.notifier);
+      await notifier.prepareTopics();
+
+      await notifier.selectTopic(TopicKind.random);
+
+      final state = container.read(topicPreparationAgentProvider);
+      expect(state.topic?.title, 'Stroj času');
+      expect(TopicSelection.decode(await profileRepo.getPreparedTopic()).selected?.title, 'Stroj času');
+      expect(state.errors, {TopicKind.news: 'Zprávy se nenačetly.'});
     });
 
     test('a wildcard prompt gets a drawn inspiration area instead of fixed examples', () async {
       // Pevné příklady v promptu („kolonizace Marsu“) model přebíral doslova
       await profileRepo.updateUserMemory('Notes');
       final prompts = <String>[];
-      when(() => mockGemini.sendMessage(
-        any(),
-        responseSchema: any(named: 'responseSchema'),
-        systemPrompt: any(named: 'systemPrompt'),
-      )).thenAnswer((invocation) async {
-        prompts.add(invocation.namedArguments[const Symbol('systemPrompt')] as String);
-        return jsonEncode({'topicTitle': 'Téma ${prompts.length}', 'openerEn': 'Opener?', 'rationale': 'Divoká karta.'});
+      answerWith(mockGemini, (prompt) {
+        prompts.add(prompt);
+        return {'topicTitle': 'Téma ${prompts.length}', 'openerEn': 'Opener?', 'rationale': 'Divoká karta.'};
       });
 
       final notifier = container.read(topicPreparationAgentProvider.notifier);
-      await notifier.prepareTopic(force: true, isRandomTopic: true);
-      await notifier.prepareTopic(force: true, isRandomTopic: true);
+      await notifier.refreshTopic(TopicKind.random);
+      await notifier.refreshTopic(TopicKind.random);
 
       String drawn(String prompt) => RegExp(r'OKRUH PRO TOTO TÉMA \(vylosovaný\): (.+)').firstMatch(prompt)!.group(1)!;
       expect(prompts, hasLength(2));
-      expect(prompts.every((p) => !p.contains('Marsu')), isTrue);
+      expect(prompts.every((p) => isWildcard(p) && !p.contains('Marsu')), isTrue);
       expect(drawn(prompts[1]), isNot(drawn(prompts[0])));
       expect(prompts[1], contains('"Téma 1"'));
+      expect(container.read(topicPreparationAgentProvider).topic?.kind, TopicKind.random);
     });
 
     test('taps while a topic is being prepared do not start another request', () async {
       // 24. 11. se kontrola isLoading dala obejít během doplňování evidence a tři
       // požadavky běžely naráz (dvakrát stejné téma, téma se měnilo samo)
       await profileRepo.updateUserMemory('Notes');
-      final answer = Completer<String>();
-      when(() => mockGemini.sendMessage(
-        any(),
-        responseSchema: any(named: 'responseSchema'),
-        systemPrompt: any(named: 'systemPrompt'),
-      )).thenAnswer((_) => answer.future);
+      final answer = Completer<Map<String, Object?>>();
+      answerWith(mockGemini, (_) => answer.future);
 
       final notifier = container.read(topicPreparationAgentProvider.notifier);
-      final first = notifier.prepareTopic(force: true, isRandomTopic: true);
-      final second = notifier.prepareTopic(force: true, isRandomTopic: true);
-      await second;
-      expect(container.read(topicPreparationAgentProvider).isLoading, isTrue);
+      final taps = Future.wait([notifier.refreshTopic(TopicKind.random), notifier.refreshTopic(TopicKind.random)]);
+      await Future.delayed(const Duration(milliseconds: 50));
+      expect(container.read(topicPreparationAgentProvider).preparing, {TopicKind.random});
 
-      answer.complete(jsonEncode({'topicTitle': 'Jediné téma', 'openerEn': 'Opener?', 'rationale': 'Divoká karta.'}));
-      await first;
+      answer.complete({'topicTitle': 'Jediné téma', 'openerEn': 'Opener?', 'rationale': 'Divoká karta.'});
+      await taps;
 
       verify(() => mockGemini.sendMessage(
         any(),
         responseSchema: any(named: 'responseSchema'),
         systemPrompt: any(named: 'systemPrompt'),
       )).called(1);
-      expect(notifier.refreshCount, 1);
+      expect(container.read(topicPreparationAgentProvider).isLoading, isFalse);
       expect(container.read(topicPreparationAgentProvider).topic?.title, 'Jediné téma');
     });
 
@@ -238,60 +375,15 @@ void main() {
         systemPrompt: any(named: 'systemPrompt'),
       )).thenThrow(const GeminiOverloadedException('503'));
 
-      await container.read(topicPreparationAgentProvider.notifier).prepareTopic(force: true, isRandomTopic: true);
+      await container.read(topicPreparationAgentProvider.notifier).refreshTopic(TopicKind.past);
 
       final state = container.read(topicPreparationAgentProvider);
       expect(state.isLoading, isFalse);
       expect(state.topic?.title, 'Kavárny v Praze');
-      expect(state.errorMessage, 'Nové téma se nepřipravilo, Gemini je teď přetížené. Zkus to za chvíli.');
+      expect(state.errors[TopicKind.past], 'Nové téma se nepřipravilo, Gemini je teď přetížené. Zkus to za chvíli.');
     });
 
-    test('prepareTopic automatically triggers wildcard on every 3rd forced refresh', () async {
-      await profileRepo.updateUserMemory('Notes');
-
-      final standardResp = jsonEncode({
-        "topicTitle": "Běžné téma",
-        "openerEn": "Tell me about your day.",
-        "rationale": "Standard."
-      });
-
-      final wildcardResp = jsonEncode({
-        "topicTitle": "Superschopnosti",
-        "openerEn": "What superpower would you choose?",
-        "rationale": "Divoká karta."
-      });
-
-      when(() => mockGemini.sendMessage(
-        any(),
-        responseSchema: any(named: 'responseSchema'),
-        systemPrompt: any(named: 'systemPrompt'),
-      )).thenAnswer((invocation) async {
-        final prompt = invocation.namedArguments[const Symbol('systemPrompt')] as String?;
-        if (prompt != null && prompt.contains('Divokou kartu')) {
-          return wildcardResp;
-        }
-        return standardResp;
-      });
-
-      final notifier = container.read(topicPreparationAgentProvider.notifier);
-
-      // 1st forced refresh -> standard
-      await notifier.prepareTopic(force: true);
-      expect(container.read(topicPreparationAgentProvider).topic?.title, 'Běžné téma');
-      expect(container.read(topicPreparationAgentProvider).topic?.isRandomTopic, false);
-
-      // 2nd forced refresh -> standard
-      await notifier.prepareTopic(force: true);
-      expect(container.read(topicPreparationAgentProvider).topic?.title, 'Běžné téma');
-      expect(container.read(topicPreparationAgentProvider).topic?.isRandomTopic, false);
-
-      // 3rd forced refresh -> wildcard!
-      await notifier.prepareTopic(force: true);
-      expect(container.read(topicPreparationAgentProvider).topic?.title, 'Superschopnosti');
-      expect(container.read(topicPreparationAgentProvider).topic?.isRandomTopic, true);
-    });
-
-    test('prepareTopic bootstraps user facts from transcript history if facts are empty', () async {
+    test('the past topic bootstraps user facts from transcript history if facts are empty', () async {
       await profileRepo.updateUserMemory('Notes');
       // No user facts yet in profile
 
@@ -326,7 +418,7 @@ void main() {
       });
 
       final notifier = container.read(topicPreparationAgentProvider.notifier);
-      await notifier.prepareTopic(force: true);
+      await notifier.refreshTopic(TopicKind.past);
 
       // Verify facts were extracted and saved into profile
       final userFacts = await profileRepo.getUserFacts();
@@ -337,7 +429,7 @@ void main() {
       expect(container.read(topicPreparationAgentProvider).topic?.title, 'Turistika se psem');
     });
 
-    test('consumeTopic clears topic from db and sets state.topic to null', () async {
+    test('consumeTopic removes only the topic the call started with', () async {
       final topic = PreparedTopic(
         title: 'Dočasné téma',
         openerEn: 'Temporary topic',
@@ -346,123 +438,78 @@ void main() {
       );
       await profileRepo.updateUserMemory('Init');
       await profileRepo.savePreparedTopic(jsonEncode(topic.toJson()));
-
       final notifier = container.read(topicPreparationAgentProvider.notifier);
-      await Future.delayed(const Duration(milliseconds: 50));
-      expect(container.read(topicPreparationAgentProvider).topic, isNotNull);
 
-      await notifier.consumeTopic();
+      // Téma z hovoru mezitím nahradilo nové: to ještě nikdo nepoužil
+      await notifier.consumeTopic('Téma, které už v nabídce není');
+      expect(container.read(topicPreparationAgentProvider).topic?.title, 'Dočasné téma');
 
+      await notifier.consumeTopic('Dočasné téma');
       expect(container.read(topicPreparationAgentProvider).topic, isNull);
       expect(await profileRepo.getPreparedTopic(), isNull);
     });
 
-    test('resetRefreshCounter resets the refresh counter to zero', () async {
-      await profileRepo.updateUserMemory('Init');
-      when(() => mockGemini.sendMessage(
-        any(),
-        responseSchema: any(named: 'responseSchema'),
-        systemPrompt: any(named: 'systemPrompt'),
-      )).thenAnswer((_) async => jsonEncode({
-        "topicTitle": "Téma",
-        "openerEn": "Opener",
-        "rationale": "Reason"
-      }));
-
-      final notifier = container.read(topicPreparationAgentProvider.notifier);
-      await notifier.prepareTopic(force: true);
-      expect(notifier.refreshCount, 1);
-
-      notifier.resetRefreshCounter();
-      expect(notifier.refreshCount, 0);
-    });
-
-    test('prepareTopic offers areas from the topic history and remembers the chosen area', () async {
+    test('the past topic goes back to areas discussed before, not to new ones', () async {
       // Dřív generátor dostal jen profil a přepisy minulých lekcí a točil se kolem práce a IT
-      SharedPreferences.setMockInitialValues({TopicHistoryBackfill.doneKey: true});
-      final prefs = await SharedPreferences.getInstance();
-      final planContainer = ProviderContainer(
-        overrides: [
-          sessionRepositoryProvider.overrideWithValue(repo),
-          databaseProvider.overrideWithValue(db),
-          geminiBatchClientProvider.overrideWithValue(mockGemini),
-          sharedPreferencesProvider.overrideWithValue(prefs),
-        ],
-      );
-      addTearDown(planContainer.dispose);
-
       await profileRepo.updateUserMemory('Notes');
+      final history = TopicHistoryRepository(db);
       final yesterday = (await repo.startNewSession()).getOrThrow();
-      await TopicHistoryRepository(db).replaceForSession(yesterday, DateTime.now().subtract(const Duration(hours: 20)), const [
+      await history.replaceForSession(yesterday, DateTime.now().subtract(const Duration(hours: 20)), const [
         LessonTopic(areaId: 'technologie', title: 'Stremio doplněk'),
-        LessonTopic(areaId: 'prace', title: 'Project Water'),
+      ]);
+      final lastWeek = (await repo.startNewSession()).getOrThrow();
+      await history.replaceForSession(lastWeek, DateTime.now().subtract(const Duration(days: 9)), const [
+        LessonTopic(areaId: 'cestovani', title: 'Výlet do Toulovcových Maštalí'),
       ]);
 
-      String? capturedPrompt;
-      when(() => mockGemini.sendMessage(
-        any(),
-        responseSchema: any(named: 'responseSchema'),
-        systemPrompt: any(named: 'systemPrompt'),
-      )).thenAnswer((invocation) async {
-        capturedPrompt = invocation.namedArguments[const Symbol('systemPrompt')] as String?;
-        return jsonEncode({
-          'topicTitle': 'Superschopnost na jeden den',
-          'openerEn': 'If you could have one superpower for a day, which one would you pick?',
-          'rationale': 'Nová oblast.',
-          'areaId': 'dilemata',
-        });
+      late String prompt;
+      answerWith(mockGemini, (systemPrompt) {
+        prompt = systemPrompt;
+        return {'topicTitle': 'Další výlet', 'openerEn': 'Where next?', 'rationale': 'Návrat.', 'areaId': 'cestovani'};
       });
 
-      await planContainer.read(topicPreparationAgentProvider.notifier).prepareTopic(force: true);
+      await container.read(topicPreparationAgentProvider.notifier).refreshTopic(TopicKind.past);
 
-      expect(capturedPrompt, contains('VYBER TÉMA Z JEDNÉ Z TĚCHTO OBLASTÍ'));
-      expect(capturedPrompt, contains('NOVÁ oblast'));
-      expect(capturedPrompt, contains('NEDÁVNO PROBRANÉ OBLASTI (teď je nenabízej): '));
-      expect(capturedPrompt, contains('Technologie a internet'));
-      expect(capturedPrompt, isNot(contains('REÁLNÁ HISTORIE NEDÁVNÝCH ROZHOVORŮ')));
-      final topic = planContainer.read(topicPreparationAgentProvider).topic;
-      expect(topic?.areaId, 'dilemata');
-      expect(await profileRepo.getPreparedTopic(), contains('"areaId":"dilemata"'));
+      expect(prompt, contains('VYBER TÉMA Z JEDNÉ Z TĚCHTO OBLASTÍ'));
+      expect(prompt, contains('Cestování a dovolená: k zopakování, naposledy před 9 dny (Výlet do Toulovcových Maštalí)'));
+      expect(prompt, isNot(contains('NOVÁ oblast, ještě')));
+      expect(prompt, contains('NEDÁVNO PROBRANÉ OBLASTI (teď je nenabízej): Technologie a internet'));
+      expect(prompt, isNot(contains('REÁLNÁ HISTORIE NEDÁVNÝCH ROZHOVORŮ')));
+      expect(container.read(topicPreparationAgentProvider).topic?.areaId, 'cestovani');
+      expect(await profileRepo.getPreparedTopic(), contains('"areaId":"cestovani"'));
     });
 
-    test('consecutive forced refreshes exclude previously proposed areas', () async {
-      SharedPreferences.setMockInitialValues({TopicHistoryBackfill.doneKey: true});
-      final prefs = await SharedPreferences.getInstance();
-      final planContainer = ProviderContainer(
-        overrides: [
-          sessionRepositoryProvider.overrideWithValue(repo),
-          databaseProvider.overrideWithValue(db),
-          geminiBatchClientProvider.overrideWithValue(mockGemini),
-          sharedPreferencesProvider.overrideWithValue(prefs),
-        ],
-      );
-      addTearDown(planContainer.dispose);
-
+    test('another past topic comes from another area and starts over when all were offered', () async {
       await profileRepo.updateUserMemory('Notes');
-      final capturedPrompts = <String>[];
-      var call = 0;
-      when(() => mockGemini.sendMessage(
-        any(),
-        responseSchema: any(named: 'responseSchema'),
-        systemPrompt: any(named: 'systemPrompt'),
-      )).thenAnswer((invocation) async {
-        capturedPrompts.add(invocation.namedArguments[const Symbol('systemPrompt')] as String);
-        call++;
-        return jsonEncode({
-          'topicTitle': 'Téma $call',
-          'openerEn': 'Opener $call?',
-          'rationale': 'Důvod',
-          'areaId': call == 1 ? 'cestovani' : 'sport',
-        });
+      for (final (area, title) in const [('cestovani', 'Skotsko'), ('sport', 'Lukostřelba')]) {
+        final id = (await repo.startNewSession()).getOrThrow();
+        await TopicHistoryRepository(db).replaceForSession(
+          id,
+          DateTime.now().subtract(const Duration(days: 9)),
+          [LessonTopic(areaId: area, title: title)],
+        );
+      }
+      final prompts = <String>[];
+      answerWith(mockGemini, (prompt) {
+        prompts.add(prompt);
+        return {
+          'topicTitle': 'Téma ${prompts.length}',
+          'openerEn': 'Opener?',
+          'areaId': prompts.length.isOdd ? 'cestovani' : 'sport',
+        };
       });
 
-      final notifier = planContainer.read(topicPreparationAgentProvider.notifier);
-      await notifier.prepareTopic(force: true);
-      await notifier.prepareTopic(force: true);
+      final notifier = container.read(topicPreparationAgentProvider.notifier);
+      await notifier.refreshTopic(TopicKind.past);
+      await notifier.refreshTopic(TopicKind.past);
+      await notifier.refreshTopic(TopicKind.past);
 
-      expect(capturedPrompts, hasLength(2));
-      expect(capturedPrompts[1], isNot(contains('Cestování a dovolená: NOVÁ oblast')));
+      expect(prompts, hasLength(3));
+      expect(prompts[1], isNot(contains('Cestování a dovolená: k zopakování')));
+      expect(prompts[1], contains('Sport a pohyb: k zopakování'));
+      // Obě oblasti už se nabízely: znovu od začátku, jen ne hned ta poslední
+      expect(prompts[2], contains('Cestování a dovolená: k zopakování'));
+      expect(prompts[2], isNot(contains('Sport a pohyb: k zopakování')));
     });
   });
 }
-

@@ -356,6 +356,19 @@ void main() {
       expect(channels.last.setup.keys, isNot(contains('contextWindowCompression')));
     });
 
+    testWidgets('an overloaded server is not taken for a refused setup', (tester) async {
+      // Lekce 43: kvůli přetížení hovor přišel o zkracování kontextu, i když ho server umí
+      client.sessionContinuity = true;
+      await startLesson(tester);
+
+      channels.last.serverCloses(1011, 'This model is currently experiencing high demand. Please try again later.');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(channels, hasLength(2));
+      expect(channels.last.setup.keys, containsAll(['sessionResumption', 'contextWindowCompression']));
+    });
+
     testWidgets('an error message before the setup is confirmed does not end the lesson', (tester) async {
       final errors = <String>[];
       client.onError = errors.add;

@@ -34,7 +34,7 @@ test/
 │   ├── conversation/
 │   │   ├── conversation_screen_test.dart         # Gramatická cvičebna a interaktivní dril
 │   │   ├── grammar_drill_controller_test.dart    # Controller drilu (výběr chyb, start, odeslání, reset)
-│   │   ├── voice_tutor_screen_test.dart          # Hlasový tutor (výběr druhu hovoru včetně Lekce, průběh lekce, transkript, volání, audio)
+│   │   ├── voice_tutor_screen_test.dart          # Hlasový tutor (výběr druhu hovoru včetně Lekce, nabídka témat, průběh lekce, transkript, posouvání chatu, volání, audio)
 │   │   └── widgets/
 │   │       ├── fluid_voice_wave_test.dart        # Vykreslování audio křivky (waveform, plynulé animace)
 │   │       ├── drill_input_bar_test.dart         # Bublina „tutor přemýšlí“ nepřeteče na úzkém displeji
@@ -67,7 +67,7 @@ test/
 │   ├── agents/
 │   │   ├── memory_manager_agent_test.dart        # Analýza session, Structured Outputs, memory pruning, fakta, přepis v cizím jazyce, zkrácení paměti, nejvýš 6 kartiček z lekce, druh chyby, ustálená úroveň, počty slov, zápis rozboru v jedné transakci, nedokončený rozbor (bez sítě, při přetížení všech modelů nebo přerušený ukončením aplikace) přežije restart
 │   │   ├── scenario_planner_agent_test.dart      # Plánování scénářů, integrace slabých kartiček, custom scénáře
-│   │   ├── topic_preparation_agent_test.dart     # Příprava témat, 12h čerstvost, wildcard, facts bootstrap
+│   │   ├── topic_preparation_agent_test.dart     # Nabídka tří témat (z minula, náhodné, ze zpráv): čerstvost, výměna a výběr, zpráva se nenabídne dvakrát, střídání oblastí, jedna příprava naráz, fakta z historie
 │   │   ├── voice_director_agent_test.dart        # Režisér konverzace (cooldown, tipy, briefing pro reconnect, vpletená kartička)
 │   │   ├── voice_tutor_agent_test.dart           # Stavový automat tutora, ruční detekce řeči (activityStart/End), opravný přepis, reconnect a lhůta na odpověď, fronta pokynů, start/stop, nepovedený start (klíč, databáze, mikrofon), úvodní replika na pomalé síti, metriky lekce (reakční doba, repliky studenta), souvislý hovor, klepnutí během ukončování lekce, pauza, detekce opakování a krátkých odpovědí, kartičky splněné v hovoru (včetně jednoslovných přes rozhodčího), lekce s kartičkami
 │   │   └── voice_tutor/
@@ -82,25 +82,27 @@ test/
 │   │   ├── lesson_card_judge_test.dart           # Rozhodčí kartiček v lekci (odpověď modelu, chyby, bez klíče)
 │   │   └── flashcard_generation_service_test.dart # Kartičky z chyb, migrace starých zadání, nová slovíčka
 │   ├── gemini/
-│   │   ├── gemini_live_client_test.dart          # Spotřeba tokenů na konci tahu, vynucený reconnect, další řeč až po potvrzení konce předchozí, souvislý hovor (token a komprese v nastavení spojení, navázání po výpadku, server ještě drží staré spojení, odmítnutí serverem)
+│   │   ├── gemini_live_client_test.dart          # Spotřeba tokenů na konci tahu, vynucený reconnect, další řeč až po potvrzení konce předchozí, souvislý hovor (token a komprese v nastavení spojení, navázání po výpadku, server ještě drží staré spojení, odmítnutí serverem, přetížený server)
 │   │   ├── gemini_rest_core_test.dart            # Pořadí modelů, eskalovaný cooldown při přetížení, denní a minutový limit, třídění chyb, dekódování JSON, API klíč v hlavičce místo adresy
 │   │   └── speech_transcription_service_test.dart # Opravný přepis (WAV, kontext tutora, ticho, záložní modely)
 │   ├── prompt/
 │   │   ├── live_tutor_prompts_test.dart          # Pokyny během hovoru (úvodní zpráva, skryté instrukce, průběh lekce)
 │   │   ├── system_prompt_builder_test.dart       # Sestavování promptů (tutor, režim Lekce, CEFR, drill, schémata, fakta, rozbor neradí méně opravovat)
 │   │   ├── task_prompts_test.dart                # Krátké úlohové prompty (překlad, výslovnost, dril)
-│   │   └── user_facts_and_topic_prompts_test.dart # Prompty s fakty „O mně“ a příprava témat
+│   │   └── user_facts_and_topic_prompts_test.dart # Prompty s fakty „O mně“, příprava témat a zprávy (výběr, pokyny pro tutora)
 │   ├── system/
 │   │   └── backup_service_test.dart              # Validace SQLite hlavičky, export zálohy přes SQLite Backup API i při otevřeném spojení, obnova ze zálohy (ověření souboru, původní data v .bak, otevřené spojení čte nová data)
 │   ├── topics/
 │   │   ├── lesson_topics_test.dart               # Parsování témat z rozboru lekce (limit, neznámé oblasti, duplicity)
-│   │   ├── topic_history_backfill_test.dart      # Jednorázové zpětné zařazení starších lekcí do oblastí témat
+│   │   ├── news_feed_service_test.dart           # Zprávy z RSS: text, odkaz a čas, nejvýš dva dny staré, každá jednou, výběr z kanálů, paměť nabídnutých (bez sítě)
+│   │   ├── prepared_topic_test.dart              # Uložení nabídky témat a výběru, čtení záznamu ze starší verze, popisky
+│   │   ├── topic_history_backfill_test.dart      # Jednorázové zpětné zařazení starších lekcí do oblastí témat, i do neúplné evidence
 │   │   ├── topic_plan_loader_test.dart           # Načtení plánu témat (ochrana před prázdnou evidencí před backfillem)
-│   │   └── topic_planner_test.dart               # Plánovač témat s rostoucími odstupy (2, 4, 7 dní) a nabídkou oblastí
+│   │   └── topic_planner_test.dart               # Plánovač témat s rostoucími odstupy (2, 4, 7 dní) a nabídkou oblastí, téma z minula jen z probraných
 │   ├── gemini_tts_service_test.dart              # Gemini TTS, audio cache, zvuk z WAV odpovědi (bez hlavičky a C2PA)
 │   ├── pronunciation_service_test.dart           # Analýza výslovnosti, záložní modely (po přetížení všech se zkusí znovu všechny)
 │   └── translation_service_test.dart             # Překladový servis a disková cache
-├── architecture_test.dart                        # Pravidla struktury z README: směr závislostí, délka souborů, jediné místo s Dio, klíč mimo adresu
+├── architecture_test.dart                        # Pravidla struktury z README: směr závislostí, délka souborů, jediná místa s Dio, klíč mimo adresu
 ├── widget_test.dart                              # Základní smoke test
 └── README.md                                     # Tento průvodce testováním
 ```

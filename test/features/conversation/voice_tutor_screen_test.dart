@@ -76,6 +76,11 @@ class FakeTopicPreparationAgent extends TopicPreparationAgent {
 
   @override
   TopicPreparationState build() => initialState;
+
+  @override
+  Future<void> selectTopic(TopicKind kind) async {
+    state = state.copyWith(selection: TopicSelection(topics: state.topics, preferredKind: kind));
+  }
 }
 
 class FakeSmartBubblesNotifier extends SmartBubblesNotifier {
@@ -183,7 +188,7 @@ void main() {
 
       // Seznam druhů hovoru
       expect(find.text('Druh hovoru'), findsOneWidget);
-      expect(find.text('Téma z historie'), findsOneWidget);
+      expect(find.text('Připravené téma'), findsOneWidget);
       expect(find.text('Lekce s kartičkami'), findsOneWidget);
       expect(find.text('Scénář'), findsOneWidget);
       expect(find.text('Volný pokec'), findsOneWidget);
@@ -216,8 +221,8 @@ void main() {
       expect(find.textContaining('Žádný scénář ani předem dané téma'), findsOneWidget);
       expect(find.byType(TextField), findsNothing);
 
-      // Zpět na téma z historie
-      await tester.tap(find.text('Téma z historie'));
+      // Zpět na připravené téma
+      await tester.tap(find.text('Připravené téma'));
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.textContaining('Žádný scénář ani předem dané téma'), findsNothing);
@@ -263,7 +268,7 @@ void main() {
       expect(find.text('vzít si volno'), findsOneWidget);
       expect(find.text('alespoň'), findsNothing);
 
-      await tester.tap(find.text('Téma z historie'));
+      await tester.tap(find.text('Připravené téma'));
       await tester.pump(const Duration(milliseconds: 300));
       expect(fakeAgent.state.lessonMode, isFalse);
 
@@ -303,7 +308,7 @@ void main() {
       await drainTimers(tester);
     });
 
-    testWidgets('while a new history topic is prepared the current one stays visible',
+    testWidgets('while a new topic is prepared the current one stays visible',
         (WidgetTester tester) async {
       // Při přetížených modelech trvala příprava skoro minutu a záložka ukazovala jen
       // načítání, i když hovor mezitím použije dosavadní téma
@@ -318,14 +323,16 @@ void main() {
 
       await tester.pumpWidget(buildTestWidget(
         fakeTutorAgent: fakeAgent,
-        topicState: TopicPreparationState(isLoading: true, topic: topic),
+        topicState: TopicPreparationState(
+          selection: TopicSelection(topics: {TopicKind.past: topic}),
+          preparing: const {TopicKind.past},
+        ),
       ));
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Pěstování bylinek'), findsOneWidget);
       expect(find.text('Připravuji nové…'), findsOneWidget);
       expect(find.text('Jiné téma'), findsNothing);
-      expect(find.text('Příprava tématu z historie...'), findsNothing);
 
       await drainTimers(tester);
     });
@@ -344,7 +351,10 @@ void main() {
 
       await tester.pumpWidget(buildTestWidget(
         fakeTutorAgent: fakeAgent,
-        topicState: TopicPreparationState(topic: topic, errorMessage: 'Nové téma se nepřipravilo.'),
+        topicState: TopicPreparationState(
+          selection: TopicSelection(topics: {TopicKind.past: topic}),
+          errors: const {TopicKind.past: 'Nové téma se nepřipravilo.'},
+        ),
       ));
       await tester.pump(const Duration(milliseconds: 300));
 
@@ -353,6 +363,163 @@ void main() {
       expect(find.text('Nové téma se nepřipravilo.'), findsOneWidget);
 
       await drainTimers(tester);
+    });
+
+    testWidgets('one topic from the past, one random and one from the news are offered on a narrow phone',
+        (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3.0; // 360 dp
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final now = DateTime.now();
+      final fakeAgent = FakeVoiceTutorAgent(VoiceTutorState(status: TutorState.idle));
+
+      await tester.pumpWidget(buildTestWidget(
+        fakeTutorAgent: fakeAgent,
+        topicState: TopicPreparationState(
+          selection: TopicSelection(topics: {
+            TopicKind.past: PreparedTopic(
+              title: 'Jak se má králík Dobas po návštěvě veterináře a co všechno už zase jí',
+              openerEn: 'How is Dobas doing?',
+              rationale: '',
+              preparedAt: now,
+              areaId: 'zvirata',
+            ),
+            TopicKind.news: PreparedTopic(
+              kind: TopicKind.news,
+              title: 'Uprchlý tygr',
+              openerEn: 'Have you heard about the escaped tiger?',
+              rationale: '',
+              preparedAt: now,
+              news: TopicNews(
+                headline: 'Escaped tiger recaptured alive in India',
+                summary: 'A tiger was on the loose for a week.',
+                source: 'BBC News',
+                link: 'https://example.com/tiger',
+                publishedAt: now,
+              ),
+            ),
+          }),
+          errors: const {TopicKind.random: 'Nové téma se nepřipravilo.'},
+        ),
+      ));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Z minula · Zvířata a mazlíčci'), findsOneWidget);
+      expect(find.text('Ze zpráv · BBC News, dnes'), findsOneWidget);
+      // Náhodné téma se nepřipravilo: je vidět proč a jde zkusit znovu
+      expect(find.text('Náhodné'), findsOneWidget);
+      expect(find.text('Nové téma se nepřipravilo.'), findsOneWidget);
+      expect(find.text('Připravit'), findsOneWidget);
+      // Úvodní větu a výměnu ukazuje jen vybrané téma
+      expect(find.text('„How is Dobas doing?“'), findsOneWidget);
+      expect(find.text('„Have you heard about the escaped tiger?“'), findsNothing);
+
+      await tester.ensureVisible(find.text('Uprchlý tygr'));
+      await tester.tap(find.text('Uprchlý tygr'));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('„Have you heard about the escaped tiger?“'), findsOneWidget);
+      expect(find.text('„How is Dobas doing?“'), findsNothing);
+      expect(find.text('Jiná zpráva'), findsOneWidget);
+
+      await drainTimers(tester);
+    });
+
+    group('the chat during a call', () {
+      ChatMessage message(int i, {int words = 6}) => ChatMessage(
+            'Zpráva $i ${List.filled(words, 'slovo').join(' ')}',
+            isUser: i.isOdd,
+            timestamp: DateTime(2026, 12, 13, 18, 0, i),
+          );
+      final chat = [for (var i = 0; i < 12; i++) message(i)];
+
+      ScrollPosition chatPosition(WidgetTester tester) => tester
+          .state<ScrollableState>(find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)))
+          .position;
+
+      /// Nechá doběhnout posun (kurzor bliká pořád, takže pumpAndSettle nejde použít).
+      Future<void> settle(WidgetTester tester) async {
+        for (var i = 0; i < 40; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      Future<FakeVoiceTutorAgent> startCall(WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 3.0; // 360 × 800 dp
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final agent = FakeVoiceTutorAgent(VoiceTutorState(status: TutorState.listening, messages: chat.take(2).toList()));
+        await tester.pumpWidget(buildTestWidget(fakeTutorAgent: agent));
+        for (var i = 3; i <= chat.length; i++) {
+          agent.state = agent.state.copyWith(messages: chat.take(i).toList());
+          await settle(tester);
+        }
+        return agent;
+      }
+
+      testWidgets('follows a long reply', (tester) async {
+        // Od 24. 11. stačila jedna replika vyšší než 140 px a chat se do konce hovoru neposouval
+        final agent = await startCall(tester);
+        expect(chatPosition(tester).extentAfter, lessThan(1));
+
+        agent.state = agent.state.copyWith(messages: [...chat, message(12, words: 80)]);
+        await settle(tester);
+        expect(chatPosition(tester).extentAfter, lessThan(1));
+
+        // Živý přepis přirůstá rychleji, než jeden posun doběhne (tady asi 90 znaků za sekundu,
+        // řeč jich má kolem patnácti), a konec přitom zůstává na dohled
+        for (var words = 1; words <= 40; words++) {
+          agent.state = agent.state.copyWith(currentTranscript: 'Tudor mluví. ' * words);
+          await tester.pump(const Duration(milliseconds: 75));
+          await tester.pump(const Duration(milliseconds: 75));
+          expect(chatPosition(tester).extentAfter, lessThan(80));
+        }
+        await settle(tester);
+        expect(chatPosition(tester).extentAfter, lessThan(1));
+
+        await drainTimers(tester);
+      });
+
+      testWidgets('stays at the end when a message is corrected or a tip takes part of the screen', (tester) async {
+        final agent = await startCall(tester);
+
+        // Opravný přepis nahradí text poslední repliky delším, počet zpráv se nezmění
+        agent.state = agent.state.copyWith(messages: [...chat.take(11), message(11, words: 60)]);
+        await settle(tester);
+        expect(chatPosition(tester).extentAfter, lessThan(1));
+
+        final container = ProviderScope.containerOf(tester.element(find.byType(VoiceTutorScreen)));
+        final director = container.read(voiceDirectorAgentProvider.notifier) as FakeVoiceDirectorAgent;
+        director.state = director.state.copyWith(currentTip: 'Zkus říct, co bys udělal ty. ' * 6);
+        await settle(tester);
+        expect(chatPosition(tester).extentAfter, lessThan(1));
+
+        await drainTimers(tester);
+      });
+
+      testWidgets('leaves a student who scrolled up alone until they return to the end', (tester) async {
+        final agent = await startCall(tester);
+
+        await tester.drag(find.byType(ListView), const Offset(0, 300));
+        await settle(tester);
+        final reading = chatPosition(tester).pixels;
+        expect(chatPosition(tester).extentAfter, greaterThan(150));
+
+        agent.state = agent.state.copyWith(messages: [...chat, message(12, words: 40)]);
+        await settle(tester);
+        expect(chatPosition(tester).pixels, reading);
+
+        await tester.drag(find.byType(ListView), const Offset(0, -2000));
+        await settle(tester);
+        agent.state = agent.state.copyWith(messages: [...chat, message(12, words: 40), message(13, words: 40)]);
+        await settle(tester);
+        expect(chatPosition(tester).extentAfter, lessThan(1));
+
+        await drainTimers(tester);
+      });
     });
 
     testWidgets('displays active call controls, wave and messages in active state',

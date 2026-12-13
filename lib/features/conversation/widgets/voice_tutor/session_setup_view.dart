@@ -6,8 +6,8 @@ import '../../../../services/agents/voice_tutor_agent.dart';
 
 /// Druh hovoru před zahájením.
 enum TopicMode {
-  /// Téma připravené z historie.
-  history,
+  /// Připravené téma: z minula, náhodné, nebo ze zpráv.
+  prepared,
 
   /// Role-play scénář.
   scenarios,
@@ -39,7 +39,7 @@ class SessionSetupView extends StatelessWidget {
   });
 
   static const _modes = [
-    (TopicMode.history, 'Téma z historie', 'Navazuje na minulé hovory', Icons.lightbulb_outline_rounded),
+    (TopicMode.prepared, 'Připravené téma', 'Z minula, náhodné, nebo ze zpráv', Icons.lightbulb_outline_rounded),
     (
       TopicMode.lesson,
       'Lekce s kartičkami',

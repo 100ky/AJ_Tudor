@@ -105,6 +105,33 @@ void main() {
       expect(plan.offers.map((o) => o.area.id), unorderedEquals([TopicCatalog.areas[0].id, TopicCatalog.areas[1].id]));
     });
 
+    test('for a topic from the past only discussed areas are offered, drawn from the longest waiting', () {
+      const areas = ['prace', 'jidlo', 'cestovani', 'sport', 'filmy', 'zvirata', 'domov', 'doprava'];
+      // Všechny odpočinuly, první čeká nejdéle
+      final records = [for (final (i, area) in areas.indexed) record(i, area, 30 - i)];
+      Set<String> offered(int seed) => {
+            for (final o in TopicPlanner.plan(records, now: now, discussedOnly: true, random: Random(seed)).offers)
+              o.area.id,
+          };
+
+      final draws = [for (var seed = 0; seed < 20; seed++) offered(seed)];
+
+      expect(draws.every((d) => d.length == 3), isTrue);
+      expect(draws.expand((d) => d).toSet(), areas.take(6).toSet());
+    });
+
+    test('for a topic from the past a resting area comes before a new one', () {
+      final records = [record(1, 'sport', 1), record(2, 'filmy', 0)];
+
+      final plan = TopicPlanner.plan(records, now: now, discussedOnly: true);
+
+      expect(plan.offers.map((o) => o.area.id), ['sport', 'filmy']);
+      expect(
+        TopicPlanner.plan(const [], now: now, discussedOnly: true).offers.every((o) => o.isNew),
+        isTrue,
+      );
+    });
+
     test('records of an unknown area are ignored', () {
       final plan = TopicPlanner.plan([record(1, 'zmizela', 0)], now: now, random: Random(4));
       expect(plan.resting, isEmpty);

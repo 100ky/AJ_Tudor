@@ -21,13 +21,6 @@ class TopicHistoryRepository {
     ];
   }
 
-  /// Zda evidence zatím nemá žádné téma (pak se doplní zpětně ze souhrnů lekcí).
-  Future<bool> isEmpty() async {
-    final count = _db.topicHistory.id.count();
-    final row = await (_db.selectOnly(_db.topicHistory)..addColumns([count])).getSingle();
-    return (row.read(count) ?? 0) == 0;
-  }
-
   /// Nahradí témata lekce [sessionId] tématy [topics] (opakovaný rozbor je nezdvojí).
   Future<void> replaceForSession(int sessionId, DateTime discussedAt, List<LessonTopic> topics) async {
     await _db.transaction(() async {

@@ -51,18 +51,14 @@ class FakeApiKeyLoadedNotifier extends ApiKeyLoadedNotifier {
 }
 
 class MockTopicPreparationAgent extends TopicPreparationAgent {
-  bool prepareTopicCalled = false;
+  bool prepareTopicsCalled = false;
 
   @override
   TopicPreparationState build() => const TopicPreparationState();
 
   @override
-  Future<void> prepareTopic({
-    bool force = false,
-    bool resetCounter = false,
-    bool? isRandomTopic,
-  }) async {
-    prepareTopicCalled = true;
+  Future<void> prepareTopics() async {
+    prepareTopicsCalled = true;
   }
 }
 
@@ -238,7 +234,7 @@ void main() {
       await drainTimers(tester);
     });
 
-    testWidgets('calls topicPreparationAgent.prepareTopic when API key is already loaded',
+    testWidgets('calls topicPreparationAgent.prepareTopics when API key is already loaded',
         (WidgetTester tester) async {
       final topicAgent = MockTopicPreparationAgent();
 
@@ -250,12 +246,12 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 350));
 
-      expect(topicAgent.prepareTopicCalled, isTrue);
+      expect(topicAgent.prepareTopicsCalled, isTrue);
 
       await drainTimers(tester);
     });
 
-    testWidgets('waits for API key to load before calling topicPreparationAgent.prepareTopic',
+    testWidgets('waits for API key to load before calling topicPreparationAgent.prepareTopics',
         (WidgetTester tester) async {
       final topicAgent = MockTopicPreparationAgent();
 
@@ -269,13 +265,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
 
       // Klíč se ze šifrovaného úložiště ještě nenačetl
-      expect(topicAgent.prepareTopicCalled, isFalse);
+      expect(topicAgent.prepareTopicsCalled, isFalse);
 
       final container = ProviderScope.containerOf(tester.element(find.byType(SkeletonScreen)));
       (container.read(apiKeyProvider.notifier) as FakeApiKeyNotifier).emitLoadedKey('test-key');
       await tester.pump();
 
-      expect(topicAgent.prepareTopicCalled, isTrue);
+      expect(topicAgent.prepareTopicsCalled, isTrue);
 
       await drainTimers(tester);
     });

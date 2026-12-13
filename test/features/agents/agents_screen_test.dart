@@ -254,12 +254,14 @@ void main() {
         (WidgetTester tester) async {
       configureViewport(tester);
       final topicState = TopicPreparationState(
-        topic: PreparedTopic(
-          title: 'Cestování vlakem do Vídně',
-          openerEn: 'Have you ever taken the train to Vienna?',
-          rationale: 'Procvičení minulého času a předložek v dopravě.',
-          preparedAt: DateTime.now(),
-        ),
+        selection: TopicSelection(topics: {
+          TopicKind.past: PreparedTopic(
+            title: 'Cestování vlakem do Vídně',
+            openerEn: 'Have you ever taken the train to Vienna?',
+            rationale: 'Procvičení minulého času a předložek v dopravě.',
+            preparedAt: DateTime.now(),
+          ),
+        }),
       );
 
       await tester.pumpWidget(buildTestWidget(topicState: topicState));

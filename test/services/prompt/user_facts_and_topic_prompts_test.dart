@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aj_tudor/services/agents/topic_preparation_agent.dart';
 import 'package:aj_tudor/services/prompt/system_prompt_builder.dart';
+import 'package:aj_tudor/services/topics/news_feed_service.dart';
 
 void main() {
   group('SystemPromptBuilder Tests for User Facts & Topic Preparation', () {
@@ -81,28 +82,57 @@ void main() {
       expect(prompt.contains('B2'), true);
     });
 
-    test('PreparedTopic serialization supports isRandomTopic flag', () {
-      final topic = PreparedTopic(
-        title: 'Cestování v čase',
-        openerEn: 'If you had a time machine, where would you go?',
-        rationale: 'Divoká karta',
-        preparedAt: DateTime.now(),
-        isRandomTopic: true,
+    test('the news prompt lists the stories, what was offered and which areas to skip', () {
+      final now = DateTime.utc(2026, 12, 13, 18);
+      OfferedNewsEntry offered(String headline, String? areaId) =>
+          OfferedNewsEntry(link: 'https://example.com/$headline', headline: headline, areaId: areaId, offeredAt: now);
+
+      final prompt = SystemPromptBuilder.buildNewsTopicPreparationPrompt(
+        targetLevel: 'B2',
+        now: now,
+        items: [
+          NewsItem(
+            feed: NewsFeedService.feeds[1],
+            headline: 'World’s smallest Christmas tree',
+            summary: 'Scientists made a tiny fir-shaped molecule.',
+            link: 'https://example.com/tree',
+            publishedAt: now.subtract(const Duration(hours: 5)),
+          ),
+        ],
+        // Vynechají se oblasti posledních dvou zpráv, starší už ne
+        offered: [offered('Tygr', 'zvirata'), offered('Roboti', 'technologie'), offered('Grilování', 'jidlo')],
       );
 
-      final json = topic.toJson();
-      expect(json['isRandomTopic'], true);
+      expect(
+        prompt,
+        contains('1. [The Guardian, věda, před 5 h] World’s smallest Christmas tree | Scientists made a tiny'),
+      );
+      expect(prompt, contains('- Tygr\n- Roboti\n- Grilování'));
+      final skipped = prompt.split('\n').singleWhere((line) => line.startsWith('ZAKÁZANÉ OKRUHY'));
+      expect(skipped, allOf(contains('Zvířata a mazlíčci'), contains('Technologie a internet')));
+      expect(skipped, isNot(contains('Jídlo a vaření')));
+      expect(prompt, contains('Úroveň angličtiny: B2'));
+      expect(SystemPromptBuilder.getNewsTopicResponseSchema()['required'], containsAll(['newsNumber', 'openerEn']));
+    });
 
-      final restored = PreparedTopic.fromJson(json);
-      expect(restored.isRandomTopic, true);
-      expect(restored.title, 'Cestování v čase');
+    test('the tutor gets the story of a news topic and must not add facts to it', () {
+      final news = TopicNews(
+        headline: 'Escaped tiger recaptured alive in India',
+        summary: 'A tiger was on the loose for a week.',
+        source: 'BBC News',
+        link: 'https://example.com/tiger',
+        publishedAt: DateTime(2026, 12, 12, 20),
+      );
 
-      final defaultRestored = PreparedTopic.fromJson({
-        'title': 'Klasické téma',
-        'openerEn': 'Hello!',
-        'rationale': 'Z historie',
-      });
-      expect(defaultRestored.isRandomTopic, false);
+      final prompt = SystemPromptBuilder.buildTutorPrompt(targetLevel: 'B1', news: news);
+
+      expect(prompt, contains('ZPRÁVA, KTEROU HOVOR ZAČÍNÁ (skutečná zpráva, BBC News, 12. 12. 2026)'));
+      expect(prompt, contains('Co se ví: A tiger was on the loose for a week.'));
+      expect(prompt, contains('O zprávě víš jen to, co je tady napsané.'));
+      expect(
+        SystemPromptBuilder.buildTutorPrompt(targetLevel: 'B1'),
+        isNot(contains('ZPRÁVA, KTEROU HOVOR ZAČÍNÁ')),
+      );
     });
   });
 }

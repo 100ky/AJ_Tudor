@@ -15,6 +15,11 @@ import 'lesson_topics.dart';
 ///
 /// Evidence vznikla 21. 11. 2026. Bez doplnění by plánovač v prvních dnech považoval
 /// za nové i oblasti, o kterých se mluvilo pořád (práce a IT), a nabízel by je.
+///
+/// Zařazují se lekce, které v evidenci ještě nejsou, i když už v ní nějaká témata jsou:
+/// 24. 11. doplnění selhalo na přetíženém Gemini, o půl hodiny později zapsal svá témata
+/// rozbor lekce 39 a neprázdná evidence se pak brala jako hotová. 27 starších lekcí v ní
+/// proto do 13. 12. chybělo.
 class TopicHistoryBackfill {
   TopicHistoryBackfill(this._ref, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
@@ -23,8 +28,9 @@ class TopicHistoryBackfill {
   Future<void>? _running;
   DateTime? _failedAt;
 
-  /// Klíč v nastavení: doplnění proběhlo (nebo evidence už měla témata).
-  static const String doneKey = 'topic_history_backfill_done';
+  /// Klíč v nastavení: doplnění proběhlo (nebo nebylo co doplnit). Číslo verze je v něm
+  /// proto, že původní klíč se zapsal i bez doplnění.
+  static const String doneKey = 'topic_history_backfill_done_v2';
 
   /// Kolik nejnovějších lekcí se zařadí.
   static const int sessionLimit = 40;
@@ -34,7 +40,7 @@ class TopicHistoryBackfill {
   /// na „Náhodné téma“, takže každé nové téma čekalo.
   static const Duration retryPause = Duration(minutes: 30);
 
-  /// Doplní evidenci, pokud je prázdná a ještě se nedoplňovala. Souběžná volání
+  /// Doplní do evidence chybějící lekce, pokud se ještě nedoplňovala. Souběžná volání
   /// počkají na jedno doplnění. Po neúspěchu se [retryPause] nezkouší.
   Future<void> ensure() {
     final failedAt = _failedAt;
@@ -46,18 +52,15 @@ class TopicHistoryBackfill {
     try {
       final prefs = _ref.read(sharedPreferencesProvider);
       if (prefs.getBool(doneKey) == true) return;
-      final repo = _ref.read(topicHistoryRepositoryProvider);
-      if (!await repo.isEmpty()) {
-        await prefs.setBool(doneKey, true);
-        return;
-      }
       final gemini = _ref.read(geminiTopicBackfillClientProvider);
       if (gemini == null) return;
 
+      final repo = _ref.read(topicHistoryRepositoryProvider);
+      final recorded = {for (final topic in await repo.getAll()) topic.sessionId};
       final sessions = (await _ref.read(sessionRepositoryProvider).watchAllSessions().first)
           .where((s) {
             final summary = s.topicSummary?.trim() ?? '';
-            return summary.isNotEmpty && summary != 'Bez popisu';
+            return summary.isNotEmpty && summary != 'Bez popisu' && !recorded.contains(s.id);
           })
           .take(sessionLimit)
           .toList();
@@ -68,7 +71,7 @@ class TopicHistoryBackfill {
 
       final dateFormat = DateFormat('d. M. yyyy');
       final lines = sessions.map((s) => '#${s.id} (${dateFormat.format(s.startedAt)}): ${s.topicSummary!.trim()}');
-      L.i('🗂️ Evidence témat je prázdná, zařazuji ${sessions.length} starších lekcí podle souhrnů...');
+      L.i('🗂️ V evidenci témat chybí ${sessions.length} lekcí, zařazuji je podle souhrnů...');
       final response = await gemini.sendMessage(
         lines.join('\n'),
         systemPrompt: SystemPromptBuilder.buildTopicBackfillPrompt(),

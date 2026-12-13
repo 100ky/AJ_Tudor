@@ -20,13 +20,12 @@ void main() {
   test('topics of a lesson are stored and a new analysis replaces them', () async {
     final sessionId = (await sessions.startNewSession()).getOrThrow();
     final when = DateTime(2026, 11, 21, 22, 9);
-    expect(await repo.isEmpty(), isTrue);
+    expect(await repo.getAll(), isEmpty);
 
     await repo.replaceForSession(sessionId, when, const [
       LessonTopic(areaId: 'zvirata', title: 'Králík Dobas a jeho zdraví', startedBy: 'tutor'),
       LessonTopic(areaId: 'domov', title: 'Uskladnění sušených jablek ve sklepě'),
     ]);
-    expect(await repo.isEmpty(), isFalse);
     var all = await repo.getAll();
     expect(all.map((t) => t.areaId), ['zvirata', 'domov']);
     expect(all.first.discussedAt, when);
@@ -45,6 +44,6 @@ void main() {
 
     final result = await sessions.deleteSession(sessionId);
     expect(result.isSuccess, isTrue);
-    expect(await repo.isEmpty(), isTrue);
+    expect(await repo.getAll(), isEmpty);
   });
 }

@@ -2,6 +2,8 @@ import 'dart:math';
 
 import '../../data/models/error_category.dart';
 import '../flashcards/conversation_cards.dart';
+import '../topics/news_feed_service.dart';
+import '../topics/prepared_topic.dart';
 import '../topics/topic_catalog.dart';
 import '../topics/topic_planner.dart';
 
@@ -34,6 +36,7 @@ class SystemPromptBuilder {
     List<ConversationCard> lessonCards = const [],
     ErrorCategory? grammarGoal,
     TopicPlan? plan,
+    TopicNews? news,
   }) {
     // Oblasti od plánovače témat: dřív tutor po vyčerpání tématu sahal k faktům z profilu
     // (v 22 z 34 lekcí otevřel práci nebo IT on, ne student)
@@ -153,7 +156,22 @@ ${_buildProfileContext(
   recentTopics: recentTopics,
   memoryBriefing: memoryBriefing,
   userFacts: userFacts,
-)}$topicsBlock
+)}${news == null ? '' : _newsSection(news)}$topicsBlock
+''';
+  }
+
+  /// Zpráva, kterou hovor začíná. Model o ní nic neví (vyšla po jeho natrénování), proto
+  /// dostane celé shrnutí do systémového promptu, kde ho nesmaže zkracování kontextu.
+  static String _newsSection(TopicNews news) {
+    final date = news.publishedAt.toLocal();
+    return '''
+
+ZPRÁVA, KTEROU HOVOR ZAČÍNÁ (skutečná zpráva, ${news.source}, ${date.day}. ${date.month}. ${date.year}):
+Titulek: ${news.headline}
+Co se ví: ${news.summary}
+- O zprávě víš jen to, co je tady napsané. Nepřidávej další čísla, jména ani podrobnosti a netvrď, že víš víc. Když se student zeptá na něco, co tu není, přiznej to (např. "The article didn't say that.") a zeptej se, co si myslí on.
+- Student o zprávě nejspíš neslyšel. Když nerozumí, řekni mu ji ještě jednou jednodušeji, klidně česky.
+- Zpráva je začátek hovoru, ne zkouška z faktů ani přednáška: ptej se na názor, zkušenost a co by udělal on. Když ho nezajímá nebo se vyčerpá, přejdi k jinému tématu a nevracej se k ní.
 ''';
   }
 
@@ -611,6 +629,75 @@ KRITICKÁ PRAVIDLA:
    - rationale: stručné vysvětlení v češtině (uveď, že jde o Divokou kartu / náhodné téma pro osvěžení konverzace)
    - targetWordsCz: české strany 1–3 kartiček z dnešního výběru (pokud byly kartičky zadané a hodí se k tématu)
 ''';
+  }
+
+  /// Příprava tématu ze zpráv: model vybere jednu z [items] a napíše k ní úvod hovoru.
+  ///
+  /// [offered] jsou zprávy, které student v nabídce už viděl, od nejnovější. Stejný článek
+  /// vyřadí aplikace podle odkazu, titulky slouží k poznání jiného článku o téže události.
+  /// Oblasti posledních dvou se vynechají: bez toho model ve zkoušce 13. 12. vybral
+  /// třikrát ze čtyř zprávu o technologiích.
+  static String buildNewsTopicPreparationPrompt({
+    required String targetLevel,
+    required List<NewsItem> items,
+    required DateTime now,
+    List<OfferedNewsEntry> offered = const [],
+    List<String>? dueCardsSample,
+  }) {
+    String line(int number, NewsItem item) {
+      final age = now.difference(item.publishedAt).inHours;
+      final summary = item.summary.length <= 500 ? item.summary : '${item.summary.substring(0, 500)}…';
+      return '$number. [${item.feed.source}, ${item.feed.section}, před $age h] ${item.headline} | $summary';
+    }
+
+    final recentAreas = {
+      for (final entry in offered.take(2)) ?TopicCatalog.byId(entry.areaId ?? ''),
+    };
+    final offeredBlock = offered.isEmpty
+        ? ''
+        : '''
+UŽ NABÍDNUTÉ ZPRÁVY (od nejnovější):
+${offered.take(12).map((e) => '- ${e.headline}').join('\n')}
+- Nevybírej zprávu o téže události ani její pokračování, i když má jiný titulek nebo je z jiného webu.
+${recentAreas.isEmpty ? '' : '''
+ZAKÁZANÉ OKRUHY (byly minule): ${recentAreas.map((a) => '${a.label} (${a.description})').join('; ')}
+- Zprávu, která do nich patří, nevybírej, ani když je nejzajímavější.
+'''}
+''';
+
+    return '''Jsi AJ Tudor – rodilý mluvčí z Anglie žijící v Praze a osobní kamarád studenta.
+Z čerstvých zpráv vyber JEDNU, o které si se studentem při hovoru popovídáte, a připrav k ní úvodní háček (opener).
+
+ZPRÁVY (číslo, web, rubrika a stáří, titulek, co se ví):
+${[for (final (i, item) in items.indexed) line(i + 1, item)].join('\n')}
+
+$offeredBlock${_topicCardsBlock(dueCardsSample)}
+JAK VYBÍRAT:
+1. Zpráva může být o čemkoli: svět, Česko, věda, technika, kultura, kuriozity. Vyber takovou, u které má běžný dospělý co říct: překvapí, pobaví, nebo na ni jde mít názor.
+2. Nevybírej tipy na nákup, recenze výrobků, upoutávky na pořady ani zprávy, kterým bez dalšího kontextu není rozumět (personální změny v úřadech, stranické spory).
+3. Zprávu o mrtvých nebo násilí vyber, jen když žádná jiná za hovor nestojí.
+
+PRAVIDLA PRO VÝSTUP:
+- newsNumber: číslo vybrané zprávy ze seznamu
+- topicTitle: krátký český název, ze kterého je jasné, o čem zpráva je
+- openerEn: Tudor zprávu řekne vlastními slovy jako kamarád, jednou nebo dvěma krátkými anglickými větami, a přidá JEDNU otevřenou otázku na názor nebo zkušenost studenta. Student o zprávě nejspíš neslyšel, takže z těch vět musí být jasné, co se stalo. Použij jen to, co je ve zprávě, nic nedomýšlej. Žádné "Hello, my name is Tudor", znáte se. Úroveň angličtiny: $targetLevel.
+- rationale: česky, proč právě tato zpráva
+- areaId: oblast z katalogu, do které zpráva patří
+- targetWordsCz: české strany 1–3 kartiček, které se k tématu hodí (nebo prázdné pole)
+''';
+  }
+
+  /// Schéma odpovědi přípravy tématu ze zpráv.
+  static Map<String, dynamic> getNewsTopicResponseSchema() {
+    final topic = getTopicPreparationResponseSchema();
+    return {
+      'type': 'object',
+      'properties': {
+        'newsNumber': {'type': 'integer', 'description': 'Číslo vybrané zprávy ze seznamu.'},
+        ...topic['properties'] as Map<String, dynamic>,
+      },
+      'required': ['newsNumber', ...topic['required'] as List],
+    };
   }
 
   static String _topicCardsBlock(List<String>? dueCardsSample) {

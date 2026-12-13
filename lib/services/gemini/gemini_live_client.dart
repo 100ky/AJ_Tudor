@@ -216,7 +216,10 @@ class GeminiLiveClient {
           // Bez kódu jde o síť, a tu souvislý hovor naopak má překlenout.
           // Když se z nastavení něco ubralo, naváže se hned: server odpovídá, není na co
           // čekat, a mezi pokusy o připojení se to nepočítá (ubírat jde nejvýš třikrát).
-          if (!_isSetupComplete && code != null && _continuity.degrade('$code $reason')) {
+          // Přetížený server nastavení neodmítl: zkusí se za chvíli znovu se vším. V lekci 43
+          // kvůli přetížení hovor přišel o zkracování kontextu.
+          final overloaded = reason != null && reason.contains('high demand');
+          if (!_isSetupComplete && code != null && !overloaded && _continuity.degrade('$code $reason')) {
             _reconnectSoon(_refusedSetupRetryDelay);
             return;
           }

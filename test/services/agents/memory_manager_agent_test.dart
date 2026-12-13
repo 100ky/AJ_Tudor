@@ -23,22 +23,14 @@ class MockGeminiBatchClient extends Mock implements GeminiBatchClient {}
 class MockScenarioPlannerAgent extends Mock implements ScenarioPlannerAgent {}
 
 class FakeTopicPreparationAgent extends TopicPreparationAgent {
-  int prepareTopicCalls = 0;
-  bool? lastForce;
-  bool? lastResetCounter;
+  int prepareAfterLessonCalls = 0;
 
   @override
   TopicPreparationState build() => const TopicPreparationState();
 
   @override
-  Future<void> prepareTopic({
-    bool force = false,
-    bool resetCounter = false,
-    bool? isRandomTopic,
-  }) async {
-    prepareTopicCalls++;
-    lastForce = force;
-    lastResetCounter = resetCounter;
+  Future<void> prepareAfterLesson() async {
+    prepareAfterLessonCalls++;
   }
 }
 
@@ -273,9 +265,7 @@ void main() {
 
       // 8. ScenarioPlanner and TopicPreparation triggered
       verify(() => mockScenarioPlanner.planScenarios()).called(1);
-      expect(fakeTopicAgent.prepareTopicCalls, 1);
-      expect(fakeTopicAgent.lastForce, true);
-      expect(fakeTopicAgent.lastResetCounter, true);
+      expect(fakeTopicAgent.prepareAfterLessonCalls, 1);
     });
 
     test('a long briefing keeps its beginning and the tutor critique has its own limit', () async {

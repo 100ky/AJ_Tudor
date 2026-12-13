@@ -6,7 +6,7 @@
 
 ## 🌟 Klíčové vlastnosti
 
-- 🎙️ **Real-time hlasová konverzace (A2A)**: Obousměrný WebSocket přenos surového PCM audia přímo do modelu Gemini Live (výchozí `gemini-3.8-live`, odezva pod 1 sekundu).
+- 🎙️ **Real-time hlasová konverzace (A2A)**: Obousměrný WebSocket přenos surového PCM audia přímo do modelu Gemini Live (výchozí `gemini-4-live`, ve zkoušce začal odpovídat do půl sekundy).
 - 🤖 **Multi-agentní systém**:
   - **Voice Tutor Agent**: Řídí živý hlasový dialog, místní detekci řeči (VAD), která serveru ohlašuje začátek a konec řeči studenta, opravný přepis replik studenta a ochranu proti repetici.
   - **Memory Manager Agent**: Po skončení lekce asynchronně analyzuje transkript pomocí *Structured Outputs (JSON)*, sleduje chyby, slovní zásobu a aplikuje Ebbinghausovu křivku zapomínání.
@@ -51,7 +51,7 @@ lib/
     ├── notifications/     # Lokální připomínky
     ├── prompt/            # Všechny prompty: SystemPromptBuilder (agenti), LiveTutorPrompts (pokyny během hovoru), TaskPrompts (krátké úlohy)
     ├── system/            # Wakelock, záloha databáze
-    └── topics/            # Evidence témat: katalog oblastí (TopicCatalog), plánovač s odstupy (TopicPlanner), zpětné doplnění ze souhrnů
+    └── topics/            # Evidence témat: katalog oblastí (TopicCatalog), plánovač s odstupy (TopicPlanner), zpětné doplnění ze souhrnů; nabídka témat před hovorem (TopicSelection) a zprávy z RSS (NewsFeedService)
 ```
 
 ### Pravidla struktury
@@ -61,7 +61,7 @@ lib/
 - Soubor obrazovky jen skládá layout. Větší části patří do `widgets/`, akce do `*_controller.dart`.
 - Provider služby leží ve stejném souboru nebo složce jako služba. Providery databáze, repozitářů a datových streamů jsou v `data/data_providers.dart`.
 - Texty promptů jsou jen v `services/prompt/`.
-- Volání Gemini REST API jdou přes `GeminiRestCore` (`services/gemini/gemini_rest_core.dart`). Jádro střídá modely, dává přetížené modely na cooldown a třídí chyby. Vlastní `Dio` jinde nevytvářejte. API klíč posílá v hlavičce `x-goog-api-key`, do adresy požadavku nepatří (adresa se dostává do textu výjimek a tím do logu).
+- Volání Gemini REST API jdou přes `GeminiRestCore` (`services/gemini/gemini_rest_core.dart`). Jádro střídá modely, dává přetížené modely na cooldown a třídí chyby. Vlastní `Dio` jinde nevytvářejte. Výjimkou je `NewsFeedService`: zprávy stahuje z cizích webů a společný klient by jim poslal API klíč. API klíč posílá v hlavičce `x-goog-api-key`, do adresy požadavku nepatří (adresa se dostává do textu výjimek a tím do logu).
 - Bezplatná úroveň má u `gemini-3.8-flash` a `gemini-3.6-flash` jen 20 požadavků denně, u flash-lite modelů 500 a u `gemini-3.8-flash-tts` 10. Často volané úlohy (režisér, překlad slov, výslovnost) proto začínají flash-lite modely a 3.8 Flash zůstává pro rozbor po lekci, přípravu témat a scénáře. Opravný přepis běží u každé repliky studenta, proto taky začíná flash-lite a 3.6 Flash je až poslední záloha (dřív začínal 3.6 Flash a jedna lekce spotřebovala celý jeho denní limit). Vyčerpaný denní limit (odpověď 429 s `PerDay`) vyřadí model ve všech službách až do obnovy kvóty (půlnoc pacifického času, u nás 9:00), minutový limit na minutu.
 - Soubor v `lib/` by neměl mít víc než zhruba 600 řádků. Výjimkou je generovaný `app_database.g.dart` a `system_prompt_builder.dart`.
 
@@ -142,7 +142,7 @@ flutter test            # všechny testy, podrobnosti v test/README.md
 
 Na cestě s diakritikou (např. `D:\Programování\…`) `flutter analyze` padá na chybě `FormatException`. `dart analyze` provede stejnou kontrolu a funguje. Ze stejného důvodu vypíše `flutter run` na začátku červené řádky od `aapt` (`Illegal byte sequence`, `Failed to extract manifest from APK`). Flutter si pak manifest vezme ze zdrojáků a aplikace se nainstaluje normálně.
 
-Pravidla struktury (směr závislostí, délka souborů, jediné místo s `Dio`, API klíč mimo adresu požadavku) hlídá `test/architecture_test.dart`, takže běží s ostatními testy. Soubory, které limit délky překračují s vědomím, má test vyjmenované v `knownOversized`.
+Pravidla struktury (směr závislostí, délka souborů, kde smí vzniknout `Dio`, API klíč mimo adresu požadavku) hlídá `test/architecture_test.dart`, takže běží s ostatními testy. Soubory, které limit délky překračují s vědomím, má test vyjmenované v `knownOversized`.
 
 Stejné kontroly pouští při každém pushi GitHub Actions (`.github/workflows/ci.yml`). Testy nevolají Gemini, takže kvótu API nespotřebují.
 
@@ -185,6 +185,7 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 - [ ] Nahlášení problému v detailu lekce (tlačítkem i dlouhým stiskem repliky)
 - [ ] Hlasová lekce: věta se dvěma chybami (tutor je opraví postupně, vždy jednu), tutor se neutíná uprostřed věty
 - [ ] Překlad slova (klepnutí) a fráze (podržení a tažení), uložení do kartiček tlačítkem
+- [ ] Připravené téma: před hovorem jsou v nabídce tři témata (z minula, náhodné, ze zpráv), hovor začne vybraným, „Jiná zpráva“ dá jinou zprávu a o zprávě tutor netvrdí nic, co v ní není
 - [ ] Scroll přes text tutora v drilu i v hlasové lekci, česká slova nejdou označit
 - [ ] Tlačítko „Do kartiček“ u opravy v chatové bublině
 - [ ] Opakování kartiček: odpověď hlasem, napsáním i „Nevím“ (pak jde jen „Znovu“), přehrání nahlas
@@ -207,6 +208,21 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 - [ ] Reset paměti, jen pokud vám nevadí přijít o to, co si Tudor pamatuje
 
 ---
+
+## 🛠️ Nový model, tři témata před hovorem a úpravy po lekcích 39–43 (13. 12. 2026)
+
+Na telefonu tyto úpravy ještě neběžely. Testů je 663.
+
+- **Výchozí hlasový model je `gemini-4-live`** (vydán 2. 12.). Na bezplatném klíči přijal nastavení aplikace beze změny a začal odpovídat za 0,16–0,46 s, `gemini-3.8-live` za 0,83–0,99 s (5 pokusů s každým). Předchozí model zůstává v kódu jako `GeminiModels.livePreviousVoiceModel`. Z výběru modelu chatu zmizel `gemini-4-argon`.
+- **Tři témata před hovorem:** místo jednoho tématu se nabízí jedno z minula, jedno náhodné a jedno ze zpráv (`TopicKind`). Student jedno vybere a každé může vyměnit za jiné. Nabídka i výběr se ukládají do `userProfile.preparedTopic`, schéma databáze se nemění.
+  - *Z minula* vybírá jen z oblastí, o kterých jste už mluvili (`TopicPlanner.plan` s `discussedOnly`): losuje tři ze šesti nejdéle čekajících. Po každé lekci se připraví znovu.
+  - *Náhodné* je dosavadní divoká karta. Platí tři dny, pravidlo „každé třetí téma je náhodné“ zmizelo.
+  - *Ze zpráv* stahuje `NewsFeedService` osm veřejných kanálů RSS (The Guardian, BBC, ČT24) a vybírá z nich flash-lite model. Zprávy se neberou od modelu, protože by si je vymyslel: titulek, shrnutí, odkaz a čas vydání jsou z kanálu. Do požadavků na weby se neposílá nic o studentovi.
+  - Zpráva je nejvýš 48 hodin stará a každá se nabídne jen jednou (`OfferedNews` si odkazy pamatuje 60 dní). Model navíc dostane nabídnuté titulky, aby nevybral jiný článek o téže události, a vynechá oblasti posledních dvou zpráv. Bez toho ve zkoušce vybral třikrát ze čtyř zprávu o technologiích.
+  - Tutor dostane shrnutí zprávy v systémovém promptu a nesmí k ní nic přidávat.
+- **Evidence témat byla neúplná:** 24. 11. zpětné doplnění selhalo, o půl hodiny později zapsal témata rozbor lekce 39 a neprázdná evidence se brala jako hotová. Chybělo 27 starších lekcí a jejich oblasti se nabízely jako nové. `TopicHistoryBackfill` teď doplní každou rozebranou lekci, která v evidenci není, a příznak dokončení má nový klíč, takže po aktualizaci proběhne znovu.
+- **Přetížený server není odmítnuté nastavení (lekce 43):** server zavřel spojení s kódem 1011 „high demand“, aplikace to vzala jako odmítnuté nastavení a vypnula zkracování kontextu. Teď se jen připojí znovu.
+- **Chat se během hovoru zase posouvá sám:** od 24. 11. se posouval, jen když byl konec po přidání zprávy blíž než 140 px, takže jedna delší replika posouvání do konce hovoru vypnula. `FollowEndScroll` teď sleduje konec, dokud student sám neposune nahoru, a znovu začne, když se ke konci vrátí.
 
 ## 🛠️ Doladění evidence témat, promptů a modelů (24. 11. 2026)
 
@@ -426,7 +442,7 @@ Refaktoring proběhl ve větvi `refactor/structure` ve čtyřech fázích. Sché
 18. **Detekce krátkých odpovědí prakticky nikdy nezasáhne (opraveno 17. 11.).** Podmínka ve `_flushUserTranscript` nyní kontroluje délku skutečné řeči (`utterance.voicedMs >= 3000`) místo `audioMs` (které zahrnovalo i 2 s ticha a úvod z `PreRollBuffer`). Zbývá ověřit chování v praxi na telefonu / testem promptu.
 19. **Jednoslovná kartička splněná jiným slovním druhem (hotovo 17. 11.).** Jednoslovné cíle v pokecu se nesplní jen doslovnou shodou, ale ověří je rozhodčí (`LessonCardJudge`) podle významu a slovního druhu.
 20. **Detekce opakování tutora zasahuje, i když se tutor opakovat má (hotovo 17. 11.).** `repeatedTurnSimilarity` nyní zasáhne, až když se promluva tutora podobá aspoň dvěma z posledních tří promluv v historii (`minMatches = 2`), tedy až když se tutor opakuje potřetí.
-21. **Opravný přepis si z krátkých útržků vymýšlí věty (lekce 36 a 38).** Z 0,2–0,5 s zvuku (začátek repliky, klepnutí na slovo) vznikly čtyřikrát za večer celé česko-anglické věty („I went to the park, ale nevím, jestli will be open.“). Pojistka `fitsVoicedTime` je zatím zahodila, kratší výmysl by ale prošel. Prompt přepisovače upravit a ověřit na nahrávkách, ne naslepo.
+21. **Opravný přepis si z krátkých útržků vymýšlí věty (lekce 36 a 38).** Z 0,2–0,5 s zvuku (začátek repliky, klepnutí na slovo) vznikly čtyřikrát za večer celé česko-anglické věty („I went to the park, ale nevím, jestli will be open.“). Pojistka `fitsVoicedTime` je zatím zahodila, kratší výmysl by ale prošel. Prompt přepisovače upravit a ověřit na nahrávkách, ne naslepo. V lekci 42 (4. 12.) jeden kratší výmysl prošel: z 0,56 s zvuku („¿Qué?“ v živém přepisu) vzniklo „Yes, I can play tennis.“ a zůstalo v historii, kartička z něj nevznikla.
 22. **Útržek zvuku před pauzou zůstává rozpracovanou replikou.** Při klepnutí na slovo (překlad pozastaví hovor) mikrofon zachytí krátký zvuk a po obnovení se ověřuje jako replika (lekce 38). Zvážit, jestli při pauze nezahodit repliku kratší než 700 ms, kterou server ještě nedostal.
-23. **Evidence témat na telefonu (doladěno 24. 11.).** Backfill v `latest.log` z 24. 11. selhal kvůli 503 na `3.8-flash` / `3.6-flash`, takže `topic_history` byla na telefonu prázdná a plánovač chybně nabízel všechny oblasti jako nové. Od 24. 11. backfill začíná na `flash-lite` a `loadTopicPlan` při prázdné evidenci před dokončeným backfillem vrací prázdný plán. Zbývá ověřit na telefonu po dalším spuštění (řádek „Evidence témat doplněna“ v logu).
+23. **Evidence témat na telefonu (doladěno 24. 11.).** Backfill v `latest.log` z 24. 11. selhal kvůli 503 na `3.8-flash` / `3.6-flash`, takže `topic_history` byla na telefonu prázdná a plánovač chybně nabízel všechny oblasti jako nové. Od 24. 11. backfill začíná na `flash-lite` a `loadTopicPlan` při prázdné evidenci před dokončeným backfillem vrací prázdný plán. Doplnění ale 24. 11. neproběhlo, protože evidenci mezitím zapsal rozbor lekce 39; opraveno 13. 12. Zbývá ověřit na telefonu po dalším spuštění (řádek „Evidence témat doplněna“ v logu).
 24. **Režisér se ve scénáři zavrtal do drobností a opakoval rady (opraveno 24. 11.).** V lekci 38 režisér poslal 4 téměř stejné rady o policích do sklepa za sebou, protože neznal své předchozí rady ani kontext scénáře. Od 24. 11. režisér dostává `scenarioContext` i `recentWhispers` a má zakázáno opakovat obměny téže otázky.

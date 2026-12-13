@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -256,7 +255,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
   final Set<String> _usedAreasInSession = {};
 
   /// Zda se tento hovor otevřel připraveným tématem (po skončení se spotřebuje).
-  bool _usedPreparedTopic = false;
+  String? _usedPreparedTopicTitle;
 
   // Dnešní kartičky, které může splnit tento hovor (null = nenačetly se, hovor běží bez nich)
   ConversationCards? _conversationCards;
@@ -505,10 +504,12 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
       _recentTopicsSnapshot = userProfile?.topicPreferences;
       // Plán témat jen pro pokec a téma z historie: lekce i scénář mají téma dané.
       // Oblast připraveného tématu se nenabízí, o té se bude mluvit od začátku.
-      final preparedArea = state.scenarioContext == null ? _preparedTopicArea(userProfile?.preparedTopic) : null;
+      final preparedTopic = state.scenarioContext == null && !state.lessonMode
+          ? TopicSelection.decode(userProfile?.preparedTopic).selected
+          : null;
       _usedAreasInSession
         ..clear()
-        ..addAll([?preparedArea]);
+        ..addAll([?preparedTopic?.areaId]);
       _topicPlan = state.lessonMode || (state.scenarioContext != null && state.scenarioContext != '__free_talk__')
           ? TopicPlan.empty
           : await loadTopicPlan(ref, exclude: _usedAreasInSession);
@@ -558,6 +559,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
         plan: _topicPlan,
         lessonCards: state.lessonCards,
         grammarGoal: lessonGoal,
+        news: preparedTopic?.news,
       );
 
       // ─── STRUKTUROVANÉ LOGOVÁNÍ STARTU SESSION ───
@@ -567,7 +569,9 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
           ? 'Volná konverzace (Free Talk)'
           : state.scenarioContext != null
               ? 'Role-play scénář'
-              : 'Volná konverzace';
+              : preparedTopic != null
+                  ? 'Připravené téma (${preparedTopic.kind.label}): ${preparedTopic.title}'
+                  : 'Volná konverzace';
 
       L.sessionStart(
         _currentSessionId!,
@@ -641,19 +645,10 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
       _resetWatchdog();
 
       // Aktivně spustíme konverzaci ze strany AI zasláním skrytého inicializačního textu
-      final prepTopicJson = userProfile?.preparedTopic;
-      String? preparedOpener;
-      if (prepTopicJson != null && prepTopicJson.isNotEmpty) {
-        try {
-          final data = jsonDecode(prepTopicJson);
-          preparedOpener = data['openerEn']?.toString();
-        } catch (_) {}
-      }
-      _usedPreparedTopic =
-          state.scenarioContext == null && !state.lessonMode && preparedOpener != null && preparedOpener.isNotEmpty;
+      _usedPreparedTopicTitle = preparedTopic?.title;
       _pendingOpener = LiveTutorPrompts.opening(
         scenarioContext: state.scenarioContext,
-        preparedOpener: preparedOpener,
+        preparedOpener: preparedTopic?.openerEn,
         briefing: userProfile?.memoryBriefing,
         lesson: state.lessonCards.isNotEmpty,
         areas: _topicPlan.offerLabels,
@@ -683,17 +678,6 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
     await stopSession('start se nepovedl');
     if (ref.mounted) {
       state = state.copyWith(status: TutorState.error, errorMessage: message);
-    }
-  }
-
-  /// Oblast připraveného tématu z jeho uloženého JSON (null u starších témat bez oblasti).
-  String? _preparedTopicArea(String? preparedTopicJson) {
-    if (preparedTopicJson == null || preparedTopicJson.isEmpty) return null;
-    try {
-      final data = jsonDecode(preparedTopicJson);
-      return data is Map ? TopicCatalog.byId(data['areaId']?.toString() ?? '')?.id : null;
-    } catch (_) {
-      return null;
     }
   }
 
@@ -1755,15 +1739,15 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
               '(${completedCards.map((c) => c.english).join(', ')})');
         }
         final hadStudentTurn = _studentTurnCount > 0;
-        final consumePrepared = _usedPreparedTopic && hadStudentTurn;
-        _usedPreparedTopic = false;
+        final usedTopicTitle = hadStudentTurn ? _usedPreparedTopicTitle : null;
+        _usedPreparedTopicTitle = null;
         _usedAreasInSession.clear();
         
         _currentSessionId = null;
         if (ref.mounted) {
           _director.reset();
-          if (consumePrepared) {
-            unawaited(ref.read(topicPreparationAgentProvider.notifier).consumeTopic().catchError((Object _) {}));
+          if (usedTopicTitle != null) {
+            unawaited(ref.read(topicPreparationAgentProvider.notifier).consumeTopic(usedTopicTitle).catchError((Object _) {}));
           }
         }
 

@@ -65,8 +65,8 @@ class TopicAgentCard extends ConsumerWidget {
           const SizedBox(height: 16),
           Text(
             'Tento agent se probouzí po startu aplikace a po ukončení každého rozhovoru. '
-            'Analyzuje transkripty z minulých lekcí a informace, které o vás Tudor ví, '
-            'aby navrhl neotřelé konverzační téma a zabránil opakování dotazů (např. na mazlíčky a záliby).',
+            'Pro příští hovor připraví tři témata: návrat k něčemu z minula, náhodné téma '
+            'a čerstvou zprávu, kterou jste v nabídce ještě neměli.',
             style: GoogleFonts.hankenGrotesk(
               fontSize: 13,
               color: AppTheme.surfaceTextColor(context),
@@ -93,17 +93,17 @@ class TopicAgentCard extends ConsumerWidget {
                   Row(
                     children: [
                       Icon(
-                        topic.isRandomTopic
-                            ? Icons.casino_rounded
-                            : Icons.lightbulb_rounded,
+                        switch (topic.kind) {
+                          TopicKind.past => Icons.lightbulb_rounded,
+                          TopicKind.random => Icons.casino_rounded,
+                          TopicKind.news => Icons.newspaper_rounded,
+                        },
                         size: 16,
                         color: AppTheme.accent,
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        topic.isRandomTopic
-                            ? 'Náhodné téma'
-                            : 'Připravené téma',
+                        topic.caption(DateTime.now()),
                         style: GoogleFonts.hankenGrotesk(
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
@@ -146,7 +146,7 @@ class TopicAgentCard extends ConsumerWidget {
                           HapticFeedback.selectionClick();
                           ref
                               .read(topicPreparationAgentProvider.notifier)
-                              .prepareTopic(force: true);
+                              .refreshTopic(topic?.kind ?? TopicKind.past);
                         },
                   icon: topicState.isLoading
                       ? const SizedBox(
@@ -168,7 +168,7 @@ class TopicAgentCard extends ConsumerWidget {
                         HapticFeedback.selectionClick();
                         ref
                             .read(topicPreparationAgentProvider.notifier)
-                            .prepareTopic(force: true, isRandomTopic: true);
+                            .refreshTopic(TopicKind.random);
                       },
                 icon: const Icon(Icons.casino_outlined, size: 18),
               ),

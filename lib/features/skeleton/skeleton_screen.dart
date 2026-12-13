@@ -42,14 +42,14 @@ class _SkeletonScreenState extends ConsumerState<SkeletonScreen> {
   @override
   void initState() {
     super.initState();
-    // Probrání agenta pro přípravu konverzačního tématu z historie při startu aplikace.
+    // Příprava nabídky témat pro hovor při startu aplikace.
     // API klíč se načítá ze šifrovaného úložiště asynchronně, proto čekáme,
     // až bude k dispozici (spustí se i po prvním zadání klíče v Settings).
     ref.listenManual<String?>(apiKeyProvider, (previous, next) {
       final hadKey = previous != null && previous.isNotEmpty;
       final hasKey = next != null && next.isNotEmpty;
       if (hasKey && !hadKey) {
-        ref.read(topicPreparationAgentProvider.notifier).prepareTopic();
+        ref.read(topicPreparationAgentProvider.notifier).prepareTopics();
       }
     }, fireImmediately: true);
   }

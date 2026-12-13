@@ -15,12 +15,13 @@ import '../../services/audio/audio_session_controller.dart';
 import '../../services/flashcards/due_conversation_cards.dart';
 import 'widgets/chat_bubble.dart';
 import 'widgets/smart_chat_bubble.dart';
+import 'widgets/voice_tutor/follow_end_scroll.dart';
 import 'widgets/voice_tutor/free_talk_tab.dart';
-import 'widgets/voice_tutor/history_topic_tab.dart';
 import 'widgets/voice_tutor/lesson_tab.dart';
 import 'widgets/voice_tutor/live_transcript.dart';
 import 'widgets/voice_tutor/scenarios_tab.dart';
 import 'widgets/voice_tutor/session_setup_view.dart';
+import 'widgets/voice_tutor/topic_offers_tab.dart';
 import 'widgets/voice_tutor/tutor_banners.dart';
 import 'widgets/voice_tutor/tutor_controls.dart';
 import 'widgets/voice_tutor/tutor_header.dart';
@@ -35,10 +36,8 @@ class VoiceTutorScreen extends ConsumerStatefulWidget {
 
 class _VoiceTutorScreenState extends ConsumerState<VoiceTutorScreen>
     with SingleTickerProviderStateMixin {
-  final _scrollController = ScrollController();
-
   /// Zvolená záložka v prázdném stavu (bez vybraného scénáře / volného režimu).
-  TopicMode _selectedMode = TopicMode.history;
+  TopicMode _selectedMode = TopicMode.prepared;
 
   /// Indikátor generování nových scénářů
   bool _isGeneratingScenarios = false;
@@ -63,7 +62,6 @@ class _VoiceTutorScreenState extends ConsumerState<VoiceTutorScreen>
 
   @override
   void dispose() {
-    _scrollController.dispose();
     _cursorController.dispose();
     _customScenarioController.dispose();
     super.dispose();
@@ -156,7 +154,7 @@ class _VoiceTutorScreenState extends ConsumerState<VoiceTutorScreen>
   void _onModeChanged(TopicMode mode, VoiceTutorState tutorState) {
     setState(() => _selectedMode = mode);
     switch (mode) {
-      case TopicMode.history:
+      case TopicMode.prepared:
         _tutor.selectScenario(0, '');
       case TopicMode.scenarios:
         if (tutorState.scenarioContext == '__free_talk__') {
@@ -229,20 +227,6 @@ class _VoiceTutorScreenState extends ConsumerState<VoiceTutorScreen>
     }
   }
 
-  void _scrollToBottom() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scrollController.hasClients) return;
-      final pos = _scrollController.position;
-      final nearBottom = (pos.maxScrollExtent - pos.pixels) < 140;
-      if (!nearBottom && ref.read(voiceTutorAgentProvider).messages.length > 2) return;
-      _scrollController.animateTo(
-        pos.maxScrollExtent,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      );
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final tutorState = ref.watch(voiceTutorAgentProvider);
@@ -254,14 +238,7 @@ class _VoiceTutorScreenState extends ConsumerState<VoiceTutorScreen>
         tutorState.status == TutorState.error;
     final isActive = !isIdle;
 
-    // Automatický scroll při změně zpráv nebo transkriptu
-    ref.listen(voiceTutorAgentProvider, (previous, next) {
-      if (previous?.messages.length != next.messages.length ||
-          previous?.currentTranscript != next.currentTranscript) {
-        _scrollToBottom();
-      }
-      _announceConversationCards(previous, next);
-    });
+    ref.listen(voiceTutorAgentProvider, _announceConversationCards);
 
     // Aktivní volume stream dle stavu
     final Stream<double>? activeVolumeStream =
@@ -370,7 +347,7 @@ class _VoiceTutorScreenState extends ConsumerState<VoiceTutorScreen>
     );
   }
 
-  /// Název probíhajícího hovoru v hlavičce: lekce, volný pokec, scénář nebo téma z historie.
+  /// Název probíhajícího hovoru v hlavičce: lekce, volný pokec, scénář nebo připravené téma.
   String _callTitle(VoiceTutorState state) {
     if (state.lessonMode) return 'Lekce s kartičkami';
     if (state.scenarioContext == '__free_talk__') return 'Volný pokec';
@@ -382,7 +359,7 @@ class _VoiceTutorScreenState extends ConsumerState<VoiceTutorScreen>
       }
       return 'Scénář';
     }
-    return ref.watch(topicPreparationAgentProvider).topic?.title ?? 'Téma z historie';
+    return ref.watch(topicPreparationAgentProvider).topic?.title ?? 'Připravené téma';
   }
 
   // ── Prázdný stav před zahájením konverzace (Výběr tématu a scénářů) ───────
@@ -391,8 +368,8 @@ class _VoiceTutorScreenState extends ConsumerState<VoiceTutorScreen>
 
     final Widget tabContent;
     switch (activeMode) {
-      case TopicMode.history:
-        tabContent = const HistoryTopicTab();
+      case TopicMode.prepared:
+        tabContent = const TopicOffersTab();
       case TopicMode.scenarios:
         tabContent = ScenariosTab(
           key: const ValueKey('scenarios_view'),
@@ -448,33 +425,35 @@ class _VoiceTutorScreenState extends ConsumerState<VoiceTutorScreen>
         ).createShader(bounds);
       },
       blendMode: BlendMode.dstIn,
-      child: ListView.builder(
-        controller: _scrollController,
-        padding: EdgeInsets.fromLTRB(16, isActive ? 12 : 24, 16, 16),
-        itemCount: itemCount,
-        itemBuilder: (context, index) {
-          // Live transkript na konci listu
-          if (index == messages.length) {
-            return LiveTranscript(
-              transcript: tutorState.currentTranscript,
-              cursor: _cursorController,
+      child: FollowEndScroll(
+        builder: (context, controller) => ListView.builder(
+          controller: controller,
+          padding: EdgeInsets.fromLTRB(16, isActive ? 12 : 24, 16, 16),
+          itemCount: itemCount,
+          itemBuilder: (context, index) {
+            // Live transkript na konci listu
+            if (index == messages.length) {
+              return LiveTranscript(
+                transcript: tutorState.currentTranscript,
+                cursor: _cursorController,
+              );
+            }
+
+            final msg = messages[index];
+
+            // Dynamická opacity pro vizuální hloubku (při pauze plně čitelné)
+            final distanceFromEnd = messages.length - index;
+            final double opacity = isPaused
+                ? 1.0
+                : (1.0 - (distanceFromEnd * 0.06)).clamp(0.55, 1.0);
+
+            return AnimatedOpacity(
+              duration: const Duration(milliseconds: 400),
+              opacity: opacity,
+              child: _buildMessageBubble(msg),
             );
-          }
-
-          final msg = messages[index];
-
-          // Dynamická opacity pro vizuální hloubku (při pauze plně čitelné)
-          final distanceFromEnd = messages.length - index;
-          final double opacity = isPaused
-              ? 1.0
-              : (1.0 - (distanceFromEnd * 0.06)).clamp(0.55, 1.0);
-
-          return AnimatedOpacity(
-            duration: const Duration(milliseconds: 400),
-            opacity: opacity,
-            child: _buildMessageBubble(msg),
-          );
-        },
+          },
+        ),
       ),
     );
   }

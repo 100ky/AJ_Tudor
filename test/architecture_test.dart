@@ -95,12 +95,14 @@ void main() {
     expect(stale, isEmpty, reason: 'smažte je ze seznamu knownOversized');
   });
 
-  test('only GeminiRestCore creates a Dio client', () {
+  test('only GeminiRestCore and the news feeds create a Dio client', () {
+    // Na Gemini se volá jen přes GeminiRestCore. Kanály zpráv mají vlastního klienta
+    // schválně: společný by cizím webům poslal v hlavičce API klíč.
     final creators = [
       for (final file in sources)
         if (RegExp(r'\bDio\(').hasMatch(file.readAsStringSync())) libPath(file),
     ];
-    expect(creators, ['services/gemini/gemini_rest_core.dart']);
+    expect(creators, ['services/gemini/gemini_rest_core.dart', 'services/topics/news_feed_service.dart']);
   });
 
   test('the API key is never put into a request URL, except the Live WebSocket', () {

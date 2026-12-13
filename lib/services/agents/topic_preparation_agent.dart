@@ -1,394 +1,415 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/config/config_providers.dart';
+import '../../core/utils/logger.dart';
 import '../../data/data_providers.dart';
-import '../flashcards/conversation_cards.dart';
-import '../flashcards/due_conversation_cards.dart';
-import '../gemini/gemini_providers.dart';
 import '../../data/repositories/profile_repository.dart';
 import '../../data/repositories/session_repository.dart';
+import '../flashcards/conversation_cards.dart';
+import '../flashcards/due_conversation_cards.dart';
 import '../gemini/gemini_batch_client.dart';
-import '../../core/utils/logger.dart';
+import '../gemini/gemini_providers.dart';
 import '../prompt/system_prompt_builder.dart';
+import '../topics/news_feed_service.dart';
+import '../topics/prepared_topic.dart';
 import '../topics/topic_catalog.dart';
 import '../topics/topic_history_backfill.dart';
 import '../topics/topic_plan_loader.dart';
 import '../topics/topic_planner.dart';
 
-/// Reprezentuje připravené téma pro hlasovou konverzaci.
-class PreparedTopic {
-  final String title;
-  final String openerEn;
-  final String rationale;
-  final DateTime preparedAt;
-  final bool isRandomTopic;
-  final List<String> targetWordsCz;
+export '../topics/prepared_topic.dart';
 
-  /// Oblast z katalogu témat, ze které téma je (null u starších témat a divoké karty bez oblasti).
-  final String? areaId;
-
-  PreparedTopic({
-    required this.title,
-    required this.openerEn,
-    required this.rationale,
-    required this.preparedAt,
-    this.isRandomTopic = false,
-    this.targetWordsCz = const [],
-    this.areaId,
-  });
-
-  Map<String, dynamic> toJson() => {
-        'title': title,
-        'openerEn': openerEn,
-        'rationale': rationale,
-        'preparedAt': preparedAt.toIso8601String(),
-        'isRandomTopic': isRandomTopic,
-        if (targetWordsCz.isNotEmpty) 'targetWordsCz': targetWordsCz,
-        if (areaId != null) 'areaId': areaId,
-      };
-
-  factory PreparedTopic.fromJson(Map<String, dynamic> json) => PreparedTopic(
-        title: json['title'] ?? '',
-        openerEn: json['openerEn'] ?? '',
-        rationale: json['rationale'] ?? '',
-        preparedAt: json['preparedAt'] != null
-            ? DateTime.tryParse(json['preparedAt']) ?? DateTime.now()
-            : DateTime.now(),
-        isRandomTopic: json['isRandomTopic'] as bool? ?? false,
-        targetWordsCz: (json['targetWordsCz'] as List?)
-                ?.map((e) => e.toString())
-                .where((s) => s.isNotEmpty)
-                .toList() ??
-            const [],
-        areaId: TopicCatalog.byId(json['areaId']?.toString() ?? '')?.id,
-      );
-}
-
-/// Stav agenta pro přípravu témat.
+/// Stav přípravy témat: nabídka před hovorem (jedno téma od každého druhu) a výběr studenta.
 class TopicPreparationState {
-  final bool isLoading;
-  final PreparedTopic? topic;
-  final String? errorMessage;
-  final int refreshCount;
+  final TopicSelection selection;
+
+  /// Druhy, jejichž téma se právě připravuje.
+  final Set<TopicKind> preparing;
+
+  /// Proč se téma druhu nepřipravilo (hláška pro obrazovku).
+  final Map<TopicKind, String> errors;
 
   const TopicPreparationState({
-    this.isLoading = false,
-    this.topic,
-    this.errorMessage,
-    this.refreshCount = 0,
+    this.selection = const TopicSelection(),
+    this.preparing = const {},
+    this.errors = const {},
   });
 
+  Map<TopicKind, PreparedTopic> get topics => selection.topics;
+
+  /// Téma, kterým začne příští hovor.
+  PreparedTopic? get topic => selection.selected;
+
+  bool get isLoading => preparing.isNotEmpty;
+
   TopicPreparationState copyWith({
-    bool? isLoading,
-    PreparedTopic? topic,
-    bool clearTopic = false,
-    String? errorMessage,
-    int? refreshCount,
+    TopicSelection? selection,
+    Set<TopicKind>? preparing,
+    Map<TopicKind, String>? errors,
   }) {
     return TopicPreparationState(
-      isLoading: isLoading ?? this.isLoading,
-      topic: clearTopic ? null : (topic ?? this.topic),
-      errorMessage: errorMessage,
-      refreshCount: refreshCount ?? this.refreshCount,
+      selection: selection ?? this.selection,
+      preparing: preparing ?? this.preparing,
+      errors: errors ?? this.errors,
     );
   }
 }
 
-/// Agent, který se probouzí po startu aplikace nebo po ukončení hovoru,
-/// analyzuje historii minulých konverzací a profil studenta ("O mně")
-/// a připravuje svěží konverzační téma s úvodním háčkem pro Voice Tutora.
+/// Agent, který se probouzí po startu aplikace a po každé lekci a připravuje nabídku témat
+/// pro příští hovor: jedno z minula, jedno náhodné a jedno z čerstvých zpráv.
 class TopicPreparationAgent extends Notifier<TopicPreparationState> {
   final List<String> _recentlyProposedTitles = [];
   final List<String> _recentlyProposedAreaIds = [];
-  int _refreshCounter = 0;
   final Random _random = Random();
   String? _lastWildcardInspiration;
 
-  /// Dokončí se po načtení uloženého tématu z databáze (viz [build]).
-  late Future<void> _storedTopicLoaded;
+  /// Dokončí se po načtení uložených témat z databáze (viz [build]).
+  late Future<void> _storedTopicsLoaded;
 
-  int get refreshCount => _refreshCounter;
+  /// Běžící přípravy. Každý druh běží nejvýš jednou: 24. 11. při přetížení Gemini vyrazily
+  /// po opakovaném klepnutí tři požadavky naráz a dvakrát vrátily stejné téma.
+  final Map<TopicKind, Future<void>> _running = {};
 
-  void resetRefreshCounter() {
-    _refreshCounter = 0;
-    _recentlyProposedAreaIds.clear();
-  }
+  /// Jak dlouho připravené téma platí. Novinky stárnou, téma z minula závisí na tom,
+  /// o čem se mluvilo, náhodnému tématu čas nevadí.
+  static const Map<TopicKind, Duration> maxAge = {
+    TopicKind.past: Duration(hours: 12),
+    TopicKind.random: Duration(days: 3),
+    TopicKind.news: Duration(hours: 12),
+  };
 
   @override
   TopicPreparationState build() {
-    // Asynchronní načtení již uloženého tématu z databáze při inicializaci
-    _storedTopicLoaded = Future.microtask(() async {
+    _storedTopicsLoaded = Future.microtask(() async {
       try {
         final user = await ref.read(profileRepositoryProvider).getUserProfile();
-        if (user?.preparedTopic != null && user!.preparedTopic!.isNotEmpty) {
-          final data = jsonDecode(user.preparedTopic!);
-          final loadedTopic = PreparedTopic.fromJson(data);
-          if (loadedTopic.title.isNotEmpty && !_recentlyProposedTitles.contains(loadedTopic.title)) {
-            _recentlyProposedTitles.add(loadedTopic.title);
-          }
-          if (loadedTopic.areaId != null && !_recentlyProposedAreaIds.contains(loadedTopic.areaId)) {
-            _recentlyProposedAreaIds.add(loadedTopic.areaId!);
-          }
-          state = state.copyWith(topic: loadedTopic);
-        }
+        final stored = TopicSelection.decode(user?.preparedTopic);
+        final topics = {
+          for (final MapEntry(:key, :value) in stored.topics.entries)
+            if (!_isOldNews(value)) key: value,
+        };
+        if (topics.isEmpty || !ref.mounted) return;
+        topics.values.forEach(_rememberProposed);
+        _setSelection(topics, stored.preferredKind);
       } catch (e) {
-        L.w('Chyba při načítání uloženého připraveného tématu: $e');
+        L.w('Chyba při načítání uložených připravených témat: $e');
       }
     });
 
     return const TopicPreparationState();
   }
 
-  /// Připraví nové téma pro příští hlasovou lekci.
-  ///
-  /// Pokud [force] je false a téma již existuje a je novější než 12 hodin,
-  /// ponechá stávající téma bez zbytečného volání Gemini.
-  ///
-  /// Pokud [force] je true, inkrementuje počítadlo obnovení témat.
-  /// Na každé 3. obnovení (3., 6., 9...) nebo pokud [isRandomTopic] je true,
-  /// vygeneruje ZCELA NÁHODNÉ téma (divokou kartu) nepocházející z historie ani profilu studenta.
-  Future<void> prepareTopic({
-    bool force = false,
-    bool resetCounter = false,
-    bool? isRandomTopic,
-  }) async {
-    // Bez uloženého tématu by kontrola čerstvosti níže zbytečně generovala nové
-    await _storedTopicLoaded;
-    // Od této kontroly po nastavení isLoading níže nesmí být žádné await: jinak se další
-    // klepnutí dostane přes kontrolu a požadavky poběží souběžně (24. 11. při přetížení
-    // Gemini vyrazily tři naráz a dvakrát vrátily stejné téma).
-    if (state.isLoading) return;
+  /// Po delší pauze uložená zpráva už není novinka, i kdyby se nová nenačetla.
+  static bool _isOldNews(PreparedTopic topic) {
+    final news = topic.news;
+    return news != null && DateTime.now().difference(news.publishedAt) > NewsFeedService.maxAge * 2;
+  }
 
-    if (resetCounter) {
-      resetRefreshCounter();
-    }
+  /// Doplní nabídku po startu aplikace: připraví témata, která chybí nebo zastarala.
+  Future<void> prepareTopics() => _prepareMissing();
 
-    final sessionRepo = ref.read(sessionRepositoryProvider);
-    final profileRepo = ref.read(profileRepositoryProvider);
-    final gemini = ref.read(geminiBatchClientProvider);
+  /// Obnoví nabídku po lekci. Téma z minula se připraví vždy znovu, protože lekce změnila
+  /// evidenci témat. Nepoužité náhodné téma a zpráva zůstávají, dokud platí.
+  Future<void> prepareAfterLesson() async {
+    _recentlyProposedAreaIds.clear();
+    // Rozběhnutá příprava ještě o téhle lekci neví, její téma se proto nahradí novým
+    await _running[TopicKind.past];
+    if (!ref.mounted) return;
+    await _prepareMissing(always: const {TopicKind.past});
+  }
 
-    if (gemini == null) {
-      L.i('TopicPreparationAgent: Chybí API klíč, přeskočeno.');
-      return;
-    }
+  Future<void> _prepareMissing({Set<TopicKind> always = const {}}) async {
+    await _storedTopicsLoaded;
+    if (!ref.mounted || !_hasApiKey()) return;
+    // Evidence témat ze starších lekcí. Spustí se i tehdy, když jsou témata čerstvá,
+    // aby byla hotová, až ji plánovač bude potřebovat.
+    unawaited(ref.read(topicHistoryBackfillProvider).ensure());
 
-    // Evidence témat ze starších lekcí (jednou, dokud je prázdná). Spustí se i tehdy,
-    // když je téma čerstvé, aby byla hotová, až ji plánovač bude potřebovat.
-    final backfill = ref.read(topicHistoryBackfillProvider).ensure();
+    await Future.wait([
+      for (final kind in TopicKind.values)
+        if (always.contains(kind) || !_isFresh(kind)) _prepare(kind),
+    ]);
+  }
 
-    // Pokud nevynucujeme obnovu, zkontrolujeme existenci a čerstvost tématu
-    if (!force && state.topic != null) {
-      final age = DateTime.now().difference(state.topic!.preparedAt);
-      if (age.inHours < 12) {
-        L.i('TopicPreparationAgent: Téma "${state.topic!.title}" je čerstvé (${age.inHours}h staré), nepřeplánovávám.');
-        return;
-      }
-    }
+  bool _isFresh(TopicKind kind) {
+    final topic = state.topics[kind];
+    if (topic == null) return false;
+    final age = DateTime.now().difference(topic.preparedAt);
+    if (age >= maxAge[kind]!) return false;
+    L.i('TopicPreparationAgent: ${kind.label}: téma "${topic.title}" je čerstvé (${age.inHours}h staré), nepřeplánovávám.');
+    return true;
+  }
 
-    if (force) {
-      _refreshCounter++;
-    }
-    final attempt = _refreshCounter;
+  bool _hasApiKey() {
+    if (ref.read(geminiBatchClientProvider) != null) return true;
+    L.i('TopicPreparationAgent: Chybí API klíč, přeskočeno.');
+    return false;
+  }
 
-    final bool generateRandom = isRandomTopic ?? (attempt > 0 && attempt % 3 == 0);
+  /// Student chce jiné téma druhu [kind]: připraví nové a vybere ho pro příští hovor.
+  /// Dosavadní téma zůstává, dokud nové není hotové.
+  Future<void> refreshTopic(TopicKind kind) async {
+    await selectTopic(kind);
+    if (!ref.mounted || !_hasApiKey()) return;
+    await _prepare(kind);
+  }
 
-    state = state.copyWith(isLoading: true, errorMessage: null);
-    L.i('TopicPreparationAgent: Začínám připravovat nové konverzační téma (obnovení #$attempt, náhodné téma: $generateRandom)...');
+  /// Student vybral, kterým tématem začne příští hovor.
+  Future<void> selectTopic(TopicKind kind) async {
+    await _storedTopicsLoaded;
+    if (!ref.mounted) return;
+    _setSelection(state.topics, kind);
+    await _save();
+  }
 
+  void _setSelection(Map<TopicKind, PreparedTopic> topics, TopicKind preferredKind) {
+    state = state.copyWith(selection: TopicSelection(topics: topics, preferredKind: preferredKind));
+  }
+
+  /// Uloží nabídku i výběr do profilu, odkud si ji při startu hovoru načte tutor.
+  Future<void> _save() async {
+    final json = state.selection.encode();
+    final repo = ref.read(profileRepositoryProvider);
+    await (json == null ? repo.clearPreparedTopic() : repo.savePreparedTopic(json));
+  }
+
+  Future<void> _prepare(TopicKind kind) => _running[kind] ??= _run(kind).whenComplete(() {
+        // Ne jako `=> _running.remove(kind)`: to vrátí tuhle přípravu a whenComplete by čekalo samo na sebe
+        _running.remove(kind);
+      });
+
+  Future<void> _run(TopicKind kind) async {
+    state = state.copyWith(
+      preparing: {...state.preparing, kind},
+      errors: {...state.errors}..remove(kind),
+    );
+    L.i('TopicPreparationAgent: Připravuji téma (${kind.label})...');
     try {
-      // Doplnění evidence může při přetížení Gemini trvat desítky sekund, proto čeká
-      // až pod isLoading: tlačítka se schovají a další klepnutí nic nepřidá
-      await backfill;
-      final profile = await profileRepo.getUserProfile();
-      final dueCardsSample = await _sampleDueCardsForTopic();
-
-      // Shromáždíme témata k vynechání (stávající téma i nedávno navržená témata)
-      final currentTitle = state.topic?.title;
-      final avoidTopics = <String>{
-        ..._recentlyProposedTitles,
-        if (currentTitle != null && currentTitle.isNotEmpty) currentTitle,
-      }.toList();
-
-      if (generateRandom) {
-        // Generování ZCELA NÁHODNÉHO tématu (Divoká karta) mimo historii i fakta studenta
-        final prompt = SystemPromptBuilder.buildRandomTopicPreparationPrompt(
-          targetLevel: profile?.targetLevel ?? 'B1',
-          avoidTopics: avoidTopics,
-          dueCardsSample: dueCardsSample,
-          inspiration: _pickWildcardInspiration(),
-        );
-
-        final userMessage = avoidTopics.isNotEmpty
-            ? 'Vygeneruj 1 ZCELA NÁHODNÉ, originální a zábavné konverzační téma (divokou kartu) a úvodní háček. ZCELA IGNORUJ historii a osobní fakta studenta. POUZE se vyhni těmto nedávno navrženým tématům: ${avoidTopics.map((t) => '"$t"').join(', ')}.'
-            : 'Vygeneruj 1 ZCELA NÁHODNÉ, originální a zábavné konverzační téma (divokou kartu) a úvodní háček. ZCELA IGNORUJ historii a osobní fakta studenta.';
-
-        final result = await gemini.sendMessage(
-          userMessage,
-          systemPrompt: prompt,
-          responseSchema: SystemPromptBuilder.getTopicPreparationResponseSchema(),
-        );
-
-        final data = jsonDecode(result);
-        final prepared = PreparedTopic(
-          title: data['topicTitle']?.toString() ?? 'Zajímavá dilemata',
-          openerEn: data['openerEn']?.toString() ??
-              "Hey! If you could have any superpower for just one day, which one would you choose and why?",
-          rationale: data['rationale']?.toString() ??
-              'Divoká karta (náhodné téma na přání): odlehčená konverzace mimo dosavadní historii.',
-          preparedAt: DateTime.now(),
-          isRandomTopic: true,
-          targetWordsCz: _parseTargetWords(data),
-        );
-
-        _recentlyProposedTitles.add(prepared.title);
-        if (_recentlyProposedTitles.length > 8) {
-          _recentlyProposedTitles.removeAt(0);
-        }
-
-        await profileRepo.savePreparedTopic(jsonEncode(prepared.toJson()));
-        state = state.copyWith(
-          isLoading: false,
-          topic: prepared,
-          refreshCount: _refreshCounter,
-        );
-        L.i('TopicPreparationAgent: Nové NÁHODNÉ téma připraveno (#$attempt): "${prepared.title}" (důvod: ${prepared.rationale})');
-        
-        // ─── STRUKTUROVANÝ VÝPIS NÁHODNÉHO TÉMATU ───
-        final topicLines = StringBuffer();
-        topicLines.writeln('Název: ${prepared.title}');
-        topicLines.writeln('Opener: ${prepared.openerEn}');
-        topicLines.writeln('Důvod: ${prepared.rationale}');
-        topicLines.writeln('Typ: Divoká karta (random) 🎲');
-        L.block('TOPIC', 'Připravené NÁHODNÉ téma (#$attempt)', topicLines.toString());
-        return;
-      }
-
-      // Standardní příprava tématu: oblasti nabídne plánovač podle evidence témat.
-      // Vynecháme nedávno navržené oblasti, aby opakované klepnutí na „Jiné téma“ střídalo okruhy.
-      final currentAreaId = state.topic?.areaId;
-      var excludeAreas = <String>{
-        ..._recentlyProposedAreaIds,
-        ?currentAreaId,
+      final topic = await switch (kind) {
+        TopicKind.past => _preparePast(),
+        TopicKind.random => _prepareRandom(),
+        TopicKind.news => _prepareNews(),
       };
-      if (excludeAreas.length >= TopicCatalog.areas.length - 1) {
-        _recentlyProposedAreaIds.clear();
-        excludeAreas = {?currentAreaId};
-      }
-      final plan = await loadTopicPlan(ref, exclude: excludeAreas);
-      var currentProfile = profile;
-      if (currentProfile?.userFacts == null ||
-          currentProfile!.userFacts.isEmpty ||
-          currentProfile.userFacts == '[]') {
-        await _bootstrapUserFactsIfEmpty(sessionRepo, profileRepo, gemini);
-        currentProfile = await profileRepo.getUserProfile();
-      }
-
-      final sessions = await sessionRepo.watchAllSessions().first;
-
-      // Získání transkriptů z posledních rozhovorů, aby agent věděl, co se skutečně říkalo
-      final recentTranscripts = await sessionRepo.getRecentTranscripts(sessionLimit: 3);
-      final recentTranscriptsSnippet = recentTranscripts.isNotEmpty
-          ? recentTranscripts
-              .take(40)
-              .map((t) =>
-                  '${t.speaker == 'user' ? 'Student' : 'Tudor'}: ${t.content}')
-              .join('\n')
-          : '';
-
-      // Získání shrnutí posledních témat z historie
-      final recentSummaries = sessions
-          .take(5)
-          .map((s) => s.topicSummary)
-          .where((s) => s != null && s.isNotEmpty && s != 'Bez popisu')
-          .cast<String>()
-          .join('; ');
-
-      final prompt = SystemPromptBuilder.buildTopicPreparationPrompt(
-        targetLevel: currentProfile?.targetLevel ?? 'B1',
-        userFacts: currentProfile?.userFacts,
-        recentTopics: recentSummaries.isNotEmpty
-            ? recentSummaries
-            : currentProfile?.topicPreferences,
-        recentTranscriptsSnippet: recentTranscriptsSnippet,
-        memoryBriefing: currentProfile?.memoryBriefing,
-        avoidTopics: avoidTopics,
-        dueCardsSample: dueCardsSample,
-        plan: plan,
-      );
-
-      final avoidText = avoidTopics.isEmpty
-          ? ''
-          : ' ZCELA SE VYHNI dříve navrženým tématům: ${avoidTopics.map((t) => '"$t"').join(', ')}.';
-      final userMessage = plan.offers.isNotEmpty
-          ? 'Navrhni 1 téma z jedné z nabízených oblastí a úvodní háček.$avoidText'
-          : (avoidTopics.isNotEmpty
-              ? 'Navrhni 1 nové, svěží konverzační téma a úvodní háček (pokud se hodí, postav ho kolem dnešních kartiček).$avoidText'
-              : 'Navrhni 1 smysluplné, svěží konverzační téma a úvodní háček, které se neopakuje a přirozeně zapojí dnešní kartičky nebo novou oblast ze života.');
-
-      final result = await gemini.sendMessage(
-        userMessage,
-        systemPrompt: prompt,
-        responseSchema: SystemPromptBuilder.getTopicPreparationResponseSchema(),
-      );
-
-      final data = jsonDecode(result);
-      final targetWordsCz = _parseTargetWords(data);
-      final prepared = PreparedTopic(
-        title: data['topicTitle']?.toString() ?? 'Zajímavosti ze života',
-        openerEn: data['openerEn']?.toString() ??
-            "Hello! I was thinking earlier about travel and weekend getaways. Do you like exploring new places?",
-        rationale: data['rationale']?.toString() ?? '',
-        preparedAt: DateTime.now(),
-        isRandomTopic: false,
-        targetWordsCz: targetWordsCz,
-        areaId: _chosenArea(data, plan),
-      );
-
-      _recentlyProposedTitles.add(prepared.title);
-      if (_recentlyProposedTitles.length > 8) {
-        _recentlyProposedTitles.removeAt(0);
-      }
-      if (prepared.areaId != null) {
-        _recentlyProposedAreaIds.remove(prepared.areaId);
-        _recentlyProposedAreaIds.add(prepared.areaId!);
-        if (_recentlyProposedAreaIds.length > 8) {
-          _recentlyProposedAreaIds.removeAt(0);
-        }
-      }
-
-      await profileRepo.savePreparedTopic(jsonEncode(prepared.toJson()));
-      state = state.copyWith(
-        isLoading: false,
-        topic: prepared,
-        refreshCount: _refreshCounter,
-      );
-      L.i('TopicPreparationAgent: Nové téma připraveno: "${prepared.title}" (důvod: ${prepared.rationale})');
-      
-      // ─── STRUKTUROVANÝ VÝPIS TÉMATU ───
-      final topicLines = StringBuffer();
-      topicLines.writeln('Název: ${prepared.title}');
-      topicLines.writeln('Opener: ${prepared.openerEn}');
-      topicLines.writeln('Důvod: ${prepared.rationale}');
-      topicLines.writeln('Typ: ${prepared.isRandomTopic ? 'Divoká karta (random)' : 'Navazující na historii'}');
-      final area = TopicCatalog.byId(prepared.areaId ?? '');
-      if (area != null) topicLines.writeln('Oblast: ${area.label}');
-      L.block('TOPIC', 'Připravené konverzační téma (#$attempt)', topicLines.toString());
+      if (!ref.mounted) return;
+      _rememberProposed(topic);
+      _setSelection({...state.topics, kind: topic}, state.selection.preferredKind);
+      await _save();
+      _logTopic(topic);
     } catch (e, stack) {
-      L.e('Chyba při přípravě konverzačního tématu', e, stack);
-      state = state.copyWith(
-        isLoading: false,
-        errorMessage: _failureMessage(e),
-        refreshCount: _refreshCounter,
-      );
+      L.e('Chyba při přípravě konverzačního tématu (${kind.label})', e, stack);
+      if (!ref.mounted) return;
+      state = state.copyWith(errors: {...state.errors, kind: _failureMessage(e)});
+    } finally {
+      if (ref.mounted) state = state.copyWith(preparing: {...state.preparing}..remove(kind));
     }
+  }
+
+  void _rememberProposed(PreparedTopic topic) {
+    void remember(List<String> list, String? value) {
+      if (value == null || value.isEmpty) return;
+      list
+        ..remove(value)
+        ..add(value);
+      if (list.length > 8) list.removeAt(0);
+    }
+
+    remember(_recentlyProposedTitles, topic.title);
+    // Oblast se střídá jen u tématu z minula, ostatní druhy nabídku oblastí nedostávají
+    if (topic.kind == TopicKind.past) remember(_recentlyProposedAreaIds, topic.areaId);
+  }
+
+  void _logTopic(PreparedTopic topic) {
+    final lines = StringBuffer()
+      ..writeln('Název: ${topic.title}')
+      ..writeln('Opener: ${topic.openerEn}')
+      ..writeln('Důvod: ${topic.rationale}');
+    final area = TopicCatalog.byId(topic.areaId ?? '');
+    if (area != null) lines.writeln('Oblast: ${area.label}');
+    final news = topic.news;
+    if (news != null) lines.writeln('Zpráva: ${news.headline} (${news.source}, ${news.link})');
+    L.block('TOPIC', 'Připravené téma: ${topic.kind.label}', lines.toString());
   }
 
   /// Krátká hláška pro obrazovku: dosavadní téma zůstává, nové se nepřipravilo.
   static String _failureMessage(Object error) => switch (error) {
+        NewsUnavailableException(:final message) => message,
         GeminiOverloadedException() => 'Nové téma se nepřipravilo, Gemini je teď přetížené. Zkus to za chvíli.',
         GeminiNetworkException() => 'Nové téma se nepřipravilo, chybí připojení k internetu.',
         _ => 'Nové téma se nepodařilo připravit.',
       };
+
+  /// Zeptá se modelu na téma a přečte odpověď.
+  Future<Map<String, dynamic>> _ask(
+    GeminiBatchClient? gemini,
+    String request, {
+    required String systemPrompt,
+    Map<String, dynamic>? schema,
+  }) async {
+    if (gemini == null) throw StateError('Chybí API klíč');
+    final result = await gemini.sendMessage(
+      request,
+      systemPrompt: systemPrompt,
+      responseSchema: schema ?? SystemPromptBuilder.getTopicPreparationResponseSchema(),
+    );
+    final data = jsonDecode(result) as Map<String, dynamic>;
+    if ((data['topicTitle']?.toString() ?? '').isEmpty || (data['openerEn']?.toString() ?? '').isEmpty) {
+      throw const FormatException('Odpověď bez názvu tématu nebo úvodu');
+    }
+    return data;
+  }
+
+  /// Náhodné téma (divoká karta): nenavazuje na historii ani na fakta o studentovi.
+  Future<PreparedTopic> _prepareRandom() async {
+    final profile = await ref.read(profileRepositoryProvider).getUserProfile();
+    final avoidTopics = [..._recentlyProposedTitles];
+    final avoidText = avoidTopics.isEmpty
+        ? ''
+        : ' POUZE se vyhni těmto nedávno navrženým tématům: ${avoidTopics.map((t) => '"$t"').join(', ')}.';
+
+    final data = await _ask(
+      ref.read(geminiBatchClientProvider),
+      'Vygeneruj 1 ZCELA NÁHODNÉ, originální a zábavné konverzační téma (divokou kartu) a úvodní háček. '
+      'ZCELA IGNORUJ historii a osobní fakta studenta.$avoidText',
+      systemPrompt: SystemPromptBuilder.buildRandomTopicPreparationPrompt(
+        targetLevel: profile?.targetLevel ?? 'B1',
+        avoidTopics: avoidTopics,
+        dueCardsSample: await _sampleDueCardsForTopic(),
+        inspiration: _pickWildcardInspiration(),
+      ),
+    );
+    return PreparedTopic(
+      kind: TopicKind.random,
+      title: data['topicTitle'].toString(),
+      openerEn: data['openerEn'].toString(),
+      rationale: data['rationale']?.toString() ?? '',
+      preparedAt: DateTime.now(),
+      targetWordsCz: _parseTargetWords(data),
+    );
+  }
+
+  /// Téma ze skutečných zpráv z posledních dvou dnů, které student v nabídce ještě neměl.
+  Future<PreparedTopic> _prepareNews() async {
+    final offered = OfferedNews(ref.read(sharedPreferencesProvider));
+    final items = offered.notOffered(await ref.read(newsFeedServiceProvider).loadRecent());
+    if (items.isEmpty) {
+      throw const NewsUnavailableException('Žádná nová zpráva, kterou bys ještě neměl v nabídce.');
+    }
+    final candidates = NewsFeedService.candidates(items, random: _random);
+    final profile = await ref.read(profileRepositoryProvider).getUserProfile();
+
+    final data = await _ask(
+      ref.read(geminiNewsTopicClientProvider),
+      'Vyber 1 zprávu a připrav k ní téma a úvodní háček.',
+      systemPrompt: SystemPromptBuilder.buildNewsTopicPreparationPrompt(
+        targetLevel: profile?.targetLevel ?? 'B1',
+        items: candidates,
+        now: DateTime.now(),
+        offered: offered.entries(),
+        dueCardsSample: await _sampleDueCardsForTopic(),
+      ),
+      schema: SystemPromptBuilder.getNewsTopicResponseSchema(),
+    );
+    final number = data['newsNumber'];
+    if (number is! int || number < 1 || number > candidates.length) {
+      throw FormatException('Neplatné číslo zprávy: $number');
+    }
+    final item = candidates[number - 1];
+    final areaId = TopicCatalog.byId(data['areaId']?.toString() ?? '')?.id;
+    await offered.add(item, areaId: areaId);
+    return PreparedTopic(
+      kind: TopicKind.news,
+      title: data['topicTitle'].toString(),
+      openerEn: data['openerEn'].toString(),
+      rationale: data['rationale']?.toString() ?? '',
+      preparedAt: DateTime.now(),
+      targetWordsCz: _parseTargetWords(data),
+      areaId: areaId,
+      news: TopicNews(
+        headline: item.headline,
+        summary: item.summary,
+        source: item.feed.source,
+        link: item.link,
+        publishedAt: item.publishedAt,
+      ),
+    );
+  }
+
+  /// Téma z minula: návrat k oblasti, o které jste už mluvili, z nového úhlu.
+  Future<PreparedTopic> _preparePast() async {
+    // Bez doplněné evidence by plánovač nevěděl, o čem se dřív mluvilo
+    await ref.read(topicHistoryBackfillProvider).ensure();
+    final sessionRepo = ref.read(sessionRepositoryProvider);
+    final profileRepo = ref.read(profileRepositoryProvider);
+    final gemini = ref.read(geminiBatchClientProvider);
+    final plan = await _planPastTopic();
+
+    var profile = await profileRepo.getUserProfile();
+    if (gemini != null && (profile == null || profile.userFacts.isEmpty || profile.userFacts == '[]')) {
+      await _bootstrapUserFactsIfEmpty(sessionRepo, profileRepo, gemini);
+      profile = await profileRepo.getUserProfile();
+    }
+
+    final sessions = await sessionRepo.watchAllSessions().first;
+
+    // Získání transkriptů z posledních rozhovorů, aby agent věděl, co se skutečně říkalo
+    final recentTranscripts = await sessionRepo.getRecentTranscripts(sessionLimit: 3);
+    final recentTranscriptsSnippet = recentTranscripts
+        .take(40)
+        .map((t) => '${t.speaker == 'user' ? 'Student' : 'Tudor'}: ${t.content}')
+        .join('\n');
+
+    // Získání shrnutí posledních témat z historie
+    final recentSummaries = sessions
+        .take(5)
+        .map((s) => s.topicSummary)
+        .where((s) => s != null && s.isNotEmpty && s != 'Bez popisu')
+        .cast<String>()
+        .join('; ');
+
+    final avoidTopics = [..._recentlyProposedTitles];
+    final avoidText = avoidTopics.isEmpty
+        ? ''
+        : ' ZCELA SE VYHNI dříve navrženým tématům: ${avoidTopics.map((t) => '"$t"').join(', ')}.';
+
+    final data = await _ask(
+      gemini,
+      plan.offers.isNotEmpty
+          ? 'Navrhni 1 téma z jedné z nabízených oblastí a úvodní háček.$avoidText'
+          : 'Navrhni 1 smysluplné, svěží konverzační téma a úvodní háček, které se neopakuje '
+              'a přirozeně zapojí dnešní kartičky nebo novou oblast ze života.$avoidText',
+      systemPrompt: SystemPromptBuilder.buildTopicPreparationPrompt(
+        targetLevel: profile?.targetLevel ?? 'B1',
+        userFacts: profile?.userFacts,
+        recentTopics: recentSummaries.isNotEmpty ? recentSummaries : profile?.topicPreferences,
+        recentTranscriptsSnippet: recentTranscriptsSnippet,
+        memoryBriefing: profile?.memoryBriefing,
+        avoidTopics: avoidTopics,
+        dueCardsSample: await _sampleDueCardsForTopic(),
+        plan: plan,
+      ),
+    );
+    return PreparedTopic(
+      title: data['topicTitle'].toString(),
+      openerEn: data['openerEn'].toString(),
+      rationale: data['rationale']?.toString() ?? '',
+      preparedAt: DateTime.now(),
+      targetWordsCz: _parseTargetWords(data),
+      areaId: _chosenArea(data, plan),
+    );
+  }
+
+  /// Probrané oblasti k návratu. Nedávno navržené vynechá, aby opakované klepnutí na
+  /// „Jiné téma“ střídalo okruhy; když už jiné nezbývají, začne znovu od začátku.
+  Future<TopicPlan> _planPastTopic() async {
+    final plan = await loadTopicPlan(ref, exclude: {..._recentlyProposedAreaIds}, discussedOnly: true);
+    if (_recentlyProposedAreaIds.isEmpty || plan.offers.any((o) => !o.isNew)) return plan;
+    _recentlyProposedAreaIds.clear();
+    return loadTopicPlan(ref, exclude: {?state.topics[TopicKind.past]?.areaId}, discussedOnly: true);
+  }
 
   /// Vylosuje okruh pro divokou kartu, jiný než minule. Model si sám volil pořád
   /// stejné okruhy a 24. 11. navrhl kolonizaci Marsu dvakrát za sebou.
@@ -476,11 +497,18 @@ class TopicPreparationAgent extends Notifier<TopicPreparationState> {
         const <String>[];
   }
 
-  /// Označí téma za spotřebované / vymaže ho (např. po proběhlé lekci).
-  Future<void> consumeTopic() async {
-    await ref.read(profileRepositoryProvider).clearPreparedTopic();
+  /// Po hovoru vyřadí téma, kterým začal. Z ostatních nabídnutých se vybere první.
+  ///
+  /// [title] je název použitého tématu: když ho mezitím nahradilo nové, zůstane nové v nabídce.
+  Future<void> consumeTopic(String title) async {
+    await _storedTopicsLoaded;
     if (!ref.mounted) return;
-    state = state.copyWith(clearTopic: true);
+    final left = {
+      for (final MapEntry(:key, :value) in state.topics.entries)
+        if (value.title != title) key: value,
+    };
+    _setSelection(left, TopicKind.past);
+    await _save();
   }
 }
 
@@ -489,4 +517,3 @@ final topicPreparationAgentProvider =
     NotifierProvider<TopicPreparationAgent, TopicPreparationState>(
   TopicPreparationAgent.new,
 );
-

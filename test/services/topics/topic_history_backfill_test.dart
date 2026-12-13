@@ -103,7 +103,37 @@ void main() {
         systemPrompt: any(named: 'systemPrompt'), responseSchema: any(named: 'responseSchema')));
   });
 
-  test('a history that already has topics is not backfilled', () async {
+  test('lessons missing from a history that already has topics are added', () async {
+    // 24. 11. doplnění selhalo, pak zapsal témata rozbor lekce 39 a neprázdná evidence
+    // se brala jako hotová: 27 starších lekcí v ní chybělo a oblasti se nabízely jako nové
+    final rabbit = await lesson('Králík Dobas');
+    final hike = await lesson('Výlet do Toulovcových Maštalí');
+    await TopicHistoryRepository(db)
+        .replaceForSession(rabbit, DateTime(2026, 11, 21), const [LessonTopic(areaId: 'zvirata', title: 'Dobas')]);
+    answer({
+      'sessions': [
+        {
+          'sessionId': hike,
+          'topics': [
+            {'area': 'priroda', 'title': 'Výlet do Toulovcových Maštalí'},
+          ],
+        },
+      ],
+    });
+
+    await container.read(topicHistoryBackfillProvider).ensure();
+
+    final request = verify(() => gemini.sendMessage(captureAny(),
+        systemPrompt: any(named: 'systemPrompt'),
+        responseSchema: any(named: 'responseSchema'))).captured.single as String;
+    expect(request, contains('#$hike ('));
+    expect(request, isNot(contains('Dobas')));
+    final topics = await TopicHistoryRepository(db).getAll();
+    expect(topics.map((t) => '${t.sessionId}:${t.areaId}'), unorderedEquals(['$rabbit:zvirata', '$hike:priroda']));
+    expect(prefs.getBool(TopicHistoryBackfill.doneKey), isTrue);
+  });
+
+  test('a history with all lessons is not backfilled', () async {
     final id = await lesson('Králík Dobas');
     await TopicHistoryRepository(db)
         .replaceForSession(id, DateTime(2026, 11, 21), const [LessonTopic(areaId: 'zvirata', title: 'Dobas')]);
@@ -124,7 +154,7 @@ void main() {
     await container.read(topicHistoryBackfillProvider).ensure();
 
     expect(prefs.getBool(TopicHistoryBackfill.doneKey), isNull);
-    expect(await TopicHistoryRepository(db).isEmpty(), isTrue);
+    expect(await TopicHistoryRepository(db).getAll(), isEmpty);
   });
 
   test('after a failure the backfill pauses instead of retrying on every topic request', () async {
@@ -186,7 +216,7 @@ void main() {
     await container.read(topicHistoryBackfillProvider).ensure();
 
     expect(prefs.getBool(TopicHistoryBackfill.doneKey), isNull);
-    expect(await TopicHistoryRepository(db).isEmpty(), isTrue);
+    expect(await TopicHistoryRepository(db).getAll(), isEmpty);
   });
 
   test('backfill with no analyzed sessions marks doneKey without calling Gemini', () async {

@@ -14,7 +14,7 @@ class PreparedTopicCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final topicState = ref.watch(topicPreparationAgentProvider);
 
-    if (topicState.isLoading) {
+    if (topicState.preparing.contains(topicState.topic?.kind ?? TopicKind.past)) {
       return GlassContainer(
         padding: const EdgeInsets.all(16),
         child: Row(
@@ -27,7 +27,7 @@ class PreparedTopicCard extends ConsumerWidget {
             const SizedBox(width: 14),
             Expanded(
               child: Text(
-                'Tudor připravuje nové originální téma z historie...',
+                'Tudor připravuje nové téma...',
                 style: GoogleFonts.hankenGrotesk(
                   fontSize: 13,
                   color: AppTheme.mutedTextColor(context),
@@ -61,7 +61,7 @@ class PreparedTopicCard extends ConsumerWidget {
               tooltip: 'Připravit téma',
               icon: const Icon(Icons.refresh_rounded, size: 20),
               onPressed: () {
-                ref.read(topicPreparationAgentProvider.notifier).prepareTopic(force: true);
+                ref.read(topicPreparationAgentProvider.notifier).refreshTopic(TopicKind.past);
               },
             ),
           ],
@@ -85,9 +85,11 @@ class PreparedTopicCard extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(
-                  topic.isRandomTopic
-                      ? Icons.casino_rounded
-                      : Icons.auto_awesome_rounded,
+                  switch (topic.kind) {
+                    TopicKind.past => Icons.auto_awesome_rounded,
+                    TopicKind.random => Icons.casino_rounded,
+                    TopicKind.news => Icons.newspaper_rounded,
+                  },
                   color: AppTheme.accent,
                   size: 16,
                 ),
@@ -97,19 +99,18 @@ class PreparedTopicCard extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (topic.isRandomTopic)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 2),
-                        child: Text(
-                          'Náhodné téma',
-                          style: GoogleFonts.hankenGrotesk(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0,
-                            color: AppTheme.accent,
-                          ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Text(
+                        topic.caption(DateTime.now()),
+                        style: GoogleFonts.hankenGrotesk(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0,
+                          color: AppTheme.accent,
                         ),
                       ),
+                    ),
                     Text(
                       topic.title,
                       style: GoogleFonts.hankenGrotesk(
@@ -130,7 +131,7 @@ class PreparedTopicCard extends ConsumerWidget {
                   HapticFeedback.lightImpact();
                   ref
                       .read(topicPreparationAgentProvider.notifier)
-                      .prepareTopic(force: true, isRandomTopic: true);
+                      .refreshTopic(TopicKind.random);
                 },
               ),
               IconButton(
@@ -140,7 +141,7 @@ class PreparedTopicCard extends ConsumerWidget {
                 visualDensity: VisualDensity.compact,
                 onPressed: () {
                   HapticFeedback.lightImpact();
-                  ref.read(topicPreparationAgentProvider.notifier).prepareTopic(force: true);
+                  ref.read(topicPreparationAgentProvider.notifier).refreshTopic(topic.kind);
                 },
               ),
             ],

@@ -27,6 +27,7 @@ import 'package:aj_tudor/data/models/chat_message.dart';
 import 'package:aj_tudor/services/agents/voice_director_agent.dart';
 import 'package:aj_tudor/services/flashcards/conversation_cards.dart';
 import 'package:aj_tudor/services/flashcards/lesson_card_judge.dart';
+import 'package:aj_tudor/services/topics/prepared_topic.dart';
 import 'package:aj_tudor/services/topics/topic_planner.dart';
 import 'package:aj_tudor/data/repositories/topic_history_repository.dart';
 import 'package:aj_tudor/data/models/topic_record.dart';
@@ -1925,6 +1926,60 @@ void main() {
           await tester.pump();
 
           verify(() => mockProfileRepo.clearPreparedTopic()).called(1);
+        });
+
+        testWidgets('a call about a chosen news story gives the tutor the story itself', (tester) async {
+          // Model o zprávě nic neví, vyšla po jeho natrénování
+          final selection = TopicSelection(
+            topics: {
+              TopicKind.past: PreparedTopic(
+                  title: 'Výlet', openerEn: 'Where did you go?', rationale: '', preparedAt: DateTime(2026, 12, 13)),
+              TopicKind.news: PreparedTopic(
+                kind: TopicKind.news,
+                title: 'Uprchlý tygr',
+                openerEn: 'Have you heard about the escaped tiger?',
+                rationale: '',
+                preparedAt: DateTime(2026, 12, 13),
+                news: TopicNews(
+                  headline: 'Escaped tiger recaptured alive in India',
+                  summary: 'A tiger was on the loose for a week.',
+                  source: 'BBC News',
+                  link: 'https://example.com/tiger',
+                  publishedAt: DateTime(2026, 12, 12),
+                ),
+              ),
+            },
+            preferredKind: TopicKind.news,
+          );
+          when(() => mockProfileRepo.getUserProfile()).thenAnswer((_) async => UserProfile(
+                id: 1,
+                displayName: 'Student',
+                nativeLanguage: 'cs',
+                targetLevel: 'B1',
+                recurringErrors: '[]',
+                vocabulary: '[]',
+                topicPreferences: '[]',
+                totalSessions: 1,
+                userFacts: '[]',
+                preparedTopic: selection.encode(),
+              ));
+
+          final agent = container.read(voiceTutorAgentProvider.notifier);
+          await agent.startSession();
+
+          final prompt = verify(() => mockClient.connect(
+                modelName: any(named: 'modelName'),
+                systemPrompt: captureAny(named: 'systemPrompt'),
+                voiceName: any(named: 'voiceName'),
+              )).captured.last as String;
+          expect(prompt, contains('ZPRÁVA, KTEROU HOVOR ZAČÍNÁ'));
+          expect(prompt, contains('A tiger was on the loose for a week.'));
+
+          await tester.pump(const Duration(seconds: 1));
+          final opener = verify(() => mockClient.sendText(captureAny())).captured.last as String;
+          expect(opener, contains('Have you heard about the escaped tiger?'));
+
+          await agent.stopSession('test');
         });
 
         group('lesson with flashcards', () {

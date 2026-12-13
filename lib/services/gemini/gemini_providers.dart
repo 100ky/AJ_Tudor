@@ -99,3 +99,16 @@ final geminiTopicBackfillClientProvider = Provider<GeminiBatchClient?>((ref) {
   );
 });
 
+/// Klient pro téma ze zpráv: vybere jednu zprávu z nabídnutých a napíše k ní úvod hovoru.
+/// Běží jen na flash-lite, aby další téma navíc nebralo denní limit 3.8 a 3.6 Flash (20 RPD).
+final geminiNewsTopicClientProvider = Provider<GeminiBatchClient?>((ref) {
+  final apiKey = ref.watch(apiKeyProvider);
+  if (apiKey == null || apiKey.isEmpty) return null;
+  return GeminiBatchClient(
+    apiKey,
+    GeminiModels.flashLite3_5,
+    fallbackModels: const [GeminiModels.flashLite3_1],
+    receiveTimeout: GeminiBatchClient.shortTaskTimeout,
+  );
+});
+

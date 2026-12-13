@@ -251,8 +251,8 @@ class MemoryManagerAgent {
       // 6. Spuštění plánování nových scénářů na příště (asynchronně na pozadí)
       _ref.read(scenarioPlannerAgentProvider).planScenarios();
 
-      // 7. Příprava nového konverzačního tématu pro příště z čerstvé historie
-      _ref.read(topicPreparationAgentProvider.notifier).prepareTopic(force: true, resetCounter: true);
+      // 7. Obnovení nabídky témat pro příští hovor podle čerstvé historie
+      _ref.read(topicPreparationAgentProvider.notifier).prepareAfterLesson();
       return true;
     } on GeminiNetworkException {
       retryLater = true;

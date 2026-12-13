@@ -1,6 +1,6 @@
 // Test systémového promptu hlasového tutora na skutečných replikách z lekcí.
 //
-// Každý případ pošle živému modelu (gemini-3.8-live) skutečnou historii lekce
+// Každý případ pošle živému modelu (GeminiModels.defaultLiveModel) skutečnou historii lekce
 // a jednu repliku studenta a vyhodnotí jeho odpověď: automatické kontroly
 // (checks.dart) a rozhodčí model podle očekávaného chování z případu.
 //

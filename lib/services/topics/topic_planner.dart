@@ -88,12 +88,17 @@ abstract final class TopicPlanner {
   /// a zbytek z oblastí, kterým odstup uplynul, nejdřív ty, které čekají nejdéle vzhledem
   /// ke svému odstupu. Když nové oblasti došly, místo nové přijde nejméně probraná.
   /// Oblasti v [exclude] se nenabízejí (např. téma, o kterém se právě mluví).
+  ///
+  /// S [discussedOnly] nabídne jen oblasti, o kterých jste už mluvili (téma „z minula“):
+  /// ty, kterým odstup uplynul, a když žádná taková není, ty, které odpočívají nejdéle.
+  /// Nové oblasti přijdou na řadu, jen když probraná nezbývá žádná.
   static TopicPlan plan(
     List<TopicRecord> records, {
     required DateTime now,
     int maxRestDays = defaultMaxRestDays,
     int count = offerCount,
     Set<String> exclude = const {},
+    bool discussedOnly = false,
     Random? random,
   }) {
     final rng = random ?? Random();
@@ -144,28 +149,38 @@ abstract final class TopicPlanner {
     }
 
     final chosen = <TopicArea>[];
-    // Jedna nová oblast; když žádná nezbývá, nejméně probraná z těch, kterým odstup uplynul
-    if (fresh.isNotEmpty) {
-      chosen.add(fresh[rng.nextInt(fresh.length)]);
-    } else if (due.isNotEmpty) {
-      final leastSessions = due.map((d) => sessionsByArea[d.$1.id]!.length).reduce(min);
-      final least = due.where((d) => sessionsByArea[d.$1.id]!.length == leastSessions).toList();
-      chosen.add(least[rng.nextInt(least.length)].$1);
+    if (discussedOnly) {
+      // Losuje se z nejdéle čekajících: jinak by se při nevybraném tématu nabízely pořád tytéž tři
+      final longestWaiting = due.take(count * 2).map((d) => d.$1).toList()..shuffle(rng);
+      chosen.addAll(longestWaiting.take(count));
+      if (chosen.isEmpty) {
+        chosen.addAll(resting.reversed.map((r) => r.$1).where((a) => !exclude.contains(a.id)).take(count));
+      }
     }
-    // Zbytek: oblasti, kterým uplynul odstup, nejdéle čekající první
-    for (final (area, _) in due) {
-      if (chosen.length >= count) break;
-      if (!chosen.contains(area)) chosen.add(area);
-    }
-    // Málo oblastí k zopakování: další nové, pak ty, které odpočívají nejdéle
-    final freshLeft = fresh.where((a) => !chosen.contains(a)).toList()..shuffle(rng);
-    for (final area in freshLeft) {
-      if (chosen.length >= count) break;
-      chosen.add(area);
-    }
-    for (final (area, _) in resting.reversed) {
-      if (chosen.length >= count) break;
-      if (!exclude.contains(area.id) && !chosen.contains(area)) chosen.add(area);
+    if (chosen.isEmpty) {
+      // Jedna nová oblast; když žádná nezbývá, nejméně probraná z těch, kterým odstup uplynul
+      if (fresh.isNotEmpty) {
+        chosen.add(fresh[rng.nextInt(fresh.length)]);
+      } else if (due.isNotEmpty) {
+        final leastSessions = due.map((d) => sessionsByArea[d.$1.id]!.length).reduce(min);
+        final least = due.where((d) => sessionsByArea[d.$1.id]!.length == leastSessions).toList();
+        chosen.add(least[rng.nextInt(least.length)].$1);
+      }
+      // Zbytek: oblasti, kterým uplynul odstup, nejdéle čekající první
+      for (final (area, _) in due) {
+        if (chosen.length >= count) break;
+        if (!chosen.contains(area)) chosen.add(area);
+      }
+      // Málo oblastí k zopakování: další nové, pak ty, které odpočívají nejdéle
+      final freshLeft = fresh.where((a) => !chosen.contains(a)).toList()..shuffle(rng);
+      for (final area in freshLeft) {
+        if (chosen.length >= count) break;
+        chosen.add(area);
+      }
+      for (final (area, _) in resting.reversed) {
+        if (chosen.length >= count) break;
+        if (!exclude.contains(area.id) && !chosen.contains(area)) chosen.add(area);
+      }
     }
 
     return TopicPlan(

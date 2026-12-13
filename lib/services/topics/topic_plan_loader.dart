@@ -11,7 +11,14 @@ import 'topic_planner.dart';
 /// Když se evidence nepodaří načíst nebo ještě neproběhlo zpětné doplnění existujících
 /// lekcí, vrátí [TopicPlan.empty] a prompty zůstanou bez nabídky (jako před zavedením
 /// evidence), aby plánovač neoznačil nedávno probrané oblasti jako „nové“.
-Future<TopicPlan> loadTopicPlan(Ref ref, {Set<String> exclude = const {}, DateTime? now}) async {
+///
+/// [discussedOnly] nabídne jen už probrané oblasti (viz [TopicPlanner.plan]).
+Future<TopicPlan> loadTopicPlan(
+  Ref ref, {
+  Set<String> exclude = const {},
+  bool discussedOnly = false,
+  DateTime? now,
+}) async {
   try {
     // Start hovoru na plán nesmí čekat déle (zaseknutá databáze ho jinak zdrží celý)
     final records = await ref.read(topicHistoryRepositoryProvider).getAll().timeout(const Duration(seconds: 5));
@@ -27,6 +34,7 @@ Future<TopicPlan> loadTopicPlan(Ref ref, {Set<String> exclude = const {}, DateTi
       now: now ?? DateTime.now(),
       maxRestDays: ref.read(topicRestDaysProvider),
       exclude: exclude,
+      discussedOnly: discussedOnly,
     );
     L.topic('Plán témat: nabízím ${plan.offers.map((o) => '${o.area.label}${o.isNew ? ' (nová)' : ''}').join(', ')}; '
         'odpočívá ${plan.resting.isEmpty ? 'nic' : plan.restingLabels.join(', ')}.');
