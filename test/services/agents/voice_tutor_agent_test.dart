@@ -1092,6 +1092,52 @@ void main() {
       await agent.stopSession('test');
     });
 
+    testWidgets('a radio playing from the start of the call does not silence the opening line', (tester) async {
+      // Lekce 44: rádio otevřelo řeč studenta dřív, než se úvod poslal, a tutor celou lekci mlčel
+      final radio = List<int>.generate(3200, (i) => i.isEven ? 210 : 0); // hlasitost 0,08
+      final agent = container.read(voiceTutorAgentProvider.notifier);
+      await agent.startSession();
+
+      for (var i = 0; i < 30; i++) {
+        mic(radio);
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      verify(() => mockClient.sendText(any())).called(1);
+      verifyNever(() => mockClient.sendActivityStart());
+      expect(container.read(voiceTutorAgentProvider).status, TutorState.thinking);
+
+      await agent.stopSession('test');
+    });
+
+    testWidgets('a quieter radio neither holds the end of speech nor counts as another reply', (tester) async {
+      // Dřív se čekalo na ticho, které s puštěným rádiem nepřišlo, a tutor se nedostal ke slovu
+      final radio = List<int>.filled(3200, 3);
+      Future<void> playRadio(int blocks) async {
+        for (var i = 0; i < blocks; i++) {
+          mic(radio);
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      final agent = container.read(voiceTutorAgentProvider.notifier);
+      await agent.startSession();
+
+      speak(20);
+      await playRadio(45);
+      verify(() => mockClient.sendActivityStart()).called(1);
+      verify(() => mockClient.sendActivityEnd()).called(1);
+
+      await playRadio(60);
+      verifyNever(() => mockClient.sendActivityStart());
+
+      speak(10);
+      await tester.pump();
+      verify(() => mockClient.sendActivityStart()).called(1);
+
+      await agent.stopSession('test');
+    });
+
     testWidgets('the lesson metrics measure the reply time from the end of speech and count the saved reply',
         (tester) async {
       when(() => mockTranscriber.transcribe(any(), previousTutorLine: any(named: 'previousTutorLine')))

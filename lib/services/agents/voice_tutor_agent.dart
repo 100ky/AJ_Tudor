@@ -2167,10 +2167,20 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
     final durationMs = buffer.length ~/ _pcmBytesPerMs;
 
     // Šum okolí se odhaduje jen v klidovém poslechu, aby hlas studenta neposouval práh nahoru.
+    final hadBackground = _vad.backgroundLevel != null;
     final level = _vad.classify(
       volume,
+      durationMs: durationMs,
       adaptNoiseFloor: !_userSpokeInCurrentTurn && state.status == TutorState.listening,
     );
+    if ((_vad.backgroundLevel != null) != hadBackground) {
+      L.vad(hadBackground
+          ? '📻 Zvuk v pozadí skončil, práh řeči je zpět na ${_vad.startThreshold.toStringAsFixed(3)}.'
+          : '📻 V pozadí zní rádio nebo cizí řeč (${_vad.backgroundLevel!.toStringAsFixed(3)}, student '
+              '${_vad.studentLevel.toStringAsFixed(3)}), jako řeč studenta beru až ${_vad.startThreshold.toStringAsFixed(3)}.');
+    }
+    final levels = _vad.takeLevelReport();
+    if (levels != null) L.vad('Hlasitost za 10 s: $levels');
     // Hlas začíná blokem řeči, doznívání (sustain) ho jen prodlužuje
     final voiced = level == VoiceLevel.speech || (level == VoiceLevel.sustain && _vad.isVoicing);
 

@@ -71,6 +71,7 @@ test/
 │   │   ├── voice_director_agent_test.dart        # Režisér konverzace (cooldown, tipy, briefing pro reconnect, vpletená kartička)
 │   │   ├── voice_tutor_agent_test.dart           # Stavový automat tutora, ruční detekce řeči (activityStart/End), opravný přepis, reconnect a lhůta na odpověď, fronta pokynů, start/stop, nepovedený start (klíč, databáze, mikrofon), úvodní replika na pomalé síti, metriky lekce (reakční doba, repliky studenta), souvislý hovor, klepnutí během ukončování lekce, pauza, detekce opakování a krátkých odpovědí, kartičky splněné v hovoru (včetně jednoslovných přes rozhodčího), lekce s kartičkami
 │   │   └── voice_tutor/
+│   │       ├── background_sound_gate_test.dart   # Rádio v pozadí: zvednutí prahu nad tišší zvuk, tichá místnost beze změny, začátek hovoru s rádiem, pauzy, rána, log hlasitosti
 │   │       ├── pre_roll_buffer_test.dart         # Úvod řeči před activityStart (limit bajtů, vyprázdnění)
 │   │       ├── speech_activity_detector_test.dart # Detekce řeči (prahy, hystereze, adaptace na šum, délka hlasu)
 │   │       ├── student_utterance_test.dart       # Replika studenta (opravný vs. živý přepis, znovuotevření, limit zvuku)

@@ -31,7 +31,21 @@ void main() {
   group('SpeechActivityDetector', () {
     late SpeechActivityDetector vad;
 
-    setUp(() => vad = SpeechActivityDetector());
+    /// Detektor po chvíli ticha, kdy už je jisté, že v místnosti nic nezní.
+    void startInQuietRoom() {
+      vad = SpeechActivityDetector();
+      for (var i = 0; i < 20; i++) {
+        vad.classify(0.03, durationMs: 80, adaptNoiseFloor: false);
+      }
+    }
+
+    setUp(startInQuietRoom);
+
+    test('at the start of the call only a clear voice counts until the room is known', () {
+      vad.reset();
+      expect(vad.classify(0.10, durationMs: 80, adaptNoiseFloor: false), VoiceLevel.silence);
+      expect(vad.classify(0.25, durationMs: 80, adaptNoiseFloor: false), VoiceLevel.speech);
+    });
 
     test('starts with the default noise floor and minimum thresholds', () {
       expect(vad.noiseFloor, SpeechActivityDetector.initialNoiseFloor);
@@ -40,25 +54,25 @@ void main() {
     });
 
     test('classifies speech, silence and sustain with hysteresis', () {
-      expect(vad.classify(0.10, adaptNoiseFloor: false), VoiceLevel.speech);
-      expect(vad.classify(0.065, adaptNoiseFloor: false), VoiceLevel.sustain);
-      expect(vad.classify(0.03, adaptNoiseFloor: false), VoiceLevel.silence);
+      expect(vad.classify(0.10, durationMs: 80, adaptNoiseFloor: false), VoiceLevel.speech);
+      expect(vad.classify(0.065, durationMs: 80, adaptNoiseFloor: false), VoiceLevel.sustain);
+      expect(vad.classify(0.03, durationMs: 80, adaptNoiseFloor: false), VoiceLevel.silence);
     });
 
     test('learns the noise floor only when allowed and only from quiet blocks', () {
-      vad.classify(0.06, adaptNoiseFloor: false);
+      vad.classify(0.06, durationMs: 80, adaptNoiseFloor: false);
       expect(vad.noiseFloor, SpeechActivityDetector.initialNoiseFloor);
 
-      vad.classify(0.20, adaptNoiseFloor: true); // too loud to be noise
+      vad.classify(0.20, durationMs: 80, adaptNoiseFloor: true); // too loud to be noise
       expect(vad.noiseFloor, SpeechActivityDetector.initialNoiseFloor);
 
-      vad.classify(0.06, adaptNoiseFloor: true);
+      vad.classify(0.06, durationMs: 80, adaptNoiseFloor: true);
       expect(vad.noiseFloor, closeTo(0.050 * 0.95 + 0.06 * 0.05, 1e-9));
     });
 
     test('a noisy room raises both thresholds', () {
       for (var i = 0; i < 200; i++) {
-        vad.classify(0.064, adaptNoiseFloor: true);
+        vad.classify(0.064, durationMs: 80, adaptNoiseFloor: true);
       }
       expect(vad.noiseFloor, closeTo(0.064, 0.001));
       expect(vad.startThreshold, closeTo(0.084, 0.001));
@@ -78,11 +92,23 @@ void main() {
     });
 
     test('reset restores the initial state', () {
-      vad.classify(0.06, adaptNoiseFloor: true);
+      vad.classify(0.06, durationMs: 80, adaptNoiseFloor: true);
       vad.addVoiced(100, minSpeechMs: 200);
       vad.reset();
       expect(vad.noiseFloor, SpeechActivityDetector.initialNoiseFloor);
       expect(vad.isVoicing, false);
+    });
+
+    test('a radio that keeps playing after the student does not count as their speech', () {
+      for (final volume in [...List.filled(25, 0.30), ...List.filled(40, 0.12)]) {
+        vad.classify(volume, durationMs: 80, adaptNoiseFloor: false);
+      }
+
+      expect(vad.classify(0.12, durationMs: 80, adaptNoiseFloor: false), VoiceLevel.silence);
+      expect(vad.classify(0.30, durationMs: 80, adaptNoiseFloor: false), VoiceLevel.speech);
+
+      startInQuietRoom();
+      expect(vad.classify(0.12, durationMs: 80, adaptNoiseFloor: false), VoiceLevel.speech);
     });
   });
 }

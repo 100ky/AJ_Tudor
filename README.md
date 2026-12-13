@@ -185,6 +185,7 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 - [ ] Nahlášení problému v detailu lekce (tlačítkem i dlouhým stiskem repliky)
 - [ ] Hlasová lekce: věta se dvěma chybami (tutor je opraví postupně, vždy jednu), tutor se neutíná uprostřed věty
 - [ ] Překlad slova (klepnutí) a fráze (podržení a tažení), uložení do kartiček tlačítkem
+- [ ] Hovor s puštěným rádiem v místnosti: tutor odpoví i bez úplného ticha a na rádio nereaguje, v logu lekce je řádek s 📻
 - [ ] Připravené téma: před hovorem jsou v nabídce tři témata (z minula, náhodné, ze zpráv), hovor začne vybraným, „Jiná zpráva“ dá jinou zprávu a o zprávě tutor netvrdí nic, co v ní není
 - [ ] Scroll přes text tutora v drilu i v hlasové lekci, česká slova nejdou označit
 - [ ] Tlačítko „Do kartiček“ u opravy v chatové bublině
@@ -211,7 +212,7 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 
 ## 🛠️ Nový model, tři témata před hovorem a úpravy po lekcích 39–43 (13. 12. 2026)
 
-Na telefonu tyto úpravy ještě neběžely. Testů je 663.
+Na telefonu zatím proběhla jen krátká lekce 44 (13. 12.), ještě bez úprav pro zvuk v pozadí. Testů je 680.
 
 - **Výchozí hlasový model je `gemini-4-live`** (vydán 2. 12.). Na bezplatném klíči přijal nastavení aplikace beze změny a začal odpovídat za 0,16–0,46 s, `gemini-3.8-live` za 0,83–0,99 s (5 pokusů s každým). Předchozí model zůstává v kódu jako `GeminiModels.livePreviousVoiceModel`. Z výběru modelu chatu zmizel `gemini-4-argon`.
 - **Tři témata před hovorem:** místo jednoho tématu se nabízí jedno z minula, jedno náhodné a jedno ze zpráv (`TopicKind`). Student jedno vybere a každé může vyměnit za jiné. Nabídka i výběr se ukládají do `userProfile.preparedTopic`, schéma databáze se nemění.
@@ -222,6 +223,11 @@ Na telefonu tyto úpravy ještě neběžely. Testů je 663.
   - Tutor dostane shrnutí zprávy v systémovém promptu a nesmí k ní nic přidávat.
 - **Evidence témat byla neúplná:** 24. 11. zpětné doplnění selhalo, o půl hodiny později zapsal témata rozbor lekce 39 a neprázdná evidence se brala jako hotová. Chybělo 27 starších lekcí a jejich oblasti se nabízely jako nové. `TopicHistoryBackfill` teď doplní každou rozebranou lekci, která v evidenci není, a příznak dokončení má nový klíč, takže po aktualizaci proběhne znovu.
 - **Přetížený server není odmítnuté nastavení (lekce 43):** server zavřel spojení s kódem 1011 „high demand“, aplikace to vzala jako odmítnuté nastavení a vypnula zkracování kontextu. Teď se jen připojí znovu.
+- **Rádio nebo cizí řeč v pozadí:** aplikace hlas nerozpoznává, řídí se hlasitostí. S puštěným rádiem proto nepoznala, že student domluvil (ticho nikdy nepřišlo), a rádio brala jako jeho řeč. `BackgroundSoundGate` si teď pamatuje, jak hlasitý student v hovoru bývá. Když po jeho domluvení zní dál něco aspoň o 10 dB tiššího, zvedne práh těsně nad to. V tiché místnosti se nemění nic, ani když student mluví o hodně tišeji než předtím.
+  - Ověřeno jen simulací se syntetickými hlasy (hovor o třech replikách, rádio o 8 až 22 dB tišší než student, bloky 40 a 80 ms). Dřív se s rádiem konec repliky nepoznal skoro nikdy. Teď od rozdílu 12 dB pokaždé, při 10 dB většinou a při 8 dB ne.
+  - Začátek hovoru s rádiem: v lekci 44 (13. 12.) rádio otevřelo řeč studenta ještě před úvodem tutora a tutor celou lekci mlčel. Než student poprvé promluví, srovnává se proto s jeho obvyklou hlasitostí (0,21 podle lekcí 39–43) a první vteřiny, než se pozná, jestli v místnosti něco zní, se jako student bere jen zřetelný hlas. Práh je na začátku asi 0,118, zvuk na pozadí v lekci 44 měl v logu nejvýš 0,089. V simulaci rádio úvod nepřerušilo od rozdílu 18 dB.
+  - Neřeší rádio hlasité jako student, rádio, které začne hrát až po chvíli ticha (do první věty studenta po něm se bere jako řeč), ani řeč přes sebe.
+  - Log lekce má každých 10 s zvuku řádek „Hlasitost za 10 s“ a při změně řádek s 📻. Podle nich se dají meze doladit na telefonu.
 - **Chat se během hovoru zase posouvá sám:** od 24. 11. se posouval, jen když byl konec po přidání zprávy blíž než 140 px, takže jedna delší replika posouvání do konce hovoru vypnula. `FollowEndScroll` teď sleduje konec, dokud student sám neposune nahoru, a znovu začne, když se ke konci vrátí.
 
 ## 🛠️ Doladění evidence témat, promptů a modelů (24. 11. 2026)
@@ -444,5 +450,6 @@ Refaktoring proběhl ve větvi `refactor/structure` ve čtyřech fázích. Sché
 20. **Detekce opakování tutora zasahuje, i když se tutor opakovat má (hotovo 17. 11.).** `repeatedTurnSimilarity` nyní zasáhne, až když se promluva tutora podobá aspoň dvěma z posledních tří promluv v historii (`minMatches = 2`), tedy až když se tutor opakuje potřetí.
 21. **Opravný přepis si z krátkých útržků vymýšlí věty (lekce 36 a 38).** Z 0,2–0,5 s zvuku (začátek repliky, klepnutí na slovo) vznikly čtyřikrát za večer celé česko-anglické věty („I went to the park, ale nevím, jestli will be open.“). Pojistka `fitsVoicedTime` je zatím zahodila, kratší výmysl by ale prošel. Prompt přepisovače upravit a ověřit na nahrávkách, ne naslepo. V lekci 42 (4. 12.) jeden kratší výmysl prošel: z 0,56 s zvuku („¿Qué?“ v živém přepisu) vzniklo „Yes, I can play tennis.“ a zůstalo v historii, kartička z něj nevznikla.
 22. **Útržek zvuku před pauzou zůstává rozpracovanou replikou.** Při klepnutí na slovo (překlad pozastaví hovor) mikrofon zachytí krátký zvuk a po obnovení se ověřuje jako replika (lekce 38). Zvážit, jestli při pauze nezahodit repliku kratší než 700 ms, kterou server ještě nedostal.
-23. **Evidence témat na telefonu (doladěno 24. 11.).** Backfill v `latest.log` z 24. 11. selhal kvůli 503 na `3.8-flash` / `3.6-flash`, takže `topic_history` byla na telefonu prázdná a plánovač chybně nabízel všechny oblasti jako nové. Od 24. 11. backfill začíná na `flash-lite` a `loadTopicPlan` při prázdné evidenci před dokončeným backfillem vrací prázdný plán. Doplnění ale 24. 11. neproběhlo, protože evidenci mezitím zapsal rozbor lekce 39; opraveno 13. 12. Zbývá ověřit na telefonu po dalším spuštění (řádek „Evidence témat doplněna“ v logu).
+23. **Evidence témat na telefonu (doladěno 24. 11.).** Backfill v `latest.log` z 24. 11. selhal kvůli 503 na `3.8-flash` / `3.6-flash`, takže `topic_history` byla na telefonu prázdná a plánovač chybně nabízel všechny oblasti jako nové. Od 24. 11. backfill začíná na `flash-lite` a `loadTopicPlan` při prázdné evidenci před dokončeným backfillem vrací prázdný plán. Doplnění ale 24. 11. neproběhlo, protože evidenci mezitím zapsal rozbor lekce 39; opraveno 13. 12. a téhož dne na telefonu doplněno (60 témat z 28 lekcí).
 24. **Režisér se ve scénáři zavrtal do drobností a opakoval rady (opraveno 24. 11.).** V lekci 38 režisér poslal 4 téměř stejné rady o policích do sklepa za sebou, protože neznal své předchozí rady ani kontext scénáře. Od 24. 11. režisér dostává `scenarioContext` i `recentWhispers` a má zakázáno opakovat obměny téže otázky.
+25. **Zvuk v pozadí na telefonu (13. 12.).** Vyzkoušet hovor s puštěným rádiem a z logu lekce zjistit, o kolik je rádio tišší než student. Mikrofon má zapnuté automatické zesílení (`autoGain`), které může rádio v pauzách zesílit a rozdíl zmenšit; pak ho zkusit vypnout a znovu ověřit prahy. Když hlasitost nebude stačit, další krok je rozpoznat hlas studenta malým modelem v telefonu.
