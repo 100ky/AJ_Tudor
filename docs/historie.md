@@ -10,6 +10,7 @@ Deník změn od nejnovější. Návod a otevřené body jsou v [`README.md`](../
 - **Připomínky nikdy nepřišly:** v manifestu chyběly přijímače naplánovaných notifikací, aplikace nežádala o povolení a čas se bral v UTC. Opraveno, na telefonu zatím nevyzkoušeno. Když telefon notifikace nepovolí, přepínač zůstane vypnutý.
 - **Výběr modelu chatu** už nenabízí Gemini 4 Carbon, Neon a 3.1 Pro, na bezplatném klíči vždy vrací 429.
 - **README** má jen návod a otevřené body, deník je tady.
+- **Jen Android:** složky iOS, macOS, Linux, Windows a web byly nepoužité šablony. Kdyby byla některá potřeba, vytvoří ji `flutter create --platforms=ios .` (a podobně).
 
 ## Nový model, tři témata před hovorem a úpravy po lekcích 39–43 (13. 12. 2026)
 

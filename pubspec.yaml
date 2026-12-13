@@ -112,7 +112,7 @@ flutter:
 
 flutter_launcher_icons:
   android: "ic_launcher"
-  ios: true
+  ios: false
   image_path: "assets/images/AJ_tudor.png"
   min_sdk_android: 21
 
