@@ -2,6 +2,40 @@
 
 Deník změn od nejnovější. Návod a otevřené body jsou v [`README.md`](../README.md), sem patří, co se měnilo a proč. Starší oddíly popisují stav v době zápisu a můžou zmiňovat kód, který už neexistuje.
 
+## Refaktor, knihovny a modely Gemini (23. 12. 2026)
+
+Na telefonu úpravy ještě neběžely. Testů je 741, před úpravami jich bylo 663.
+
+**Modely**
+
+- **Názvy modelů jsou jen v `GeminiModels`.** Služby používají řady podle úlohy (`quality`, `background`, `interactive`, `transcription`, `speech`), takže se nový model přidá a vypnutý smaže na jednom místě. Hlídá to `test/architecture_test.dart`.
+- **Gemini Helium** (vydaný 18. 12., nástupce `gemini-4-hydrogen`) je v řadě `quality` druhý za 3.8 Flash a jde vybrat pro chat. Uložená volba Hydrogen na něj přejde sama. Na bezplatném klíči rozebral krátkou vymyšlenou lekci za 20 s, s úrovní přemýšlení `medium` za 12 s, proto ji krátké úlohy posílají. Kvalitu rozboru proti 3.8 Flash jsme neporovnali.
+- **Rozhodčí kartiček** používá `gemini-decision-2` (vydaný 15. 12., stejné limity jako první verze).
+- **Hlasový model zůstává `gemini-4-live`.** Doporučený nástupce `gemini-live-1` (16. 12.) má na bezplatné úrovni jen 20 požadavků denně a 5 za minutu.
+
+**Knihovny**
+
+- Nejnovější verze mají všechny přímé závislosti kromě `xml` (7.2 potřebuje Dart 3.14), hlavní verzi změnil jen `google_fonts` (8 → 9). AGP 9.1, Kotlin 2.4 a Gradle 9.3.1 zůstaly na verzích, se kterými zakládá projekty Flutter 3.47.5.
+- `google_fonts` 9 bere `TextTheme` z balíčku `material_ui`, písmo proto stylům nastavuje `AppTheme._withAppFont`. Vzhled je stejný.
+- `pubspec.yaml` vyžaduje Dart 3.13, závislosti ho chtěly už dřív. Vygenerovaný `app_database.g.dart` má kvůli tomu jiné formátování.
+- CI používá `actions/checkout@v7` a analyzuje i `tool/`. Report Gradlu v `android/build/` už není v gitu.
+
+**Kód**
+
+- **Modely střídá jedna třída, `ModelWaterfall`.** Rozbor, překlad, výslovnost, opravný přepis a syntéza řeči měly každý vlastní smyčku a lišily se v tom, po které chybě zkusí další model. Opravilo se tím:
+  - rozbor skončil, když se spojení zaseklo na celý časový limit nebo server vrátil 502 či 504, místo aby zkusil další model,
+  - model, který neexistuje (404), zkoušel rozbor, překlad i opravný přepis při každém dotazu znovu, teď se na 12 hodin vynechá,
+  - text chyby („Chybí API klíč pro překladač“) se vrátil jako překlad a šel uložit do kartiček,
+  - model vybraný v Nastavení se používal, jen dokud některé úloze neodpověděl jiný. Krátké úlohy totiž začínají modelem, který naposledy odpověděl, a ten byl společný pro všechny: po radě režiséra šel chat i dril na flash-lite. Teď si ho každá řada pamatuje zvlášť.
+- **Okno překladu slova:** stav a akce má `WordTranslationController`, hledání a rozšiřování fráze `PhraseSelection`. Opravené chyby:
+  - „Vrátit“ smazalo i kartičku, která existovala už dřív, a s ní postup učení. Okno teď napíše „Tuhle kartičku už máš“ a nic nesmaže.
+  - Když se nová fráze nepřeložila, „+ Uložit“ k ní uložilo předchozí překlad.
+  - Rozšíření fráze našlo slovo i uvnitř jiného („is“ v „This“) a u opakovaného slova vzalo první výskyt místo klepnutého.
+  - Při rozšíření uložené fráze se její kartička smazala dřív, než byl nový překlad hotový.
+  - Hovor zůstal pozastavený, když bublina s klepnutým slovem mezitím zmizela.
+- **Gemini Live:** zprávy pro server a čtení jeho odpovědí jsou v `live_protocol.dart` (čistý Dart), `GeminiLiveClient` řídí jen spojení. Chování se nezměnilo. Test promptů posílá stejné nastavení jako aplikace, dřív měl vlastní kopii.
+- **Databáze (schéma 6):** doplnění sloupců a oprava kartiček proběhnou jednou při převodu ze starší verze, dřív běžely při každém startu. Chybějící sloupce se poznají z definice tabulek, dosud se vypisovaly ručně a `memory_briefing` mezi nimi chyběl. Kartička se kontroluje a ukládá v jedné transakci, takže stejné slovo uložené dvakrát naráz nevytvoří duplikát.
+
 ## Úklid projektu (13. 12. 2026)
 
 - **Bubliny v chatu:** `ChatBubble` a `SmartChatBubble` jsou jedna bublina. Opravy do chytré bubliny nikdo neposílal, takže karta oprav se nikdy neukázala. Zmizela i s přepínačem „Chytré bubliny“, tlačítko na přehrání zprávy tutora zůstalo. Opravy s tlačítkem do kartiček jsou v detailu lekce.

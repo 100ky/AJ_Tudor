@@ -8,7 +8,11 @@ Tato složka obsahuje komplexní sadu automatizovaných unit, widget a integrač
 
 ```
 test/
+├── helpers/
+│   └── fake_gemini.dart                          # Falešné REST jádro, API klíč, odpovědi a chyby Gemini pro ostatní testy
 ├── core/                                         # Testy jádra aplikace a utilit
+│   ├── config/
+│   │   └── model_setting_test.dart               # Model pro chat: uložená volba, nástupce modelu, který z nabídky zmizel, řady modelů k sobě sedí
 │   ├── result_test.dart                          # Typ Result<T> a zpracování chyb
 │   ├── utils/
 │   │   └── logger_test.dart                      # Log lekce (bez šumu, přežije restart), mazání starých logů, API klíč se do logu nedostane
@@ -16,7 +20,7 @@ test/
 │       └── glass_container_test.dart             # Povrch karty (plná výplň bez rozmazání, rozměry, okraj, gradient)
 ├── data/                                         # Testy datové vrstvy a repozitářů
 │   ├── database/
-│   │   └── app_database_test.dart                # Opravy při otevření DB (deduplikace kartiček po restartu)
+│   │   └── app_database_test.dart                # Převod databáze ze starších verzí: schéma z července 2026, databáze z telefonu (schéma 5), přerušený převod, jednorázová oprava kartiček
 │   ├── models/
 │   │   ├── progress_trends_test.dart             # Co se zlepšuje: chyby podle druhu (průměr i počty), podíl řeči, gramatický cíl lekce
 │   │   ├── skill_profile_test.dart               # Profil dovedností: chyby na 100 slov, slova na chybu, historie pro graf, lepší/stejně/horší
@@ -25,7 +29,7 @@ test/
 │       ├── session_repository_test.dart          # Lekce, transkripty, chyby, nahlášené problémy, kaskádový delete
 │       ├── profile_repository_test.dart          # Paměť, slovní zásoba, chyby, fakta „O mně“, připravené téma
 │       ├── scenario_repository_test.dart         # Scénáře (náhrada, vlastní scénář, použití)
-│       ├── flashcard_repository_test.dart        # Kartičky: duplicity, SRS hodnocení, statistiky, heuristiky
+│       ├── flashcard_repository_test.dart        # Kartičky: duplicity (i při současném uložení), SRS hodnocení, statistiky, heuristiky
 │       └── topic_history_repository_test.dart    # Evidence témat: uložení, náhrada při opakovaném rozboru, smazání
 ├── features/                                     # Testy obrazovek a modulů aplikace
 │   ├── skeleton/
@@ -33,6 +37,8 @@ test/
 │   ├── conversation/
 │   │   ├── conversation_screen_test.dart         # Gramatická cvičebna a interaktivní dril
 │   │   ├── grammar_drill_controller_test.dart    # Controller drilu (výběr chyb, start, odeslání, reset)
+│   │   ├── phrase_selection_test.dart            # Fráze v okně překladu: celá slova, klepnutý výskyt, rozšíření do stran
+│   │   ├── word_translation_controller_test.dart # Okno překladu: chyba a opakování, uložení, přesun a vrácení kartičky
 │   │   ├── voice_tutor_screen_test.dart          # Hlasový tutor (výběr druhu hovoru včetně Lekce, nabídka témat, průběh lekce, transkript, posouvání chatu, volání, audio)
 │   │   └── widgets/
 │   │       ├── fluid_voice_wave_test.dart        # Vykreslování audio křivky (waveform, plynulé animace)
@@ -40,7 +46,7 @@ test/
 │   │       ├── chat_bubble_test.dart             # Konverzační bublina (uživatel vs tutor, clipboard, přehrání zprávy tutora)
 │   │       ├── interactive_tutor_text_test.dart  # Klepnutí, výběr fráze podržením, scroll přes text, čeština
 │   │       ├── tutor_text_tokens_test.dart       # Dělení textu na slova, tučný text, které slovo je česky
-│   │       └── word_translation_sheet_test.dart  # Bottom sheet kontextového překladu a rozšiřování frází
+│   │       └── word_translation_sheet_test.dart  # Okno překladu: zobrazení, rozšíření fráze, uložení, pozastavení a obnovení hovoru
 │   ├── history/
 │   │   └── session_detail_controller_test.dart   # Chat nad lekcí (kontext posledních 10 replik), nahlášení problému, mazání lekce
 │   ├── progress/
@@ -58,6 +64,7 @@ test/
 │       ├── settings_screen_test.dart             # Nastavení API klíče, připomínky a povolení notifikací (vzhled je jen tmavý)
 │       └── settings_screen_layout_test.dart      # Responzivita a prvky v nastavení
 ├── tool/
+│   ├── prompt_eval_common_test.dart             # Limit požadavků testu promptu, modely rozhodčího a vyčerpaný denní limit
 │   └── prompt_eval_checks_test.dart             # Automatické kontroly testu promptu tutora (otázky, opravy, odbočení, opakování)
 ├── services/                                     # Testy aplikačních služeb a agentů
 │   ├── agents/
@@ -79,8 +86,11 @@ test/
 │   │   ├── lesson_card_judge_test.dart           # Rozhodčí kartiček v lekci (odpověď modelu, chyby, bez klíče)
 │   │   └── flashcard_generation_service_test.dart # Kartičky z chyb, migrace starých zadání, překlad
 │   ├── gemini/
-│   │   ├── gemini_live_client_test.dart          # Spotřeba tokenů na konci tahu, vynucený reconnect, další řeč až po potvrzení konce předchozí, souvislý hovor (token a komprese v nastavení spojení, navázání po výpadku, server ještě drží staré spojení, odmítnutí serverem, přetížený server)
-│   │   ├── gemini_rest_core_test.dart            # Pořadí modelů, eskalovaný cooldown při přetížení, denní a minutový limit, třídění chyb, dekódování JSON, API klíč v hlavičce místo adresy
+│   │   ├── gemini_batch_client_test.dart         # Tvar dotazu, záložní modely, krátká a dlouhá úloha, bez sítě, zaseknuté spojení, klienti podle úlohy
+│   │   ├── gemini_live_client_test.dart          # Zprávy pro server i ze serveru, spotřeba tokenů na konci tahu, vynucený reconnect, další řeč až po potvrzení konce předchozí, souvislý hovor (token a komprese v nastavení spojení, navázání po výpadku, server ještě drží staré spojení, odmítnutí serverem, přetížený server)
+│   │   ├── gemini_rest_core_test.dart            # Třídění chyb, dekódování JSON, API klíč v hlavičce místo adresy
+│   │   ├── live_protocol_test.dart               # Čtení zpráv Gemini Live (pořadí událostí, chyby, neznámá pole), nastavení spojení
+│   │   ├── model_waterfall_test.dart             # Střídání modelů: další model po chybě, bez sítě, odmítnutý klíč, rostoucí cooldown, denní a minutový limit
 │   │   └── speech_transcription_service_test.dart # Opravný přepis (WAV, kontext tutora, ticho, záložní modely)
 │   ├── notifications/
 │   │   └── notification_service_test.dart        # Čas připomínky v místním pásmu a při změně času, přijímače v manifestu
@@ -101,7 +111,7 @@ test/
 │   ├── gemini_tts_service_test.dart              # Gemini TTS, audio cache, zvuk z WAV odpovědi (bez hlavičky a C2PA)
 │   ├── pronunciation_service_test.dart           # Analýza výslovnosti, záložní modely (po přetížení všech se zkusí znovu všechny)
 │   └── translation_service_test.dart             # Překladový servis a disková cache
-├── architecture_test.dart                        # Pravidla struktury z README: směr závislostí, délka souborů, jediná místa s Dio, klíč mimo adresu, prompty bez Flutteru
+├── architecture_test.dart                        # Pravidla struktury z README: směr závislostí, délka souborů, názvy modelů na jednom místě, jediná místa s Dio, klíč mimo adresu, prompty bez Flutteru
 └── README.md                                     # Tento průvodce testováním
 ```
 

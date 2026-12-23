@@ -24,7 +24,7 @@ lib/
 ├── main.dart, app.dart    # Vstupní bod a kořenový widget
 ├── core/                  # Sdílené jádro – nezávisí na žádné jiné části aplikace
 │   ├── config/            # Nastavení aplikace a API klíč (Riverpod providery nad SharedPreferences)
-│   ├── constants/         # Názvy modelů Gemini
+│   ├── constants/         # Názvy modelů Gemini a jejich řady podle úlohy (GeminiModels)
 │   ├── error/             # Typy chyb (Failure)
 │   ├── utils/             # Logger, Result, české tvary podle počtu (czechPlural)
 │   ├── widgets/           # Prvky vzhledu: povrch karty (GlassContainer), skupina řádků a nadpisy (GroupedSection), přepínač (PillTabs), malý graf (Sparkline)
@@ -35,7 +35,7 @@ lib/
 │   ├── repositories/      # Repozitáře: lekce, profil studenta, scénáře, kartičky, evidence témat
 │   └── data_providers.dart  # Providery databáze, repozitářů a datových streamů
 ├── features/              # Obrazovky dle domény: obrazovka skládá layout, části jsou ve widgets/, akce v *_controller.dart
-│   ├── conversation/      # Hlasový tutor, gramatický dril (GrammarDrillController), chat bubliny, překlad slov
+│   ├── conversation/      # Hlasový tutor, gramatický dril (GrammarDrillController), chat bubliny, překlad slov (WordTranslationController)
 │   ├── flashcards/        # Smart Flashcards: FlashcardsController, průběh opakování (ReviewSession), výslovnost, napsaná odpověď (TypedAnswer)
 │   ├── history/           # Historie lekcí a detail lekce (SessionDetailController)
 │   ├── progress/          # Statistiky, grafy, přehled chyb a slovíček
@@ -46,7 +46,7 @@ lib/
     │   └── voice_tutor/   # Části hlasového tutora: detekce řeči (VAD), časovače, metriky, analýza přepisu
     ├── audio/             # Nahrávání mikrofonu (record) a přehrávání (flutter_pcm_sound)
     ├── flashcards/        # Tvorba kartiček pomocí AI (z chyb studenta, překlad zadání, vysvětlení výrazů)
-    ├── gemini/            # Gemini Live (WebSocket), společné REST jádro a služby (batch, TTS, výslovnost, překlad)
+    ├── gemini/            # Gemini Live (spojení GeminiLiveClient, zprávy live_protocol.dart), společné REST jádro, střídání modelů (ModelWaterfall) a služby (batch, TTS, výslovnost, překlad, opravný přepis)
     ├── notifications/     # Denní připomínky (místní notifikace)
     ├── prompt/            # Všechny prompty: SystemPromptBuilder (agenti), LiveTutorPrompts (pokyny během hovoru), TaskPrompts (krátké úlohy)
     ├── system/            # Wakelock, záloha databáze
@@ -60,7 +60,8 @@ lib/
 - Soubor obrazovky jen skládá layout. Větší části patří do `widgets/`, akce do `*_controller.dart`.
 - Provider služby leží ve stejném souboru nebo složce jako služba. Providery databáze, repozitářů a datových streamů jsou v `data/data_providers.dart`.
 - Texty promptů jsou jen v `services/prompt/`.
-- Volání Gemini REST API jdou přes `GeminiRestCore` (`services/gemini/gemini_rest_core.dart`). Jádro střídá modely, dává přetížené modely na cooldown a třídí chyby. Vlastní `Dio` jinde nevytvářejte. Výjimkou je `NewsFeedService`: zprávy stahuje z cizích webů a společný klient by jim poslal API klíč. API klíč posílá v hlavičce `x-goog-api-key`, do adresy požadavku nepatří (adresa se dostává do textu výjimek a tím do logu).
+- Názvy modelů Gemini patří jen do `core/constants/gemini_models.dart`. Služba si vezme řadu podle úlohy (`GeminiModels.quality`, `background`, `interactive`…): první model je hlavní, další jsou záložní.
+- Volání Gemini REST API jdou přes `GeminiRestCore` (`services/gemini/gemini_rest_core.dart`), které třídí chyby. Modely střídá a přetížené dočasně vynechává `ModelWaterfall` (`services/gemini/model_waterfall.dart`), vlastní smyčku přes modely služba nemá. Vlastní `Dio` jinde nevytvářejte. Výjimkou je `NewsFeedService`: zprávy stahuje z cizích webů a společný klient by jim poslal API klíč. API klíč posílá v hlavičce `x-goog-api-key`, do adresy požadavku nepatří (adresa se dostává do textu výjimek a tím do logu).
 - Bezplatná úroveň má u `gemini-3.8-flash` a `gemini-3.6-flash` jen 20 požadavků denně, u flash-lite modelů 500 a u `gemini-3.8-flash-tts` 10. Často volané úlohy (režisér, překlad slov, výslovnost) proto začínají flash-lite modely a 3.8 Flash zůstává pro rozbor po lekci, přípravu témat a scénáře. Opravný přepis běží u každé repliky studenta, proto taky začíná flash-lite a 3.6 Flash je až poslední záloha (dřív začínal 3.6 Flash a jedna lekce spotřebovala celý jeho denní limit). Vyčerpaný denní limit (odpověď 429 s `PerDay`) vyřadí model ve všech službách až do obnovy kvóty (půlnoc pacifického času, u nás 9:00), minutový limit na minutu.
 - Soubor v `lib/` by neměl mít víc než zhruba 600 řádků. Výjimkou je generovaný `app_database.g.dart` a `system_prompt_builder.dart`.
 
@@ -76,7 +77,7 @@ lib/
 ## 🚀 Jak aplikaci spustit
 
 ### 1. Požadavky
-- [Flutter SDK](https://docs.flutter.dev/get-started/install) s Dartem 3.12.2 nebo novějším (ověřeno na Flutteru 3.47.5 s Dartem 3.13.4)
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) 3.47 nebo novější s Dartem 3.13 (ověřeno na Flutteru 3.47.5 s Dartem 3.13.4)
 - Android Studio / VS Code s Flutter rozšířením. V Android Studiu nastavte cestu k Flutter SDK (např. `C:\flutter`) v *Settings → Languages & Frameworks → Flutter*.
 - Android zařízení (fyzické zařízení je doporučeno pro testování mikrofonu a zvuku)
 - **Google Gemini API klíč** (z [Google AI Studio](https://aistudio.google.com/))
@@ -88,7 +89,7 @@ flutter pub get
 ```
 
 ### 3. Generování kódu (Drift)
-Pokud měníte databázové tabulky:
+Pokud měníte databázové tabulky, zvyšte `schemaVersion` v `data/database/app_database.dart` a vygenerujte kód. Chybějící tabulky a sloupce se v telefonu doplní při prvním otevření samy, jiné změny přidejte do `_upgrade` a otestujte v `test/data/database/app_database_test.dart`.
 ```bash
 dart run build_runner build --delete-conflicting-outputs
 ```
@@ -135,11 +136,11 @@ Po prvním spuštění přejděte na záložku **Profil** (Nastavení) a vložte
 Před každým commitem spusťte:
 
 ```bash
-dart analyze lib test   # statická analýza
-flutter test            # všechny testy, podrobnosti v test/README.md
+dart analyze lib test tool   # statická analýza
+flutter test                 # všechny testy, podrobnosti v test/README.md
 ```
 
-Pravidla struktury (směr závislostí, délka souborů, kde smí vzniknout `Dio`, API klíč mimo adresu požadavku) hlídá `test/architecture_test.dart`, takže běží s ostatními testy. Soubory, které limit délky překračují s vědomím, má test vyjmenované v `knownOversized`.
+Pravidla struktury (směr závislostí, délka souborů, názvy modelů na jednom místě, kde smí vzniknout `Dio`, API klíč mimo adresu požadavku) hlídá `test/architecture_test.dart`, takže běží s ostatními testy. Soubory, které limit délky překračují s vědomím, má test vyjmenované v `knownOversized`.
 
 Stejné kontroly pouští při každém pushi GitHub Actions (`.github/workflows/ci.yml`). Testy nevolají Gemini, takže kvótu API nespotřebují.
 
@@ -156,6 +157,16 @@ Největší soubory (hranice je zhruba 600 řádků):
 ```bash
 find lib -name "*.dart" ! -name "*.g.dart" -exec wc -l {} + | sort -rn | head
 ```
+
+### Aktualizace modelů a knihoven
+
+**Modely Gemini** se mění každých pár týdnů:
+
+1. Projděte [novinky](https://aistudio.google.com/docs/changelog), [data vypnutí](https://aistudio.google.com/docs/deprecations) a [limity bezplatné úrovně](https://aistudio.google.com/docs/rate-limits). Skutečné limity klíče ukazuje AI Studio na stránce *Rate Limit*.
+2. Upravte řady v `core/constants/gemini_models.dart` a datum kontroly v hlavičce souboru. Model, který zmizel z výběru pro chat, přidejte s nástupcem do `chatModelSuccessors`.
+3. Nový hlavní model nejdřív porovnejte s dosavadním. Placený model vrátí na bezplatném klíči 429 s `limit: 0`.
+
+**Knihovny:** `flutter pub outdated` ukáže, co je nové, `flutter pub upgrade --major-versions` to nainstaluje. Po nové verzi `drift` vygenerujte kód (viz výše). Nakonec spusťte obě kontroly a `flutter build apk --debug`, chyby v nativní části testy neodhalí.
 
 ### Test promptu tutora
 
@@ -181,7 +192,8 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 - [ ] Hlasová lekce: tutor odpoví hned po domluvení, pauza uprostřed věty a dokončení věty po obnovení, věta v češtině má v historii český přepis
 - [ ] Nahlášení problému v detailu lekce (tlačítkem i dlouhým stiskem repliky)
 - [ ] Hlasová lekce: věta se dvěma chybami (tutor je opraví postupně, vždy jednu), tutor se neutíná uprostřed věty
-- [ ] Překlad slova (klepnutí) a fráze (podržení a tažení), uložení do kartiček tlačítkem
+- [ ] První spuštění po aktualizaci na schéma 6 (předtím si udělejte zálohu): historie lekcí, kartičky i profil zůstaly
+- [ ] Překlad slova (klepnutí) a fráze (podržení a tažení), rozšíření fráze o sousední slovo, uložení do kartiček tlačítkem. U slova, které kartičku už má, je „Tuhle kartičku už máš“
 - [ ] Hovor s puštěným rádiem v místnosti: tutor odpoví i bez úplného ticha a na rádio nereaguje, v logu lekce je řádek s 📻
 - [ ] Připravené téma: před hovorem jsou v nabídce tři témata (z minula, náhodné, ze zpráv), hovor začne vybraným, „Jiná zpráva“ dá jinou zprávu a o zprávě tutor netvrdí nic, co v ní není
 - [ ] Scroll přes text tutora v drilu i v hlasové lekci, česká slova nejdou označit
@@ -214,23 +226,27 @@ Historie úprav včetně hotových bodů a podrobností z rozborů lekcí je v [
 
 **Kód**
 1. **Rozdělit `voice_tutor_agent.dart` (přes 2300 řádků).** Hovor řídí tucet příznaků (`_activityOpen`, `_awaitingResponse`, `_reconnectPending`, `_openerDue`…) vedle stavu na displeji a velká část oprav jsou souběhy mezi nimi. Vytáhnout řízení tahů do stavového automatu v čistém Dartu (události dovnitř, akce ven, bez Riverpodu a bez hodin) a do `services/agents/voice_tutor/` vyčlenit spuštění a ukončení lekce a zpracování zvuku z mikrofonu. Log lekce obsahuje čas i všechny události, takže by šel převést na vstup automatu a nahlášená lekce by se stala regresním testem. Dělat až po úspěšném ručním testu.
-2. **Další soubory nad 600 řádků,** až se na nich bude pracovat: `word_translation_sheet.dart` (stav do controlleru, `build` na menší widgety) a `gemini_live_client.dart` (zpracování zpráv ze serveru do samostatného parseru).
-3. **Migrace databáze.** Opravy schématu a deduplikace kartiček v `beforeOpen` (`data/database/app_database.dart`) běží při každém startu. Přesunout je do `onUpgrade` a přidat test migrace na starší databázi.
-4. **Release build pro denní používání.** Log do souboru a řádky `[VAD]` a `[DEBUG]` jsou vázané na `kDebugMode`, proto na telefonu běží pomalejší ladicí verze. Log by šel zapínat nastavením a sdílet z detailu lekce.
-5. **CI** (`.github/workflows/ci.yml`): ověřit první běh na GitHubu.
-6. **Drobnosti:** cooldown modelů nepřežije restart aplikace. Adresa spojení s Gemini Live má klíč v parametru `key=` (v logu je maskovaný), dokumentace neříká, jestli server přijme hlavičku.
+2. **Přechod na Flutter 3.50** (Dart 3.14). Material je v něm samostatný balíček `material_ui` a `package:flutter/material.dart`, který importuje asi 80 souborů, je zastaralý. Přepsat importy najednou s novým SDK, pak půjde `xml` 7.2 a zmizí `AppTheme._withAppFont`. Verzi Flutteru změnit i v CI.
+3. **Release build pro denní používání.** Log do souboru a řádky `[VAD]` a `[DEBUG]` jsou vázané na `kDebugMode`, proto na telefonu běží pomalejší ladicí verze. Log by šel zapínat nastavením a sdílet z detailu lekce.
+4. **CI** (`.github/workflows/ci.yml`): ověřit první běh na GitHubu.
+5. **Drobnosti:** cooldown modelů nepřežije restart aplikace. Adresa spojení s Gemini Live má klíč v parametru `key=` (v logu je maskovaný), dokumentace neříká, jestli server přijme hlavičku.
+
+**Modely**
+
+6. **Gemini Helium jako hlavní model rozboru:** porovnat s 3.8 Flash na několika starších lekcích (kvalita, doba, denní limit). Zatím je první záložní.
+7. **`gemini-3.1-flash-lite` se vypne 7. 5. 2027.** Do té doby najít další záložní flash-lite model, jinak zbude pro časté úlohy jediný.
 
 **Hovor a prompty**
 
-7. **Zvuk v pozadí:** vyzkoušet hovor s puštěným rádiem a z logu zjistit, o kolik je tišší než student. Mikrofon má zapnuté automatické zesílení (`autoGain`), které může rádio v pauzách zesílit; pak ho zkusit vypnout a znovu ověřit prahy.
-8. **Prompty po lekci 45 nejsou ověřené testem promptů.** Porovnat na `private/lekce45_cases.json`, `private/lekce45_director_cases.json` a na běžné sadě (výchozí běh je potřeba nový, starý je z `gemini-3.8-live`). Testem neprošel ani pokyn `LiveTutorPrompts.answerAfterResume`.
-9. **Opravný přepis si z krátkých útržků vymýšlí věty** (lekce 36, 38 a 42). Pojistka `fitsVoicedTime` zahodí delší výmysly, kratší projdou. Prompt přepisovače upravit a ověřit na nahrávkách.
-10. **Útržek zvuku před pauzou zůstává rozpracovanou replikou** (lekce 38). Zvážit, jestli při pauze nezahodit repliku kratší než 700 ms, kterou server ještě nedostal.
-11. **Obnova spojení při 25 tisících tokenech** je se souvislým hovorem nejspíš zbytečná, v lekci 33 se k hranici nepřiblížil. Zvážit zrušení.
-12. **Zaseknutí modelu na serveru:** model po replice přestane odpovídat, aplikace spojení obnoví. Příčina je nejspíš v Gemini Live (lekce 17 a 18).
-13. **Tutor občas pochválí špatně zopakovanou opravu** („I will call.“ místo „I will code.“ → „Exactly!“). Nejspíš studenta špatně slyší.
-14. **Detekce krátkých odpovědí** je od 17. 11. opravená, chování v hovoru zbývá ověřit.
+8. **Zvuk v pozadí:** vyzkoušet hovor s puštěným rádiem a z logu zjistit, o kolik je tišší než student. Mikrofon má zapnuté automatické zesílení (`autoGain`), které může rádio v pauzách zesílit; pak ho zkusit vypnout a znovu ověřit prahy.
+9. **Prompty po lekci 45 nejsou ověřené testem promptů.** Porovnat na `private/lekce45_cases.json`, `private/lekce45_director_cases.json` a na běžné sadě (výchozí běh je potřeba nový, starý je z `gemini-3.8-live`). Testem neprošel ani pokyn `LiveTutorPrompts.answerAfterResume`.
+10. **Opravný přepis si z krátkých útržků vymýšlí věty** (lekce 36, 38 a 42). Pojistka `fitsVoicedTime` zahodí delší výmysly, kratší projdou. Na nahrávkách porovnat upravený prompt a model `gemini-transcribe-1`, který je jen na přepis (bezplatně 300 požadavků denně).
+11. **Útržek zvuku před pauzou zůstává rozpracovanou replikou** (lekce 38). Zvážit, jestli při pauze nezahodit repliku kratší než 700 ms, kterou server ještě nedostal.
+12. **Obnova spojení při 25 tisících tokenech** je se souvislým hovorem nejspíš zbytečná, v lekci 33 se k hranici nepřiblížil. Zvážit zrušení.
+13. **Zaseknutí modelu na serveru:** model po replice přestane odpovídat, aplikace spojení obnoví. Příčina je nejspíš v Gemini Live (lekce 17 a 18).
+14. **Tutor občas pochválí špatně zopakovanou opravu** („I will call.“ místo „I will code.“ → „Exactly!“). Nejspíš studenta špatně slyší.
+15. **Detekce krátkých odpovědí** je od 17. 11. opravená, chování v hovoru zbývá ověřit.
 
 **Data**
 
-15. **Kartičky smazané chybnou deduplikací (do října 2026) se samy nevrátí.** Jejich chyby mají dál příznak `in_flashcard`. Vynulování by vrátilo i chyby vyřazené záměrně, proto zatím neproběhlo.
+16. **Kartičky smazané chybnou deduplikací (do října 2026) se samy nevrátí.** Jejich chyby mají dál příznak `in_flashcard`. Vynulování by vrátilo i chyby vyřazené záměrně, proto zatím neproběhlo.
