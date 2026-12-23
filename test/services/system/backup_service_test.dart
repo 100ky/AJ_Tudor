@@ -146,6 +146,26 @@ void main() {
       expect(topicIn(backup), 'lesson from the backup');
     });
 
+    test('a backup from an older version keeps its schema version, so the next start upgrades it', () async {
+      int schemaVersion(File file, [int? set]) {
+        final database = sqlite3.open(file.path);
+        try {
+          if (set != null) database.userVersion = set;
+          return database.userVersion;
+        } finally {
+          database.close();
+        }
+      }
+
+      final backup = createDatabase('backup.sqlite', 'lesson from July');
+      schemaVersion(backup, 1);
+      schemaVersion(dbFile, 6);
+
+      expect(await container.read(backupServiceProvider).restoreFrom(backup), isTrue);
+
+      expect(schemaVersion(dbFile), 1);
+    });
+
     test('a connection that stays open during the restore reads the restored data', () async {
       // Obrazovky si databázi po zavření hned otevřou znovu. Dřív se soubor smazal
       // a nahradil pod otevřeným spojením, které pak dál četlo i zapisovalo do smazaného.

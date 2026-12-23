@@ -158,8 +158,8 @@ class BackupService {
       await _copyDatabase(from: incoming, to: dbFile);
       L.i('Databáze má obsah zálohy.');
 
-      // Nové spojení: při otevření proběhnou opravy schématu (záloha může být ze starší
-      // verze aplikace) a obrazovky si načtou nová data; příznak backfillu vyčistíme,
+      // Nové spojení: zálohu ze starší verze aplikace při otevření převede na aktuální schéma
+      // (AppDatabase.migration) a obrazovky si načtou nová data. Příznak backfillu vyčistíme,
       // aby se prázdná evidence témat ze starší zálohy znovu doplnila.
       _ref.invalidate(databaseProvider);
       try {
