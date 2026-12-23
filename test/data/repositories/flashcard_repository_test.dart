@@ -57,6 +57,19 @@ void main() {
       );
       expect(res3.isSuccess, true);
       expect(res3.getOrThrow(), firstCardId);
+      expect(await repo.getAllFlashcards(), hasLength(1));
+    });
+
+    test('the same card saved twice at once is created only once', () async {
+      // Student uloží slovo ve chvíli, kdy ho ukládá i rozbor lekce. Dřív obě kontroly
+      // proběhly před prvním zápisem a duplikát smazal až další start aplikace.
+      final ids = await Future.wait([
+        for (final backText in ['grass', 'Grass', 'grass '])
+          repo.addFlashcard(frontText: 'tráva', backText: backText, explanation: ''),
+      ]);
+
+      expect(ids.map((id) => id.getOrThrow()).toSet(), hasLength(1));
+      expect(await repo.getAllFlashcards(), hasLength(1));
 
       // Total cards in database should still be 1
       final allCards = await repo.getAllFlashcards();

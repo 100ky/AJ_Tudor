@@ -16,8 +16,6 @@ void main() {
   const knownOversized = {
     'services/prompt/system_prompt_builder.dart': 'výjimka z pravidla: texty promptů',
     'services/agents/voice_tutor_agent.dart': 'čeká na vyčlenění řízení tahů (bod 1)',
-    'features/conversation/widgets/word_translation_sheet.dart': 'čeká na controller a menší widgety (bod 2)',
-    'services/gemini/gemini_live_client.dart': 'čeká na samostatný parser zpráv (bod 2)',
   };
 
   final importPattern = RegExp(r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''', multiLine: true);
@@ -105,6 +103,7 @@ void main() {
     final queue = [
       'services/prompt/system_prompt_builder.dart',
       'services/prompt/live_tutor_prompts.dart',
+      'services/gemini/live_protocol.dart',
       'core/constants/gemini_models.dart',
     ];
     while (queue.isNotEmpty) {
@@ -120,6 +119,27 @@ void main() {
     }
     expect(seen.length, greaterThan(5));
     expect(found, isEmpty);
+  });
+
+  test('model names are written only in GeminiModels, the services use the lists by task', () {
+    // Google modely mění každých pár týdnů: změna má stačit na jednom místě
+    const modelsFile = 'core/constants/gemini_models.dart';
+    final singleModels = RegExp(r"static const String (\w+) = 'gemini-")
+        .allMatches(File('lib/$modelsFile').readAsStringSync())
+        .map((match) => match.group(1)!)
+        .toSet()
+      // Na tyhle úlohy je jediný model a jeho konstanta se jmenuje podle úlohy
+      ..removeAll({'decision', 'defaultLiveModel'});
+    expect(singleModels, hasLength(greaterThan(5)));
+
+    final modelName = RegExp('gemini-[a-z0-9]|GeminiModels\\.(?:${singleModels.join('|')})\\b');
+    final violations = [
+      for (final file in sources)
+        if (libPath(file) != modelsFile)
+          for (final match in modelName.allMatches(file.readAsStringSync()))
+            '${libPath(file)}: ${match.group(0)}',
+    ];
+    expect(violations, isEmpty, reason: 'model patří do řady podle úlohy v GeminiModels');
   });
 
   test('only GeminiRestCore and the news feeds create a Dio client', () {

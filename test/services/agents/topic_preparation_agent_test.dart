@@ -61,7 +61,7 @@ void main() {
         sessionRepositoryProvider.overrideWithValue(repo),
         databaseProvider.overrideWithValue(db),
         geminiBatchClientProvider.overrideWithValue(mockGemini),
-        geminiNewsTopicClientProvider.overrideWithValue(newsGemini),
+        geminiBackgroundClientProvider.overrideWithValue(newsGemini),
         newsFeedServiceProvider.overrideWithValue(newsFeed),
         sharedPreferencesProvider.overrideWithValue(prefs),
       ],

@@ -1,6 +1,6 @@
 import '../../core/utils/logger.dart';
 
-/// Zkušební „souvislý hovor“ pro Gemini Live.
+/// Souvislý hovor pro Gemini Live (přepínač v nastavení, výchozí zapnuto).
 ///
 /// Zapnutý hovor požádá server o token pro navázání na stejný hovor (`sessionResumption`)
 /// a o průběžné zkracování kontextu (`contextWindowCompression`). Když pak spojení spadne,

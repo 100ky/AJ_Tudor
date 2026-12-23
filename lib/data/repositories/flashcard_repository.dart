@@ -17,6 +17,9 @@ class FlashcardRepository {
   /// Vloží novou kartičku do databáze (např. z překladu slova nebo analýzy chyb).
   /// Pokud kartička se stejným backText nebo errorLogId již existuje, přeskočí vytvoření
   /// a vrátí ID existující kartičky (zachování SRS pokroku).
+  ///
+  /// Kontrola i zápis běží v jedné transakci, takže stejná kartička nevznikne dvakrát, ani když
+  /// ji naráz ukládá student a rozbor lekce.
   Future<Result<int>> addFlashcard({
     required String frontText,
     required String backText,
@@ -26,78 +29,72 @@ class FlashcardRepository {
     int? errorLogId,
   }) async {
     try {
-      // ── Kontrola duplicit ─────────────────────────────────────────────
-      // Pokud kartička se stejným errorLogId nebo backText už existuje,
-      // nevytváříme duplikát (zachováme SRS pokrok stávající kartičky).
-      if (errorLogId != null) {
-        final existingByError = await (_db.select(_db.flashcards)
-              ..where((t) => t.errorLogId.equals(errorLogId))
-              ..limit(1))
-            .getSingleOrNull();
-        if (existingByError != null) {
-          L.i('Kartička pro errorLogId=$errorLogId již existuje (#${existingByError.id}), přeskakuji.');
-          return Result.success(existingByError.id);
+      final id = await _db.transaction(() async {
+        // Existující kartička má svůj postup učení, duplikát by začínal od nuly
+        final existing = await _cardForError(errorLogId) ?? await findSameCard(backText);
+        if (existing != null) {
+          L.i('Kartička "$backText" už existuje jako #${existing.id} "${existing.backText}", přeskakuji.');
+          return existing.id;
         }
-      }
 
-      final existingByText = await (_db.select(_db.flashcards)
-            ..where((t) => t.backText.lower().equals(backText.trim().toLowerCase()))
-            ..limit(1))
-          .getSingleOrNull();
-      if (existingByText != null) {
-        L.i('Kartička s backText="$backText" již existuje (#${existingByText.id}), přeskakuji.');
-        return Result.success(existingByText.id);
-      }
-
-      // Skoro stejná kartička jen s jiným tvarem slova (winterize vedle winterized)
-      final key = cardTextKey(backText);
-      if (key.isNotEmpty) {
-        for (final card in await _db.select(_db.flashcards).get()) {
-          if (cardTextKey(card.backText) == key) {
-            L.i('Kartička "$backText" je skoro stejná jako #${card.id} "${card.backText}", přeskakuji.');
-            return Result.success(card.id);
-          }
-        }
-      }
-      // ── Konec kontroly duplicit ────────────────────────────────────────
-
-      final now = DateTime.now();
-      final id = await _db.into(_db.flashcards).insert(
-            FlashcardsCompanion.insert(
-              frontText: frontText,
-              backText: backText,
-              explanation: explanation,
-              errorType: Value(errorType),
-              sourceSentence: Value(sourceSentence),
-              errorLogId: Value(errorLogId),
-              nextReviewAt: now, // Ihned připraveno k prvnímu procvičení
-              createdAt: now,
-            ),
-          );
-      L.i('Kartička #$id úspěšně vytvořena: "$frontText" -> "$backText"');
-
-      // 1. Označíme odpovídající error_log jako zařazený do kartičky
-      if (errorLogId != null) {
-        await (_db.update(_db.errorLogs)..where((t) => t.id.equals(errorLogId)))
-            .write(const ErrorLogsCompanion(inFlashcard: Value(true)));
-      }
-
-      // 2. Označíme odpovídající věty v transkriptech a logu chyb
-      if (sourceSentence != null && sourceSentence.trim().isNotEmpty) {
-        final cleanSentence = sourceSentence.trim();
-        await (_db.update(_db.transcripts)
-              ..where((t) => t.content.like('%$cleanSentence%')))
-            .write(const TranscriptsCompanion(inFlashcard: Value(true)));
-        await (_db.update(_db.errorLogs)
-              ..where((t) => t.userSaid.equals(cleanSentence)))
-            .write(const ErrorLogsCompanion(inFlashcard: Value(true)));
-      }
-
+        final now = DateTime.now();
+        final id = await _db.into(_db.flashcards).insert(
+              FlashcardsCompanion.insert(
+                frontText: frontText,
+                backText: backText,
+                explanation: explanation,
+                errorType: Value(errorType),
+                sourceSentence: Value(sourceSentence),
+                errorLogId: Value(errorLogId),
+                nextReviewAt: now, // Ihned připraveno k prvnímu procvičení
+                createdAt: now,
+              ),
+            );
+        L.i('Kartička #$id úspěšně vytvořena: "$frontText" -> "$backText"');
+        await _markInFlashcard(errorLogId: errorLogId, sentence: sourceSentence?.trim() ?? '');
+        return id;
+      });
       return Result.success(id);
     } catch (e, stack) {
       L.e('Chyba při vytváření kartičky', e, stack);
       return Result.failure(DatabaseFailure('Nepodařilo se vytvořit kartičku.'));
     }
+  }
+
+  Future<Flashcard?> _cardForError(int? errorLogId) async {
+    if (errorLogId == null) return null;
+    return (_db.select(_db.flashcards)
+          ..where((t) => t.errorLogId.equals(errorLogId))
+          ..limit(1))
+        .getSingleOrNull();
+  }
+
+  /// Označí chybu a větu, ze které kartička vznikla, aby se nenabízely znovu.
+  Future<void> _markInFlashcard({required int? errorLogId, required String sentence}) async {
+    if (errorLogId != null) {
+      await (_db.update(_db.errorLogs)..where((t) => t.id.equals(errorLogId)))
+          .write(const ErrorLogsCompanion(inFlashcard: Value(true)));
+    }
+    if (sentence.isEmpty) return;
+    await (_db.update(_db.transcripts)..where((t) => t.content.like('%$sentence%')))
+        .write(const TranscriptsCompanion(inFlashcard: Value(true)));
+    await (_db.update(_db.errorLogs)..where((t) => t.userSaid.equals(sentence)))
+        .write(const ErrorLogsCompanion(inFlashcard: Value(true)));
+  }
+
+  /// Kartička se stejnou anglickou stranou, nebo jen s jiným tvarem slova (winterize vedle
+  /// winterized). Null, když taková není.
+  Future<Flashcard?> findSameCard(String backText) async {
+    final sameText = await (_db.select(_db.flashcards)
+          ..where((t) => t.backText.lower().equals(backText.trim().toLowerCase()))
+          ..limit(1))
+        .getSingleOrNull();
+    if (sameText != null) return sameText;
+
+    final key = cardTextKey(backText);
+    if (key.isEmpty) return null;
+    final cards = await _db.select(_db.flashcards).get();
+    return cards.where((card) => cardTextKey(card.backText) == key).firstOrNull;
   }
 
   /// Sleduje proud všech kartiček, které jsou připravené k dnešnímu procvičení.

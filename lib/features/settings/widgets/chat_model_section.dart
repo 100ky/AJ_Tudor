@@ -43,17 +43,15 @@ class ChatModelSection extends ConsumerWidget {
                 ),
                 dropdownColor: AppTheme.surface,
                 borderRadius: BorderRadius.circular(14),
-                items: GeminiModels.allowedChatModels.map((model) {
-                  return DropdownMenuItem(
-                    value: model,
-                    child: Text(GeminiModels.getLabel(model)),
-                  );
-                }).toList(),
+                items: [
+                  for (final MapEntry(key: model, value: label) in GeminiModels.chatModels.entries)
+                    DropdownMenuItem(value: model, child: Text(label)),
+                ],
                 onChanged: (value) {
                   if (value != null) {
                     ref.read(modelProvider.notifier).saveModel(value);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Změněn model na: ${GeminiModels.getLabel(value)}')),
+                      SnackBar(content: Text('Změněn model na: ${GeminiModels.chatModels[value]}')),
                     );
                   }
                 },

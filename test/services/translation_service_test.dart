@@ -9,21 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:aj_tudor/core/config/config_providers.dart';
 import 'package:aj_tudor/data/data_providers.dart';
 import 'package:aj_tudor/data/database/app_database.dart';
-import 'package:aj_tudor/services/gemini/gemini_rest_core.dart';
 import 'package:aj_tudor/services/gemini/translation_service.dart';
-
-class _MockRestCore extends Mock implements GeminiRestCore {}
-
-class _FakeApiKeyNotifier extends ApiKeyNotifier {
-  @override
-  String? build() => 'test-key';
-}
-
-DioException _httpError(int statusCode) => DioException(
-      requestOptions: RequestOptions(),
-      response: Response(requestOptions: RequestOptions(), statusCode: statusCode),
-      type: DioExceptionType.badResponse,
-    );
+import '../helpers/fake_gemini.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -72,12 +59,12 @@ void main() {
       WordTranslationService.diskCacheFileOverride = tempFile;
       addTearDown(() => tempDir.deleteSync(recursive: true));
 
-      expect(await service.translate(text: 'How does having'), 'Jak to, že');
+      expect((await service.translate(text: 'How does having')).valueOrNull, 'Jak to, že');
     });
 
-    test('translate returns empty string for empty input', () async {
-      final result = await service.translate(text: '   ');
-      expect(result, '');
+    test('an empty input and a missing API key explain why there is no translation', () async {
+      expect((await service.translate(text: '   ')).failureOrNull?.message, 'Není co přeložit.');
+      expect((await service.translate(text: 'apple')).failureOrNull?.message, 'V nastavení chybí API klíč.');
     });
 
     test('translate reads pre-existing disk cache and serves translation immediately', () async {
@@ -100,12 +87,12 @@ void main() {
 
       // Překlad bez kontextu
       final result1 = await service.translate(text: 'perseverance');
-      expect(result1, 'vytrvalost');
+      expect(result1.valueOrNull, 'vytrvalost');
       expect(WordTranslationService.cachedCount, 2);
 
       // Překlad s kontextem
       final result2 = await service.translate(text: 'apple', contextSentence: 'I ate an apple.');
-      expect(result2, 'jablko');
+      expect(result2.valueOrNull, 'jablko');
     });
 
     test('clearCache clears memory and removes disk cache file', () async {
@@ -123,7 +110,7 @@ void main() {
 
       // Načteme do paměti
       final res = await service.translate(text: 'hello');
-      expect(res, 'ahoj');
+      expect(res.valueOrNull, 'ahoj');
       expect(WordTranslationService.cachedCount, 1);
       expect(await tempFile.exists(), true);
 
@@ -155,11 +142,21 @@ void main() {
       // Vysvetleni doplni az CardExplanationResolver, veta se na rubu neduplikuje
       expect(card.explanation, isEmpty);
       expect(card.sourceSentence, 'You should pay attention to details.');
+      expect(result.valueOrNull, (id: card.id, isNew: true));
+
+      // Kartička, která už existuje, se nevytvoří podruhé a volající se to dozví, aby ji
+      // vrácení uložení nesmazalo i s postupem učení. Stačí jiný tvar slova.
+      final again = await dbContainer.read(wordTranslationServiceProvider).saveToFlashcards(
+            englishText: 'paying attention',
+            czechText: 'dávající pozor',
+          );
+      expect(again.valueOrNull, (id: card.id, isNew: false));
+      expect(await db.select(db.flashcards).get(), hasLength(1));
     });
   });
 
   group('WordTranslationService model fallback', () {
-    late _MockRestCore api;
+    late MockRestCore api;
     late ProviderContainer container;
     late WordTranslationService service;
     late Directory tempDir;
@@ -170,11 +167,11 @@ void main() {
       WordTranslationService.diskCacheFileOverride = File('${tempDir.path}/cache.json');
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
-      api = _MockRestCore();
+      api = MockRestCore();
       container = ProviderContainer(
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
-          apiKeyProvider.overrideWith(_FakeApiKeyNotifier.new),
+          apiKeyProvider.overrideWith(FakeApiKeyNotifier.new),
           wordTranslationServiceProvider.overrideWith((ref) => WordTranslationService(ref, api: api)),
         ],
       );
@@ -187,12 +184,12 @@ void main() {
       tempDir.deleteSync(recursive: true);
     });
 
-    void failWith(int statusCode) {
+    void failWith(DioException error) {
       when(() => api.generateContent(
             apiKey: any(named: 'apiKey'),
             model: any(named: 'model'),
             body: any(named: 'body'),
-          )).thenThrow(_httpError(statusCode));
+          )).thenThrow(error);
     }
 
     VerificationResult verifyCalls() => verify(() => api.generateContent(
@@ -206,19 +203,9 @@ void main() {
             apiKey: any(named: 'apiKey'),
             model: any(named: 'model'),
             body: any(named: 'body'),
-          )).thenAnswer((_) async => {
-            'candidates': [
-              {
-                'content': {
-                  'parts': [
-                    {'text': 'Jak to, že</code>'}
-                  ]
-                }
-              }
-            ]
-          });
+          )).thenAnswer((_) async => textResponse('Jak to, že</code>'));
 
-      expect(await service.translate(text: 'How does having'), 'Jak to, že');
+      expect((await service.translate(text: 'How does having')).valueOrNull, 'Jak to, že');
 
       await WordTranslationService.diskCacheSaved;
       final saved = await WordTranslationService.diskCacheFileOverride!.readAsString();
@@ -226,14 +213,25 @@ void main() {
     });
 
     test('a rejected API key stops after the first model', () async {
-      failWith(401);
-      expect(await service.translate(text: 'perseverance'), 'Překlad se nezdařil');
+      failWith(httpError(401));
+      final result = await service.translate(text: 'perseverance');
+      expect(result.failureOrNull?.message, contains('odmítlo API klíč'));
       verifyCalls().called(1);
     });
 
+    test('without network it says so and does not ask other models', () async {
+      failWith(noResponseError(DioExceptionType.connectionError));
+      final result = await service.translate(text: 'perseverance');
+      expect(result.failureOrNull?.message, 'Telefon je bez internetu.');
+      verifyCalls().called(1);
+      // Chyba se do mezipaměti překladů neuloží
+      expect(WordTranslationService.cachedCount, 0);
+    });
+
     test('an overloaded model falls back to the next one', () async {
-      failWith(503);
-      expect(await service.translate(text: 'perseverance'), 'Překlad se nezdařil');
+      failWith(httpError(503));
+      final result = await service.translate(text: 'perseverance');
+      expect(result.failureOrNull?.message, contains('Gemini teď neodpovídá'));
       verifyCalls().called(greaterThan(1));
     });
   });

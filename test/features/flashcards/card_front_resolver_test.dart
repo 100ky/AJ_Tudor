@@ -7,7 +7,7 @@ import 'package:aj_tudor/services/gemini/gemini_batch_client.dart';
 class _PendingBatchClient extends GeminiBatchClient {
   final reply = Completer<String>();
   int calls = 0;
-  _PendingBatchClient() : super('dummy_key', 'dummy_model');
+  _PendingBatchClient() : super('dummy_key', models: const ['dummy_model'], task: GeminiTask.short);
 
   @override
   Future<String> sendMessage(

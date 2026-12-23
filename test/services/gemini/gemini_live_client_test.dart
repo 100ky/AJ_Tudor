@@ -2,10 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:aj_tudor/services/audio/audio_playback_service.dart';
 import 'package:aj_tudor/services/gemini/gemini_live_client.dart';
 import 'package:aj_tudor/services/gemini/live_session_continuity.dart';
+
+class _MockPlayback extends Mock implements AudioPlaybackService {}
 
 /// Odchozí strana spojení: pamatuje si, co klient poslal.
 class _FakeSink extends Fake implements WebSocketSink {
@@ -73,6 +76,172 @@ void main() {
     }));
 
     expect(tokensAtTurnEnd, 7968);
+  });
+
+  group('messages from the server', () {
+    late _MockPlayback playback;
+    late List<String> events;
+
+    setUp(() {
+      playback = _MockPlayback();
+      when(() => playback.playPcmData(any())).thenAnswer((_) async {});
+      when(() => playback.interrupt()).thenAnswer((_) async {});
+      events = [];
+      client = GeminiLiveClient('test-key', playback)
+        ..onTokenCountUpdate = ((tokens) => events.add('tokens $tokens'))
+        ..onInterrupted = (() => events.add('interrupted'))
+        ..onUserTranscriptReceived = ((text) => events.add('student: $text'))
+        ..onTextReceived = ((text) => events.add('tutor: $text'))
+        ..onAudioReceived = (() => events.add('audio'))
+        ..onTurnComplete = (() => events.add('turnComplete'))
+        ..onError = ((message) => events.add('error: $message'))
+        ..onConnectionStatusChanged = ((connected) => events.add('connected: $connected'));
+    });
+
+    void server(Object message) => client.handleMessageForTesting(message is String ? message : jsonEncode(message));
+
+    final pcm = base64Encode([1, 2, 3, 4]);
+    const expected = [
+      'tokens 100',
+      'interrupted',
+      'student: Hi',
+      'tutor: Hello',
+      'audio',
+      'tutor:  there',
+      'turnComplete',
+    ];
+
+    test('are handled in a fixed order', () {
+      server({
+        'serverContent': {
+          'turnComplete': true,
+          'generationComplete': true,
+          'modelTurn': {
+            'parts': [
+              {'thought': true, 'text': 'The student greets me.'},
+              {
+                'inlineData': {'mimeType': 'audio/pcm;rate=24000', 'data': pcm}
+              },
+              {
+                'inlineData': {'mimeType': 'image/png', 'data': pcm}
+              },
+              {'text': ' there'},
+            ]
+          },
+          'outputTranscription': {'text': 'Hello'},
+          'inputTranscription': {'text': 'Hi'},
+          'interrupted': true,
+        },
+        'usageMetadata': {'totalTokenCount': 100},
+      });
+
+      expect(events, expected);
+      verifyInOrder([() => playback.interrupt(), () => playback.playPcmData([1, 2, 3, 4])]);
+      verifyNever(() => playback.playPcmData(any()));
+    });
+
+    test('may use snake_case names and arrive as bytes', () {
+      client.handleMessageForTesting(utf8.encode(jsonEncode({
+        'server_content': {
+          'turn_complete': true,
+          'model_turn': {
+            'parts': [
+              {
+                'inline_data': {'mime_type': 'audio/pcm;rate=24000', 'data': pcm}
+              },
+              {'text': ' there'},
+            ]
+          },
+          'output_transcription': {'text': 'Hello'},
+          'input_transcription': {'text': 'Hi'},
+          'interrupted': true,
+        },
+        'usageMetadata': {'total_token_count': 100},
+      })));
+
+      expect(events, expected);
+    });
+
+    test('during a pause the tutor is not played', () {
+      client.muteOutput = true;
+      server({
+        'serverContent': {
+          'modelTurn': {
+            'parts': [
+              {
+                'inlineData': {'mimeType': 'audio/pcm;rate=24000', 'data': pcm}
+              }
+            ]
+          }
+        }
+      });
+
+      expect(events, ['audio']);
+      verifyNever(() => playback.playPcmData(any()));
+    });
+
+    test('a broken part does not lose what came before it nor the next messages', () {
+      server({
+        'serverContent': {
+          'inputTranscription': {'text': 'Hi'},
+          'modelTurn': {
+            'parts': [
+              {
+                'inlineData': {'mimeType': 'audio/pcm;rate=24000', 'data': '%%%'}
+              }
+            ]
+          },
+        },
+      });
+      server('not json');
+      server('[1, 2]');
+      client.handleMessageForTesting(42);
+      server({
+        'serverContent': {'turnComplete': true}
+      });
+
+      expect(events, ['student: Hi', 'turnComplete']);
+    });
+
+    test('an error is reported and the rest of the message is skipped', () {
+      client.attachSinkForTesting((_) {});
+      server({
+        'error': {'message': 'Internal error'},
+        'serverContent': {'turnComplete': true},
+      });
+
+      expect(events, ['error: Internal error']);
+    });
+
+    test('control tokens are removed from the text, five in a row restart the connection', () {
+      void tutorSays(String text) => server({
+            'serverContent': {
+              'outputTranscription': {'text': text}
+            }
+          });
+
+      tutorSays('Hello<ctrl46>');
+      for (var i = 0; i < 4; i++) {
+        tutorSays('<ctrl46>');
+      }
+      tutorSays('there'); // normální text počítadlo vynuluje
+      for (var i = 0; i < 4; i++) {
+        tutorSays('<ctrl46>');
+      }
+      expect(events, ['tutor: Hello', 'tutor: there']);
+
+      tutorSays('<ctrl46>');
+      expect(events.last, 'connected: false');
+    });
+
+    test('goAway restarts the connection after the rest of the message', () {
+      server({
+        'goAway': {'timeLeft': '10s'},
+        'serverContent': {'turnComplete': true},
+      });
+
+      expect(events, ['turnComplete', 'connected: false']);
+    });
   });
 
   group('speech confirmed by the server', () {
@@ -207,8 +376,30 @@ void main() {
     testWidgets('without the switch the setup asks for nothing extra', (tester) async {
       await startLesson(tester);
 
-      expect(channels.single.setup.keys, isNot(contains('sessionResumption')));
-      expect(channels.single.setup.keys, isNot(contains('contextWindowCompression')));
+      expect(channels.single.setup, {
+        'model': 'models/gemini-test-live',
+        'generationConfig': {
+          'responseModalities': ['AUDIO'],
+          'speechConfig': {
+            'voiceConfig': {
+              'prebuiltVoiceConfig': {'voiceName': 'Puck'}
+            }
+          },
+        },
+        'systemInstruction': {
+          'parts': [
+            {'text': 'You are a tutor.'}
+          ]
+        },
+        'inputAudioTranscription': <String, dynamic>{},
+        'outputAudioTranscription': <String, dynamic>{},
+        // Konec řeči hlásí aplikace, ne server
+        'realtimeInputConfig': {
+          'automaticActivityDetection': {'disabled': true},
+          'activityHandling': 'START_OF_ACTIVITY_INTERRUPTS',
+          'turnCoverage': 'TURN_INCLUDES_ONLY_ACTIVITY',
+        },
+      });
 
       // Token, který server pošle sám od sebe, se nepoužije
       await confirmSetupWithToken(tester, channels.single, 'token-1');
@@ -383,6 +574,61 @@ void main() {
       expect(errors, isEmpty);
       expect(channels, hasLength(2));
       expect(channels.last.setup.keys, isNot(contains('contextWindowCompression')));
+    });
+
+    testWidgets('text and audio are sent in the format of the Live API', (tester) async {
+      await startLesson(tester);
+      channels.single.serverSays({'setupComplete': {}});
+      await tester.pump();
+
+      client.sendText('Hello');
+      client.sendClientContent(role: 'user', text: 'Context');
+      client.sendAudioChunk([1, 2, 3, 4]);
+
+      Map<String, dynamic> content(String text, {required bool turnComplete}) => {
+            'clientContent': {
+              'turns': [
+                {
+                  'role': 'user',
+                  'parts': [
+                    {'text': text}
+                  ]
+                }
+              ],
+              'turnComplete': turnComplete,
+            }
+          };
+      expect(channels.single._sink.sent.skip(1).map(jsonDecode), [
+        content('Hello', turnComplete: true),
+        content('Context', turnComplete: false),
+        {
+          'realtimeInput': {
+            'audio': {'mimeType': 'audio/pcm;rate=16000', 'data': 'AQIDBA=='}
+          }
+        },
+      ]);
+    });
+
+    testWidgets('a lost connection is tried again five times, then the lesson learns about it', (tester) async {
+      final errors = <String>[];
+      client.onError = errors.add;
+      await startLesson(tester);
+
+      for (var attempt = 1; attempt <= 5; attempt++) {
+        channels.last.serverCloses();
+        await tester.pump();
+        // Prodlevy 2, 4, 6, 8 a 10 s
+        await tester.pump(Duration(seconds: attempt * 2 - 1));
+        expect(channels, hasLength(attempt));
+        await tester.pump(const Duration(seconds: 1));
+        expect(channels, hasLength(attempt + 1));
+      }
+      expect(errors, isEmpty);
+      expect(channels.last.setup, channels.first.setup);
+
+      channels.last.serverCloses();
+      await tester.pump();
+      expect(errors, ['Nepodařilo se obnovit spojení po 5 pokusech.']);
     });
 
     testWidgets('the confirmed setup is announced', (tester) async {

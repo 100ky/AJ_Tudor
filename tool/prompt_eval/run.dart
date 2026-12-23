@@ -20,6 +20,7 @@ import 'package:aj_tudor/core/constants/gemini_models.dart';
 import 'package:aj_tudor/services/prompt/live_tutor_prompts.dart';
 import 'package:aj_tudor/data/models/error_category.dart';
 import 'package:aj_tudor/services/flashcards/conversation_cards.dart';
+import 'package:aj_tudor/services/gemini/live_protocol.dart';
 import 'package:aj_tudor/services/prompt/system_prompt_builder.dart';
 import 'package:aj_tudor/services/topics/prepared_topic.dart';
 
@@ -346,31 +347,11 @@ Future<String> _askTutor(String apiKey, String systemPrompt, List<Map<String, Ob
   );
 
   try {
-    socket.add(jsonEncode({
-      'setup': {
-        'model': 'models/${GeminiModels.defaultLiveModel}',
-        'generationConfig': {
-          'responseModalities': ['AUDIO'],
-          'speechConfig': {
-            'voiceConfig': {
-              'prebuiltVoiceConfig': {'voiceName': 'Puck'}
-            }
-          },
-        },
-        'systemInstruction': {
-          'parts': [
-            {'text': systemPrompt}
-          ]
-        },
-        'inputAudioTranscription': <String, Object>{},
-        'outputAudioTranscription': <String, Object>{},
-        'realtimeInputConfig': {
-          'automaticActivityDetection': {'disabled': true},
-          'activityHandling': 'START_OF_ACTIVITY_INTERRUPTS',
-          'turnCoverage': 'TURN_INCLUDES_ONLY_ACTIVITY',
-        },
-      }
-    }));
+    socket.add(jsonEncode(liveSetupMessage(
+      modelName: GeminiModels.defaultLiveModel,
+      systemPrompt: systemPrompt,
+      voiceName: 'Puck',
+    )));
     await setupDone.future.timeout(const Duration(seconds: 20));
     socket.add(jsonEncode({
       'clientContent': {'turns': turns, 'turnComplete': true}

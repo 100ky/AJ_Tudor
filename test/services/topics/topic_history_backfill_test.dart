@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:aj_tudor/core/config/config_providers.dart';
-import 'package:aj_tudor/core/constants/gemini_models.dart';
 import 'package:aj_tudor/data/data_providers.dart';
 import 'package:aj_tudor/data/database/app_database.dart';
 import 'package:aj_tudor/data/repositories/session_repository.dart';
@@ -16,11 +15,6 @@ import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockGemini extends Mock implements GeminiBatchClient {}
-
-class _FakeApiKeyNotifier extends ApiKeyNotifier {
-  @override
-  String? build() => 'test-key';
-}
 
 void main() {
   late AppDatabase db;
@@ -38,7 +32,7 @@ void main() {
     container = ProviderContainer(overrides: [
       databaseProvider.overrideWithValue(db),
       sharedPreferencesProvider.overrideWithValue(prefs),
-      geminiTopicBackfillClientProvider.overrideWithValue(gemini),
+      geminiBackgroundClientProvider.overrideWithValue(gemini),
     ]);
   });
 
@@ -164,7 +158,7 @@ void main() {
     final clockContainer = ProviderContainer(overrides: [
       databaseProvider.overrideWithValue(db),
       sharedPreferencesProvider.overrideWithValue(prefs),
-      geminiTopicBackfillClientProvider.overrideWithValue(gemini),
+      geminiBackgroundClientProvider.overrideWithValue(gemini),
       topicHistoryBackfillProvider.overrideWith((ref) => TopicHistoryBackfill(ref, clock: () => now)),
     ]);
     addTearDown(clockContainer.dispose);
@@ -197,16 +191,6 @@ void main() {
 
     verify(() => gemini.sendMessage(any(),
         systemPrompt: any(named: 'systemPrompt'), responseSchema: any(named: 'responseSchema'))).called(2);
-  });
-
-  test('the backfill runs only on flash-lite and leaves 3.8 / 3.6 Flash to the lesson analysis', () {
-    // 24. 11. začal zápis na 3.6 Flash (naposledy funkční model) a na rozbor lekce 39 nezbyl limit
-    final keyContainer = ProviderContainer(overrides: [apiKeyProvider.overrideWith(_FakeApiKeyNotifier.new)]);
-    addTearDown(keyContainer.dispose);
-
-    final client = keyContainer.read(geminiTopicBackfillClientProvider)!;
-
-    expect({client.primaryModelName, ...?client.fallbackModels}, {GeminiModels.flashLite3_5, GeminiModels.flashLite3_1});
   });
 
   test('backfill with zero saved topics does not mark doneKey so it retries next time', () async {

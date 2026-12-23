@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -12,6 +11,7 @@ import '../audio/audio_providers.dart';
 import '../audio/pcm_wav.dart';
 import '../../core/config/config_providers.dart';
 import 'gemini_rest_core.dart';
+import 'model_waterfall.dart';
 
 /// Služba pro převod textu na řeč (Text-to-Speech) pomocí modelu Gemini TTS.
 /// 
@@ -30,32 +30,24 @@ class GeminiTtsService {
   /// Složka pro trvalou diskovou mezipaměť audia (pro testy lze přepsat)
   static Directory? diskCacheDirOverride;
 
-  /// Cooldown přetížených/nedostupných modelů a naposledy funkční model
-  /// pro okamžité generování dalších nahrávek.
-  static final ModelCooldownTracker _cooldowns = ModelCooldownTracker();
+  static final ModelWaterfall _waterfall =
+      ModelWaterfall('Gemini TTS', overloadCooldown: const Duration(minutes: 3));
 
-  /// Seznam podporovaných specializovaných TTS modelů v kaskádovém pořadí.
-  static const List<String> _ttsModels = [
-    GeminiModels.tts,      // gemini-3.8-flash-tts
-    GeminiModels.ttsLite,  // gemini-3.8-flash-lite-tts
-  ];
-
-  GeminiTtsService(this._ref)
-      : _api = GeminiRestCore(
-          connectTimeout: const Duration(seconds: 5),
-          receiveTimeout: const Duration(seconds: 12),
-        );
+  /// [api] lze v testech nahradit vlastním REST jádrem.
+  GeminiTtsService(this._ref, {GeminiRestCore? api})
+      : _api = api ??
+            GeminiRestCore(
+              connectTimeout: const Duration(seconds: 5),
+              receiveTimeout: const Duration(seconds: 12),
+            );
 
   /// Resetuje cache a model cooldowny (pro testování a debug).
   static void resetState() {
-    _cooldowns.clear();
+    _waterfall.reset();
     _audioCache.clear();
     _diskCacheDir = null;
     diskCacheDirOverride = null;
   }
-
-  /// Aktuálně preferovaný funkční model.
-  static String? get preferredWorkingModel => _cooldowns.preferredModel;
 
   /// Počet položek v paměťové audio mezipaměti.
   static int get cachedAudioCount => _audioCache.length;
@@ -160,8 +152,8 @@ class GeminiTtsService {
     // 2. Zkontrolujeme trvalou diskovou mezipaměť
     var diskBytes = await _readFromDiskCache(cacheKey);
     if (diskBytes != null && isWav(diskBytes)) {
-      // Celý WAV se do mezipaměti ukládal jen před opravou: gemini-3.8-flash-tts v něm
-      // předčítal i pokyny („Read only the transcript below…“), nahrávka se vytvoří znovu
+      // Celý WAV se do mezipaměti ukládal jen před opravou: 3.8 Flash TTS v něm předčítal
+      // i pokyny („Read only the transcript below…“), nahrávka se vytvoří znovu
       L.i('Gemini TTS: Nahrávka "$cleanText" v mezipaměti je ze starého pokynu, vytvořím ji znovu.');
       await _deleteFromDiskCache(cacheKey);
       diskBytes = null;
@@ -183,7 +175,7 @@ class GeminiTtsService {
     try {
       L.i('Gemini TTS: Generuji výslovnost pro text: "$cleanText" (hlas: $voiceName)...');
 
-      // Jen samotný text: gemini-3.8-flash-tts předčítal nahlas i pokyny kolem něj
+      // Jen samotný text: 3.8 Flash TTS předčítal nahlas i pokyny kolem něj
       final requestBody = {
         'contents': [
           {
@@ -204,20 +196,14 @@ class GeminiTtsService {
         }
       };
 
-      // Naposledy úspěšný model zkusíme jako první, modely v cooldownu přeskočíme
-      for (final model in _cooldowns.order(_ttsModels, preferLastWorking: true)) {
-        try {
-          final data = await _api.generateContent(
-            apiKey: apiKey,
-            model: model,
-            body: requestBody,
-          );
-          final bytes = extractAudio(data);
-          if (bytes == null) continue;
+      final result = await _waterfall.run(
+        GeminiModels.speech,
+        (model) async => extractAudio(await _api.generateContent(apiKey: apiKey, model: model, body: requestBody)),
+        startWithLastWorking: true,
+      );
 
-          // Zapamatujeme si fungující model a zrušíme cooldown
-          _cooldowns.markSuccess(model, remember: true);
-
+      switch (result) {
+        case ModelAnswer(value: final bytes, :final model):
           // Uložíme do mezipaměti (max 100 záznamů v paměti)
           _audioCache[cacheKey] = bytes;
           if (_audioCache.length > 100) {
@@ -231,36 +217,10 @@ class GeminiTtsService {
           await audioPlayback.playPcmData(bytes);
           L.i('Gemini TTS: Výslovnost úspěšně přehrána modelem $model (${bytes.length} B).');
           return true;
-        } catch (e) {
-          if (e is DioException) {
-            final isNetworkError = e.error is SocketException || e.type == DioExceptionType.connectionError;
-            if (isNetworkError) {
-              L.w('Gemini TTS: Chyba sítě (bez internetu). Přehrávání se neuskuteční.');
-              return false;
-            }
-          }
-
-          final errorDetail = (e is DioException && e.response?.data != null)
-              ? '${e.message} -> ${e.response?.data}'
-              : e.toString();
-          L.w('Gemini TTS model $model selhal, zkouším další fallback: $errorDetail');
-
-          // Neexistující model (404) vyřadíme na delší dobu, ostatní chyby jen krátce
-          final notFound = e is DioException &&
-              classifyGeminiError(e) == GeminiErrorKind.notFound;
-          if (notFound) {
-            _cooldowns.markOverloaded(model, const Duration(hours: 12));
-          } else if (e is DioException) {
-            // gemini-3.8-flash-tts má na bezplatné úrovni jen 10 požadavků denně
-            _cooldowns.markFailure(model, e, otherwise: const Duration(minutes: 3));
-          } else {
-            _cooldowns.markOverloaded(model, const Duration(minutes: 3));
-          }
-        }
+        case NoModelAnswer():
+          L.e('Gemini TTS: Žádný model nevrátil platné audio.');
+          return false;
       }
-
-      L.e('Gemini TTS: Žádný model nevrátil platné audio.');
-      return false;
     } catch (e, stack) {
       L.e('Gemini TTS: Neočekávaná chyba při syntéze řeči', e, stack);
       return false;
@@ -269,7 +229,7 @@ class GeminiTtsService {
 
   /// Najde v odpovědi první část s audio daty (`inlineData`) a vrátí z ní surové PCM.
   ///
-  /// Starší modely vrací rovnou PCM, gemini-3.8-flash-tts celý WAV soubor: jeho hlavička
+  /// Starší modely vrací rovnou PCM, 3.8 Flash TTS celý WAV soubor: jeho hlavička
   /// a metadata C2PA za zvukem by se přehrály jako šum, proto se z něj vezme jen zvuk.
   @visibleForTesting
   static List<int>? extractAudio(Map<String, dynamic>? data) {

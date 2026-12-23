@@ -52,7 +52,7 @@ class TopicHistoryBackfill {
     try {
       final prefs = _ref.read(sharedPreferencesProvider);
       if (prefs.getBool(doneKey) == true) return;
-      final gemini = _ref.read(geminiTopicBackfillClientProvider);
+      final gemini = _ref.read(geminiBackgroundClientProvider);
       if (gemini == null) return;
 
       final repo = _ref.read(topicHistoryRepositoryProvider);

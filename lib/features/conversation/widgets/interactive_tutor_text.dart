@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/app_theme.dart';
+import '../phrase_selection.dart';
 import 'tutor_text_selection_recognizer.dart';
 import 'tutor_text_tokens.dart';
 import 'word_translation_sheet.dart';
@@ -36,7 +36,7 @@ class _TextLineGeometry {
 /// 4. Otevření [WordTranslationSheet], kde jde překlad uložit do kartiček.
 ///
 /// Slova českých vět jsou obyčejný text (viz [tokenizeTutorText]).
-class InteractiveTutorText extends ConsumerStatefulWidget {
+class InteractiveTutorText extends StatefulWidget {
   final String text;
   final TextStyle? style;
   final TextStyle? strongStyle;
@@ -55,10 +55,10 @@ class InteractiveTutorText extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<InteractiveTutorText> createState() => _InteractiveTutorTextState();
+  State<InteractiveTutorText> createState() => _InteractiveTutorTextState();
 }
 
-class _InteractiveTutorTextState extends ConsumerState<InteractiveTutorText> {
+class _InteractiveTutorTextState extends State<InteractiveTutorText> {
   late List<TutorTextToken> _tokens;
   final Map<int, GlobalKey> _wordKeys = {};
 
@@ -255,10 +255,11 @@ class _InteractiveTutorTextState extends ConsumerState<InteractiveTutorText> {
         context,
         englishText: selectedPhrase,
         contextSentence: widget.text,
-        ref: ref,
-        onDismissed: () {
-          _clearSelection();
-        },
+        wordPosition: _tokens
+            .takeWhile((token) => token.wordIndex != start)
+            .where((token) => PhraseSelection.isWord(token.rawText))
+            .length,
+        onDismissed: _clearSelection,
       );
     }
   }

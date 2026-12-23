@@ -1,13 +1,11 @@
 import 'package:aj_tudor/services/flashcards/conversation_cards.dart';
 import 'package:aj_tudor/services/flashcards/lesson_card_judge.dart';
 import 'package:aj_tudor/services/gemini/gemini_batch_client.dart';
-import 'package:aj_tudor/services/gemini/gemini_rest_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import '../../helpers/fake_gemini.dart';
 
 class _MockClient extends Mock implements GeminiBatchClient {}
-
-class _MockRestCore extends Mock implements GeminiRestCore {}
 
 void main() {
   final relax = ConversationCard(id: 36, czech: 'neodpočíval', english: "didn't relax");
@@ -51,7 +49,7 @@ void main() {
   });
 
   test('uses Decisions API primarily when decisionApi and apiKey are set', () async {
-    final rest = _MockRestCore();
+    final rest = MockRestCore();
     final judge = LessonCardJudge(client, apiKey: 'test-key', decisionApi: rest);
 
     when(() => rest.createDecision(
@@ -87,7 +85,7 @@ void main() {
   });
 
   test('falls back to GeminiBatchClient when Decisions API throws', () async {
-    final rest = _MockRestCore();
+    final rest = MockRestCore();
     final judge = LessonCardJudge(client, apiKey: 'test-key', decisionApi: rest);
 
     when(() => rest.createDecision(

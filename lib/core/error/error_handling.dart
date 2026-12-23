@@ -13,3 +13,8 @@ abstract class Failure {
 class DatabaseFailure extends Failure {
   const DatabaseFailure(super.message, {super.code});
 }
+
+/// Gemini neodpovědělo: chybí klíč nebo síť, modely jsou přetížené.
+class GeminiFailure extends Failure {
+  const GeminiFailure(super.message, {super.code});
+}

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -13,26 +12,22 @@ import '../../core/config/config_providers.dart';
 import '../../data/data_providers.dart';
 import '../prompt/task_prompts.dart';
 import 'gemini_rest_core.dart';
+import 'model_waterfall.dart';
 
-/// Služba pro bleskový kontextový překlad slov a frází s automatickým zařazením do Smart Flashcards.
+/// Kartička, na které je uložená fráze. [isNew] je false, když stejná nebo skoro stejná
+/// kartička existovala už dřív: ta má svůj postup učení a vrácení uložení ji smazat nesmí.
+typedef SavedFlashcard = ({int id, bool isNew});
+
+/// Služba pro bleskový kontextový překlad slov a frází a jejich uložení do Smart Flashcards.
 class WordTranslationService {
   final Ref _ref;
   final GeminiRestCore _api;
 
-  /// Bleskové modely pro překlad slov a frází. Nejdřív flash-lite (500 požadavků denně),
-  /// 3.6 a 3.8 Flash mají na bezplatné úrovni jen 20 denně.
-  static const List<String> _fastModels = [
-    GeminiModels.flashLite3_5,
-    GeminiModels.flashLite3_1,
-    GeminiModels.flash3_6,
-    GeminiModels.flash3_8,
-  ];
-
   /// Dočasná paměťová mezipaměť (anglický výraz + kontext -> český překlad)
   static final Map<String, String> _translationCache = {};
 
-  /// Dočasný cooldown pro přetížené modely (503/429/timeout)
-  static final ModelCooldownTracker _cooldowns = ModelCooldownTracker();
+  static final ModelWaterfall _waterfall =
+      ModelWaterfall('Překlad', overloadCooldown: const Duration(minutes: 2));
 
   /// Příznak, zda již byla načtena disková mezipaměť
   static bool _diskCacheLoaded = false;
@@ -61,7 +56,7 @@ class WordTranslationService {
   /// Resetuje mezipaměť (pro testování a debug).
   static void resetState() {
     _translationCache.clear();
-    _cooldowns.clear();
+    _waterfall.reset();
     _diskCacheLoaded = false;
     diskCacheFileOverride = null;
   }
@@ -140,23 +135,25 @@ class WordTranslationService {
   }
 
   /// Přeloží slovo nebo frázi do češtiny v kontextu celé věty.
-  Future<String> translate({
+  ///
+  /// Když se překlad nepovede, vrátí [GeminiFailure] s důvodem pro studenta. Dřív se vracel
+  /// text chyby jako překlad a „Chyba sítě (bez internetu)“ šla uložit na kartičku.
+  Future<Result<String>> translate({
     required String text,
     String? contextSentence,
   }) async {
     final cleaned = cleanWord(text);
-    if (cleaned.isEmpty) return '';
+    if (cleaned.isEmpty) return const Result.failure(GeminiFailure('Není co přeložit.'));
 
     await _ensureDiskCacheLoaded();
 
     final cacheKey = '${cleaned.toLowerCase()}__${contextSentence?.trim().toLowerCase() ?? ''}';
-    if (_translationCache.containsKey(cacheKey)) {
-      return _translationCache[cacheKey]!;
-    }
+    final cached = _translationCache[cacheKey];
+    if (cached != null) return Result.success(cached);
 
     final apiKey = _ref.read(apiKeyProvider);
     if (apiKey == null || apiKey.isEmpty) {
-      return 'Chybí API klíč pro překladač';
+      return const Result.failure(GeminiFailure('V nastavení chybí API klíč.'));
     }
 
     final stopwatch = Stopwatch()..start();
@@ -183,56 +180,29 @@ class WordTranslationService {
       ],
     };
 
-    for (final modelName in _cooldowns.order(_fastModels)) {
-      try {
-        final data = await _api.generateContent(
-          apiKey: apiKey,
-          model: modelName,
-          body: requestBody,
-        );
+    final result = await _waterfall.run(GeminiModels.interactive, (model) async {
+      final data = await _api.generateContent(apiKey: apiKey, model: model, body: requestBody);
+      final translation = cleanTranslationText(GeminiRestCore.extractText(data) ?? '');
+      return translation.isEmpty || translation.startsWith('❌') ? null : translation;
+    });
 
-        final rawText = GeminiRestCore.extractText(data) ?? '';
-        final cleanTranslation = cleanTranslationText(rawText);
-
-        if (cleanTranslation.isNotEmpty && !cleanTranslation.startsWith('❌')) {
-          _cooldowns.markSuccess(modelName);
-          _translationCache[cacheKey] = cleanTranslation;
-          unawaited(_pendingDiskSave = _saveDiskCache());
-          stopwatch.stop();
-          L.i('Bleskový překlad "$cleaned" -> "$cleanTranslation" ($modelName, ${stopwatch.elapsedMilliseconds}ms)');
-          return cleanTranslation;
-        }
-      } on DioException catch (e) {
-        final kind = classifyGeminiError(e);
-        if (kind == GeminiErrorKind.auth) {
-          // Neplatný klíč odmítnou všechny modely – další pokusy jen zdržují.
-          L.w('API klíč byl odmítnut (${e.response?.statusCode}), překlad další modely nezkouší.');
-          break;
-        }
-        if (kind == GeminiErrorKind.overloaded) {
-          // Pokud jde o SocketException (bez internetu), nedávej cooldown jen jednomu modelu na dlouho
-          final isNetworkError = e.error is SocketException || e.type == DioExceptionType.connectionError;
-          if (isNetworkError) {
-             L.w('Chyba sítě (bez internetu), překlad nefunguje.');
-             return 'Chyba sítě (bez internetu)'; // Okamžitě ukončí pokusy
-          }
-          _cooldowns.markFailure(modelName, e, otherwise: const Duration(minutes: 2));
-          L.w(isDailyQuotaError(e)
-              ? 'Model $modelName vyčerpal denní limit, překlad ho do obnovy kvóty vynechá.'
-              : 'Model $modelName přetížen/timeout (${e.response?.statusCode ?? 0}). Zkouším další...');
-        } else {
-          L.w('Model $modelName selhal při překladu ($e), zkouším další...');
-        }
-      } catch (e) {
-        L.w('Model $modelName selhal při překladu ($e), zkouším další...');
-      }
+    switch (result) {
+      case ModelAnswer(value: final translation, :final model):
+        _translationCache[cacheKey] = translation;
+        unawaited(_pendingDiskSave = _saveDiskCache());
+        L.i('Bleskový překlad "$cleaned" -> "$translation" ($model, ${stopwatch.elapsedMilliseconds}ms)');
+        return Result.success(translation);
+      case NoModelAnswer(:final reason):
+        return Result.failure(GeminiFailure(switch (reason) {
+          NoAnswerReason.rejectedKey => 'Gemini odmítlo API klíč. Zkontroluj ho v nastavení.',
+          NoAnswerReason.offline => 'Telefon je bez internetu.',
+          NoAnswerReason.exhausted => 'Gemini teď neodpovídá. Zkus to za chvíli.',
+        }));
     }
-
-    return 'Překlad se nezdařil';
   }
 
   /// Uloží výraz do stávajícího systému Flashcards a aktualizuje slovní zásobu v profilu studenta.
-  Future<Result<int>> saveToFlashcards({
+  Future<Result<SavedFlashcard>> saveToFlashcards({
     required String englishText,
     required String czechText,
     String? contextSentence,
@@ -248,30 +218,35 @@ class WordTranslationService {
       final flashcardRepo = _ref.read(flashcardRepositoryProvider);
       final profileRepo = _ref.read(profileRepositoryProvider);
 
-      // Vysvetleni vyrazu doplni CardExplanationResolver pri opakovani; veta je v sourceSentence
-      final cardResult = await flashcardRepo.addFlashcard(
-        frontText: cleanedCs,
-        backText: cleanedEn,
-        explanation: '',
-        errorType: 'vocabulary',
-        sourceSentence: contextSentence,
-      );
-
-      if (cardResult.isSuccess) {
-        // Aktualizujeme slovní zásobu v profilu studenta, aby tutor věděl, co se student učí
-        try {
-          await profileRepo.updateUserVocabulary([cleanedEn]);
-        } catch (_) {}
+      final SavedFlashcard card;
+      final existing = await flashcardRepo.findSameCard(cleanedEn);
+      if (existing != null) {
+        card = (id: existing.id, isNew: false);
+      } else {
+        // Vysvětlení výrazu doplní CardExplanationResolver při opakování; věta je v sourceSentence
+        final added = await flashcardRepo.addFlashcard(
+          frontText: cleanedCs,
+          backText: cleanedEn,
+          explanation: '',
+          errorType: 'vocabulary',
+          sourceSentence: contextSentence,
+        );
+        card = (id: added.getOrThrow(), isNew: true);
       }
 
-      return cardResult;
+      // Aktualizujeme slovní zásobu v profilu studenta, aby tutor věděl, co se student učí
+      try {
+        await profileRepo.updateUserVocabulary([cleanedEn]);
+      } catch (_) {}
+
+      return Result.success(card);
     } catch (e, stack) {
       L.e('Chyba při ukládání do flashcards', e, stack);
       return Result.failure(DatabaseFailure('Nepodařilo se uložit do kartiček.'));
     }
   }
 
-  /// Odstraní dříve vytvořenou kartičku (Undo akce).
+  /// Odstraní kartičku, kterou právě vytvořil [saveToFlashcards] (vrácení uložení).
   Future<Result<void>> removeFromFlashcards(int flashcardId) async {
     try {
       return await _ref.read(flashcardRepositoryProvider).deleteFlashcard(flashcardId);

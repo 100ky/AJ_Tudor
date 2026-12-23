@@ -1,76 +1,97 @@
-/// Třída obsahující identifikátory a konfiguraci modelů Google Gemini.
-/// 
-/// Centralizuje názvy modelů pro různé účely (chat, audio) a poskytuje
-/// lidsky čitelné popisky pro uživatelské rozhraní.
-class GeminiModels {
-  // Aktuální verze modelů Gemini (k 13. 12. 2026, aistudio.google.com/docs/latest-model, /models a /changelog).
-  // gemini-3.7-flash a gemini-3.5-flash jsou zastaralé (API je přesměruje na 3.8 a 3.6 Flash),
-  // gemini-2.5-flash a gemini-2.5-pro API od 1. 12. 2026 přesměruje na 3.5 Flash-Lite a 3.8 Flash.
-  // Řada Gemini 4: Carbon (nejsilnější úvahy), Neon (vydán 18. 11. 2026, rychlé úvahy)
-  // a Hydrogen (vydán 12. 11. 2026, dostupný i na bezplatné úrovni). Argon API od 15. 12. 2026
-  // přesměruje na Carbon, proto už v nabídce není.
-  // Ověřeno 24. 11. 2026 na Free Tier klíči:
-  // - Placený tarif (429 limit: 0 na Free Tier): gemini-4-carbon, gemini-4-neon,
-  //   gemini-omni-1.2-flash, gemini-3.1-pro-preview.
-  // - Free Tier, ale často přetížené (503): gemini-4-hydrogen, gemma-4-31b-it, gemma-4-26b-a4b-it,
-  //   gemini-3.8-flash, gemini-3.6-flash, gemini-3.1-flash-lite.
-  // - Spolehlivě rychlé na Free Tier (200 OK): gemini-3.5-flash-lite (500 RPD), gemini-decision-1
-  //   (vydán 11. 11. 2026, Decisions API: 10 000 RPD / 200 RPM, nulové výstupní tokeny) a gemini-3.8-live.
-  // Ověřeno 13. 12. 2026: gemini-4-live na Free Tier odpovídá.
-  static const String hydrogen4 = 'gemini-4-hydrogen'; // vydán 12. 11. 2026
-  static const String decision1 = 'gemini-decision-1'; // vydán 11. 11. 2026 (Decisions API)
-  static const String flash3_8 = 'gemini-3.8-flash';   // vydán 2. 9. 2026
-  static const String flash3_6 = 'gemini-3.6-flash';   // vydán 21. 7. 2026
-  static const String flashLite3_5 = 'gemini-3.5-flash-lite';
-  static const String flashLite3_1 = 'gemini-3.1-flash-lite'; // vypíná se 7. 5. 2027
+/// Názvy modelů Google Gemini a jejich řady podle úlohy.
+///
+/// Google modely mění každých pár týdnů, proto je tohle jediné místo v `lib/`, kde se píšou
+/// jejich názvy (hlídá `test/architecture_test.dart`). Služby používají řady podle úlohy
+/// ([quality], [background]…): nový model se přidá sem, vypnutý se odsud smaže.
+///
+/// Kde hledat změny: `aistudio.google.com/docs/changelog` (novinky), `/docs/deprecations`
+/// (kdy se co vypíná) a `/docs/rate-limits` (limity). S příponou `.md` vrátí stránka čistý text.
+/// Limity bezplatné úrovně, které v dokumentaci chybí, ukazuje AI Studio na stránce Rate Limit.
+///
+/// Stav k 23. 12. 2026. Chybí tu modely jen pro placený tarif, které bezplatnému klíči vždy
+/// vrátí 429: gemini-4-carbon, gemini-4-neon a gemini-3.1-pro-preview (ověřeno 24. 11. 2026).
+abstract final class GeminiModels {
+  // ── Jednotlivé modely ─────────────────────────────────────────────────────
 
-  /// Model pro syntézu přirozené řeči (Text-to-Speech). Text čte doslova, vrací WAV (24 kHz).
+  /// Vydán 18. 12. 2026, nástupce gemini-4-hydrogen. Na bezplatném klíči ověřen 23. 12.:
+  /// krátkou lekci rozebral za 20 s, s úrovní přemýšlení `medium` za 12 s.
+  static const String helium = 'gemini-helium';
+
+  /// Vydán 2. 9. 2026. Bezplatně jen 20 požadavků denně.
+  static const String flash3_8 = 'gemini-3.8-flash';
+
+  /// Vydán 21. 7. 2026. Bezplatně jen 20 požadavků denně.
+  static const String flash3_6 = 'gemini-3.6-flash';
+
+  /// Bezplatně 500 požadavků denně.
+  static const String flashLite3_5 = 'gemini-3.5-flash-lite';
+
+  /// Bezplatně 500 požadavků denně. Google ho vypne 7. 5. 2027.
+  static const String flashLite3_1 = 'gemini-3.1-flash-lite';
+
+  /// Model pro Decisions API: vybere jednu z možností a vrátí její pravděpodobnost, žádný
+  /// text. Vydán 15. 12. 2026, bezplatně 10 000 požadavků denně a 200 za minutu.
+  static const String decision = 'gemini-decision-2';
+
+  /// Syntéza řeči. Text čte doslova, vrací WAV (24 kHz). Bezplatně 10 požadavků denně.
   static const String tts = 'gemini-3.8-flash-tts';
-  /// Rychlejší a levnější záložní TTS (modely 2.5 TTS se vypínají 17. 11. 2026).
+
+  /// Rychlejší a levnější syntéza řeči.
   static const String ttsLite = 'gemini-3.8-flash-lite-tts';
 
-  // --- Model pro Multimodal Live API (WebSocket / Voice Tutor) ---
-  /// Model optimalizovaný pro real-time dialog a voice-first AI aplikace.
-  /// Nativní A2A (audio-to-audio) s nízkou latencí a vyšší kvalitou porozumění.
-  /// gemini-4-live (vydán 2. 12. 2026) bere stejné nastavení jako gemini-3.8-live. Ve zkoušce
-  /// 13. 12. začal odpovídat za 0,16–0,46 s, gemini-3.8-live za 0,83–0,99 s (5 pokusů).
-  static const String liveVoiceModel = 'gemini-4-live';
-  /// Předchozí model hlasového tutora, kdyby bylo potřeba se vrátit.
-  static const String livePreviousVoiceModel = 'gemini-3.8-live';
-  
-  /// Výchozí model používaný pro hlasového tutora.
-  static const String defaultLiveModel = liveVoiceModel;
+  /// Model hlasového tutora (Live API). Vydán 2. 12. 2026, bezplatně bez limitu počtu
+  /// požadavků, 65 000 tokenů za minutu. Ve zkoušce 13. 12. začal odpovídat za 0,16–0,46 s,
+  /// předchozí gemini-3.8-live za 0,83–0,99 s (5 pokusů).
+  ///
+  /// Google jako náhradu doporučuje gemini-live-1 (16. 12. 2026). Ten má ale na bezplatné
+  /// úrovni jen 20 požadavků denně a 5 za minutu, takže by hovory brzy narazily na limit.
+  static const String defaultLiveModel = 'gemini-4-live';
 
-  /// Výchozí model pro standardní textový chat.
-  /// gemini-3.8-flash: vydán 2. 9. 2026, nejinteligentnější Flash model optimalizovaný pro
-  /// software engineering a agentní workflows.
-  static const String defaultModel = flash3_8;
+  // ── Řady podle úlohy: první model je hlavní, další jsou záložní ───────────
 
-  /// Seznam modelů, které si uživatel může vybrat v nastavení pro textový chat.
-  /// Modely, které na bezplatném klíči vždy vrátí 429 (Carbon, Neon, 3.1 Pro), tu nejsou.
-  static const List<String> allowedChatModels = [
-    hydrogen4,
-    flash3_8,
-    flash3_6,
-    flashLite3_5,
-    flashLite3_1,
-  ];
+  /// Úlohy, kterých je za den pár a záleží na jejich kvalitě: rozbor lekce, témata, scénáře,
+  /// dril, chat a kartičky. Od nejlepších modelů k flash-lite s vyšším denním limitem.
+  static const List<String> quality = [flash3_8, helium, flash3_6, flashLite3_5, flashLite3_1];
 
-  /// Vrátí přehledný český název modelu z [allowedChatModels] pro zobrazení v UI.
-  static String getLabel(String model) {
-    switch (model) {
-      case hydrogen4:
-        return 'Gemini 4 Hydrogen (Free Tier / Nový ✨)';
-      case flash3_8:
-        return 'Gemini 3.8 Flash (Výchozí)';
-      case flash3_6:
-        return 'Gemini 3.6 Flash (Stabilní)';
-      case flashLite3_5:
-        return 'Gemini 3.5 Flash-Lite (Úsporný)';
-      case flashLite3_1:
-        return 'Gemini 3.1 Flash-Lite (Záložní)';
-      default:
-        return model;
-    }
-  }
+  /// Časté úlohy na pozadí: režisér hovoru (každé tři repliky), záložní rozhodčí kartiček
+  /// (každá replika), zařazení starších lekcí do témat a téma ze zpráv.
+  ///
+  /// Jen flash-lite. Ostatní modely mají 20 požadavků denně a ty zůstávají rozboru lekce
+  /// a tématům: režisér by je vyčerpal v první lekci. Zařazení lekcí 24. 11. začalo na
+  /// 3.6 Flash, který zrovna připravil téma, a na rozbor lekce 39 už večer nezbyl.
+  static const List<String> background = [flashLite3_5, flashLite3_1];
+
+  /// Krátké úlohy, na které student čeká: překlad slova a hodnocení výslovnosti.
+  static const List<String> interactive = [flashLite3_5, flashLite3_1, flash3_6, flash3_8];
+
+  /// Opravný přepis repliky, modely s audio vstupem. Přepisuje se každá replika, proto je
+  /// 3.6 Flash až poslední: dřív jeho denní limit spotřebovala první hodina hovoru a rozbor
+  /// po lekci pak skončil na flash-lite (lekce 22).
+  static const List<String> transcription = [flashLite3_5, flashLite3_1, flash3_6];
+
+  /// Syntéza řeči.
+  static const List<String> speech = [tts, ttsLite];
+
+  // ── Nastavení ─────────────────────────────────────────────────────────────
+
+  /// Modely, které jde v nastavení vybrat pro textový chat, a jejich popisky.
+  static const Map<String, String> chatModels = {
+    helium: 'Gemini Helium (Nejnovější)',
+    flash3_8: 'Gemini 3.8 Flash (Výchozí)',
+    flash3_6: 'Gemini 3.6 Flash (Stabilní)',
+    flashLite3_5: 'Gemini 3.5 Flash-Lite (Úsporný)',
+    flashLite3_1: 'Gemini 3.1 Flash-Lite (Záložní)',
+  };
+
+  /// Výchozí model pro textový chat.
+  static const String defaultChatModel = flash3_8;
+
+  /// Modely, které z nabídky zmizely, a jejich nástupci: uložená volba přejde na nástupce.
+  static const Map<String, String> chatModelSuccessors = {'gemini-4-hydrogen': helium};
+
+  /// Úroveň přemýšlení pro krátké úlohy u modelů, které by jinak přemýšlely déle.
+  ///
+  /// Helium má výchozí `high` a rozbor krátké lekce mu trval 20 s, což je celý limit krátké
+  /// úlohy. Ostatní modely mají výchozí `medium` (3.8 a 3.6 Flash) nebo `minimal` (flash-lite).
+  static const Map<String, String> shortTaskThinkingLevel = {helium: 'medium'};
 }

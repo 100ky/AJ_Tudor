@@ -5,13 +5,14 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../../core/utils/logger.dart';
 import '../audio/audio_playback_service.dart';
 import 'live_activity_gate.dart';
+import 'live_protocol.dart';
 import 'live_session_continuity.dart';
 
 /// Klient pro obousměrnou real-time komunikaci s Gemini Live API přes WebSocket.
-/// 
-/// Zajišťuje odesílání hlasových (PCM 16-bit) a textových dat do Gemini a asynchronní
-/// zpracování odpovědí (audio streamování zpět, transkripce řeči studenta i AI, tool calling atd.).
-/// Obsahuje robustní automatickou logiku znovupřipojení s exponenciálním backoffem.
+///
+/// Drží spojení (navázání, obnovení po výpadku s rostoucí prodlevou), posílá zvuk a text
+/// studenta a události ze serveru předává agentovi přes callbacky. Jak zprávy vypadají,
+/// ví `live_protocol.dart`.
 class GeminiLiveClient {
   /// Aktivní WebSocket kanál pro bidi-streamování.
   WebSocketChannel? _channel;
@@ -104,10 +105,10 @@ class GeminiLiveClient {
 
   final WebSocketChannel Function(Uri uri) _connectChannel;
 
-  // Zkušební souvislý hovor: token pro navázání na hovor a zkracování kontextu
+  // Souvislý hovor: token pro navázání na hovor a zkracování kontextu
   final LiveSessionContinuity _continuity = LiveSessionContinuity();
 
-  /// Zkušební „souvislý hovor“ (viz [LiveSessionContinuity]): po výpadku se nové spojení
+  /// Souvislý hovor (viz [LiveSessionContinuity]): po výpadku se nové spojení
   /// přihlásí tokenem a server v hovoru pokračuje, místo aby dostal jen textové shrnutí.
   /// Nastavuje agent před [connect].
   bool get sessionContinuity => _continuity.enabled;
@@ -138,8 +139,8 @@ class GeminiLiveClient {
   }
 
   /// Naváže WebSocket spojení s Gemini Live API.
-  /// 
-  /// [modelName] definuje použitý model (např. gemini-2.0-flash-exp).
+  ///
+  /// [modelName] je model hovoru (`GeminiModels.defaultLiveModel`).
   /// [systemPrompt] předává instrukce pro chování tutora.
   /// [voiceName] určuje hlas pro syntézu řeči.
   /// [isReconnect] indikuje, zda jde o pokus o obnovení spadlého spojení.
@@ -185,7 +186,7 @@ class GeminiLiveClient {
         _isReconnecting = false;
         _reconnectTimer?.cancel();
         _reconnectTimer = null;
-        if (onConnectionStatusChanged != null) onConnectionStatusChanged!(true);
+        onConnectionStatusChanged?.call(true);
 
         // Diagnostické logování zpráv (pokud neobsahují obrovská binární data audia).
         if (message is String && !message.contains('inlineData') && !message.contains('inline_data')) {
@@ -195,14 +196,14 @@ class GeminiLiveClient {
       },
       onError: (error) {
         L.e('WebSocket CHYBA: $error');
-        if (onConnectionStatusChanged != null) onConnectionStatusChanged!(false);
+        onConnectionStatusChanged?.call(false);
         _handleError(error.toString());
       },
       onDone: () {
         final code = channel.closeCode;
         final reason = channel.closeReason;
         L.w('WebSocket spojení UZAVŘENO. Code: $code, Reason: $reason');
-        if (onConnectionStatusChanged != null) onConnectionStatusChanged!(false);
+        onConnectionStatusChanged?.call(false);
 
         // Pokud nebylo spojení zavřeno ručně uživatelem, pokusíme se o reconnect.
         if (!_isManualDisconnect) {
@@ -231,13 +232,13 @@ class GeminiLiveClient {
       L.e('WebSocket se nepodařilo otevřít: $e');
       if (!_isManualDisconnect) {
         _attemptReconnect();
-      } else if (onError != null) {
-        onError!('Nelze navázat spojení: $e');
+      } else {
+        onError?.call('Nelze navázat spojení: $e');
       }
     });
   }
 
-  /// Pokusí se o automatické znovupřipojení s exponenciálním backoffem (zabraňuje souběžným pokusům).
+  /// Naplánuje další pokus o připojení s rostoucí prodlevou, vždy jen jeden naráz.
   void _attemptReconnect() {
     if (_isManualDisconnect) return;
     if (_reconnectTimer != null && _reconnectTimer!.isActive) {
@@ -248,24 +249,17 @@ class GeminiLiveClient {
     if (_reconnectAttempts < _maxReconnectAttempts && _lastModelName != null && _lastSystemPrompt != null) {
       _reconnectAttempts++;
       _isReconnecting = true;
-      // Exponenciální prodleva mezi pokusy (2s, 4s, 6s, 8s, 10s).
+      // Prodleva mezi pokusy: 2, 4, 6, 8 a 10 s
       final delay = Duration(seconds: _reconnectAttempts * 2);
       L.i('Pokus o znovupřipojení č. $_reconnectAttempts za ${delay.inSeconds}s...');
       
       _reconnectTimer = Timer(delay, () {
-        if (!_isManualDisconnect) {
-          connect(
-            modelName: _lastModelName!,
-            systemPrompt: _lastSystemPrompt!,
-            voiceName: _lastVoiceName,
-            isReconnect: true,
-          );
-        }
+        if (!_isManualDisconnect) _connectAgain();
       });
     } else if (_reconnectAttempts >= _maxReconnectAttempts) {
       _isReconnecting = false;
       L.e('Nepodařilo se obnovit spojení po $_maxReconnectAttempts pokusech.');
-      if (onError != null) onError!('Nepodařilo se obnovit spojení po $_maxReconnectAttempts pokusech.');
+      onError?.call('Nepodařilo se obnovit spojení po $_maxReconnectAttempts pokusech.');
     }
   }
 
@@ -274,20 +268,22 @@ class GeminiLiveClient {
     _isReconnecting = true;
     _reconnectTimer?.cancel();
     _reconnectTimer = Timer(delay, () {
-      if (_isManualDisconnect || _lastModelName == null || _lastSystemPrompt == null) return;
-      connect(
-        modelName: _lastModelName!,
-        systemPrompt: _lastSystemPrompt!,
-        voiceName: _lastVoiceName,
-        isReconnect: true,
-      );
+      if (!_isManualDisconnect) _connectAgain();
     });
+  }
+
+  /// Naváže spojení se stejným modelem, promptem a hlasem jako naposledy.
+  void _connectAgain() {
+    final modelName = _lastModelName;
+    final systemPrompt = _lastSystemPrompt;
+    if (modelName == null || systemPrompt == null) return;
+    connect(modelName: modelName, systemPrompt: systemPrompt, voiceName: _lastVoiceName, isReconnect: true);
   }
 
   /// Vyhodnocuje chybové kódy a zprávy z WebSocketu.
   void _handleError(String errorMsg) {
     if (errorMsg.contains('429')) {
-      if (onError != null) onError!('Překročena kvóta API (Rate limit). Zkuste to za chvíli.');
+      onError?.call('Překročena kvóta API (Rate limit). Zkuste to za chvíli.');
     } else if (errorMsg.contains('1008')) {
       L.w('GoAway detekován (kód 1008). Automatický reconnect se spustí z onDone.');
     } else {
@@ -295,53 +291,18 @@ class GeminiLiveClient {
     }
   }
 
-  /// Odešle počáteční SETUP zprávu pro definování modelu, hlasu, promptu a nástrojů (Function Calling).
+  /// Odešle úvodní nastavení hovoru. Dokud ho server nepotvrdí, nic dalšího se neposílá.
   void _sendSetupMessage(String modelName, String systemPrompt, String voiceName) {
-    final setupMessage = {
-      'setup': {
-        // Kontrola správného formátu názvu modelu
-        'model': modelName.startsWith('models/') ? modelName : 'models/$modelName',
-        'generationConfig': {
-          'responseModalities': ['AUDIO'], // Chceme, aby model odpovídal primárně zvukem
-          'speechConfig': {
-            'voiceConfig': {
-              'prebuiltVoiceConfig': {
-                'voiceName': voiceName, 
-              }
-            }
-          },
-          // POZNÁMKA: contextWindowCompression není podporováno modelem gemini-3.1-flash-live-preview.
-          // Pokud bude v budoucnu podporováno, přidat zpět:
-          // 'contextWindowCompression': {
-          //   'triggerTokens': 100000,
-          //   'slidingWindow': { 'targetTokens': 80000 }
-          // }
-        },
-        'systemInstruction': {
-          'parts': [{'text': systemPrompt}]
-        },
-        // Povolíme transkripci jak pro vstup, tak pro výstup
-        'inputAudioTranscription': {},
-        'outputAudioTranscription': {},
-        // Začátek a konec řeči studenta ohlašuje aplikace podle místní detekce řeči
-        // (activityStart / activityEnd). Serverová detekce s nízkou citlivostí na konec
-        // řeči nechávala studenta čekat, po audioStreamEnd řeč někdy neuzavřela vůbec
-        // a přes pauzu slévala repliky dohromady.
-        'realtimeInputConfig': {
-          'automaticActivityDetection': {'disabled': true},
-          'activityHandling': 'START_OF_ACTIVITY_INTERRUPTS',
-          'turnCoverage': 'TURN_INCLUDES_ONLY_ACTIVITY',
-        },
-        // Zkušební souvislý hovor: sessionResumption a contextWindowCompression
-        ..._continuity.setupFields(),
-        // POZNÁMKA: nástroje (tools) pro logování jsou vypnuté, kvůli nim zamrzal zvuk.
-      }
-    };
+    final setup = jsonEncode(liveSetupMessage(
+      modelName: modelName,
+      systemPrompt: systemPrompt,
+      voiceName: voiceName,
+      extraFields: _continuity.setupFields(),
+    ));
     // Token pro navázání na hovor do logu nepatří
     final handle = _continuity.handleInSetup;
-    final loggedSetup = handle == null ? jsonEncode(setupMessage) : jsonEncode(setupMessage).replaceAll(handle, '***');
-    L.d('Odesílám SETUP: $loggedSetup');
-    _safeSend(jsonEncode(setupMessage));
+    L.d('Odesílám SETUP: ${handle == null ? setup : setup.replaceAll(handle, '***')}');
+    _safeSend(setup);
   }
 
   /// Bezpečně odešle textová data do WebSocketu s ošetřením výjimek při rozpadlém spojení.
@@ -367,17 +328,7 @@ class GeminiLiveClient {
   /// Odešle raw audio data (PCM 16-bit, 16kHz) zakódovaná do Base64.
   void sendAudioChunk(List<int> pcm16Data) {
     if (!_canSendRealtime) return;
-
-    final base64Audio = base64Encode(pcm16Data);
-    final clientContent = {
-      'realtimeInput': {
-        'audio': {
-          'mimeType': 'audio/pcm;rate=16000',
-          'data': base64Audio,
-        }
-      }
-    };
-    _activityGate.sendAudio(jsonEncode(clientContent));
+    _activityGate.sendAudio(jsonEncode(liveAudioMessage(pcm16Data)));
   }
 
   /// Ohlásí začátek řeči studenta (ruční detekce řeči). Zvuk poslaný potom patří
@@ -406,21 +357,10 @@ class GeminiLiveClient {
     _isSetupComplete = true;
   }
 
-  /// Odešle textový vstup od uživatele (např. při psaní na klávesnici v UI).
+  /// Odešle text od uživatele (psaní na klávesnici, zahájení lekce), model na něj odpoví.
   void sendText(String text) {
     if (_channel == null) return;
-    final clientContent = {
-      'clientContent': {
-        'turns': [
-          {
-            'role': 'user',
-            'parts': [{'text': text}]
-          }
-        ],
-        'turnComplete': true
-      }
-    };
-    _safeSend(jsonEncode(clientContent));
+    _safeSend(jsonEncode(liveTextMessage(role: 'user', text: text, turnComplete: true)));
   }
 
   /// Odešle textový obsah do kontextu relace bez vyvolání odpovědi modelu.
@@ -435,196 +375,109 @@ class GeminiLiveClient {
     bool turnComplete = false,
   }) {
     if (_channel == null) return;
-    final clientContent = {
-      'clientContent': {
-        'turns': [
-          {
-            'role': role,
-            'parts': [{'text': text}]
-          }
-        ],
-        'turnComplete': turnComplete
-      }
-    };
     L.i('Odesílám mid-session ClientContent (role: $role, turnComplete: $turnComplete)');
-    _safeSend(jsonEncode(clientContent));
+    _safeSend(jsonEncode(liveTextMessage(role: role, text: text, turnComplete: turnComplete)));
   }
 
   /// Zpracuje zprávu, jako by přišla ze serveru (testy bez WebSocketu).
   @visibleForTesting
   void handleMessageForTesting(dynamic message) => _handleIncomingMessage(message);
 
-  /// Zpracovává a analyzuje všechny příchozí WebSocket zprávy z Gemini serveru.
+  /// Rozebere zprávu serveru a její události zpracuje po řadě.
   void _handleIncomingMessage(dynamic message) {
     try {
-      String messageString;
+      final String text;
       if (message is String) {
-        messageString = message;
+        text = message;
       } else if (message is List<int>) {
-        messageString = utf8.decode(message);
+        text = utf8.decode(message);
       } else {
         return;
       }
-      
-      final data = jsonDecode(messageString);
-      
-      // Diagnostika: Vypíšeme kořenové klíče zprávy, pokud nejde o běžný přenos audia
-      if (data is Map) {
-        final keys = data.keys.toList();
-        if (!keys.contains('inlineData') && !keys.contains('inline_data')) {
-           L.d('WebSocket KEYS: $keys');
-        }
-      }
 
-      // Detekce voiceActivity ze strany Gemini Live serveru
-      final voiceActivity = data['voiceActivity'] ?? data['voice_activity'];
-      if (voiceActivity != null) {
-        L.vad('Gemini server VAD detekoval hlasovou aktivitu: $voiceActivity');
-        _activityGate.onServerVoiceActivity(voiceActivity);
-      }
+      final data = jsonDecode(text) as Map;
+      L.d('WebSocket KEYS: ${data.keys.toList()}');
+      final content = data['serverContent'] ?? data['server_content'];
+      if (content is Map) L.d('serverContent sub-keys: ${content.keys.toList()}');
 
-      // Detekce dokončení úvodního SETUPu
-      if (data.containsKey('setupComplete') || data.containsKey('setup_complete')) {
-        L.i('✅ Gemini Live Setup úspěšně dokončen (setupComplete).');
-        _isSetupComplete = true;
-        onSetupComplete?.call();
-      }
-
-      // Detekce systémové chyby ze strany API
-      if (data.containsKey('error')) {
-        final error = data['error'];
-        final msg = error['message'] ?? 'Neznámá chyba serveru';
-        L.e('Gemini API Error: $msg');
-        // Chyba ještě před potvrzením nastavení: server odmítl pole souvislého hovoru.
-        // Místo konce lekce se spojení naváže znovu bez nich.
-        if (!_isSetupComplete && _continuity.degrade('$msg')) {
-          forceReconnect();
-          return;
-        }
-        if (onError != null) onError!(msg);
-        return;
-      }
-
-      // Spotřeba tokenů se zpracuje dřív než konec tahu ze stejné zprávy:
-      // podle ní agent při turnComplete rozhoduje, jestli obnovit spojení
-      if (data.containsKey('usageMetadata')) {
-        final usage = data['usageMetadata'];
-        if (usage is Map) {
-          final totalTokens = usage['totalTokenCount'] ?? usage['total_token_count'];
-          if (totalTokens != null) {
-            final count = int.tryParse(totalTokens.toString()) ?? 0;
-            if (count > 0) {
-              _currentTokenCount = count;
-              L.d('UsageMetadata: $count tokenů spotřebováno.');
-              if (onTokenCountUpdate != null) onTokenCountUpdate!(count);
-            }
-          }
-        }
-      }
-
-      // Podpora pro camelCase (Google standard) i snake_case (který mohou posílat některé proxy)
-      final serverContent = data['serverContent'] ?? data['server_content'];
-      
-      if (serverContent != null) {
-        if (serverContent is Map) {
-          L.d('serverContent sub-keys: ${serverContent.keys.toList()}');
-          
-          // Zpracování přerušení (user interruption)
-          final interrupted = serverContent['interrupted'];
-          if (interrupted == true) {
-            L.w('Detekováno přerušení ze strany serveru (uživatel skočil do řeči).');
-            _playbackService.interrupt();
-            if (onInterrupted != null) {
-              onInterrupted!();
-            }
-          }
-        }
-        
-        // Zpracování Speech-to-Text přepisu řeči uživatele
-        final inputTranscription = serverContent['inputTranscription'] ?? serverContent['input_transcription'];
-        if (inputTranscription != null) {
-          final text = inputTranscription['text'];
-          if (text != null) {
-            L.i('STT (Uživatel): $text');
-            L.i('🗣️ [STT Uživatel]: "$text"');
-            if (onUserTranscriptReceived != null) onUserTranscriptReceived!(text);
-          }
-        }
-
-        // Zpracování textového přepisu mluveného slova tutora
-        final outputTranscription = serverContent['outputTranscription'] ?? serverContent['output_transcription'];
-        if (outputTranscription != null) {
-          final text = outputTranscription['text'];
-          if (text != null) {
-            L.d('STT (Tutor kousek): $text');
-            L.d('🤖 [STT Tutor]: "$text"');
-            final cleanText = _processTextAndDetectStuck(text);
-            if (cleanText.isNotEmpty && onTextReceived != null) {
-              onTextReceived!(cleanText);
-            }
-          }
-        }
-
-        // Zpracování modelTurn (audio data nebo textové odpovědi)
-        final modelTurn = serverContent['modelTurn'] ?? serverContent['model_turn'];
-        if (modelTurn != null) {
-          final parts = modelTurn['parts'] as List?;
-          if (parts != null) {
-            for (var part in parts) {
-              // Ignorujeme myšlenkové pochody modelu (reasoning/thought), pokud jsou posílány
-              if (part['thought'] == true) {
-                continue;
-              }
-
-              final inlineData = part['inlineData'] ?? part['inline_data'];
-              if (inlineData != null) {
-                final mimeType = inlineData['mimeType'] ?? inlineData['mime_type'] ?? '';
-                if (mimeType.startsWith('audio/pcm')) {
-                  _consecutiveControlTokens = 0; // Resetujeme pocitadlo pri prijmu realnych audio dat
-                  final audioBytes = base64Decode(inlineData['data']);
-                  if (onAudioReceived != null) onAudioReceived!();
-                  // Přehrání audia přes audio playback service (při pauze hovoru ztlumeno)
-                  if (!muteOutput) _playbackService.playPcmData(audioBytes);
-                }
-              } 
-              else if (part.containsKey('text')) {
-                final text = part['text'];
-                L.i('Text z modelTurn: $text');
-                final cleanText = _processTextAndDetectStuck(text);
-                if (cleanText.isNotEmpty && onTextReceived != null) {
-                  onTextReceived!(cleanText);
-                }
-              }
-            }
-          }
-        }
-        
-        // Detekce konce tahu (model domluvil)
-        final turnComplete = serverContent['turnComplete'] ?? serverContent['turn_complete'];
-        if (turnComplete == true) {
-          L.i('TurnComplete signál přijat.');
-          if (onTurnComplete != null) onTurnComplete!();
-        }
-
-        // Zpracování signálu generationComplete (model dokončil generování)
-        if (serverContent is Map && serverContent.containsKey('generationComplete')) {
-          L.d('GenerationComplete signál přijat.');
-        }
-      }
-
-      // Token pro navázání na hovor (používá se jen se zapnutým souvislým hovorem)
-      final resumption = data['sessionResumptionUpdate'] ?? data['session_resumption_update'];
-      if (resumption is Map) _continuity.onServerUpdate(resumption);
-
-      // Detekce signálu GoAway (server plánuje brzy ukončit socket)
-      // Proaktivní reconnect – okamžitě bezpečně restartujeme spojení bez souběhu
-      if (data.containsKey('goAway') || data.containsKey('go_away')) {
-        L.w('GoAway signál přijat od serveru. Proaktivně spouštím čistý reconnect...');
-        forceReconnect();
-      }
+      parseLiveServerMessage(data).forEach(_handleServerEvent);
     } catch (e, stack) {
       L.e('Chyba zpracování zprávy', e, stack);
     }
+  }
+
+  void _handleServerEvent(LiveServerEvent event) {
+    switch (event) {
+      case LiveVoiceActivity(:final data):
+        L.vad('Gemini server VAD detekoval hlasovou aktivitu: $data');
+        _activityGate.onServerVoiceActivity(data);
+
+      case LiveSignal.setupComplete:
+        L.i('✅ Gemini Live Setup úspěšně dokončen (setupComplete).');
+        _isSetupComplete = true;
+        onSetupComplete?.call();
+
+      case LiveServerError(:final message):
+        L.e('Gemini API Error: $message');
+        // Chyba ještě před potvrzením nastavení: server odmítl pole souvislého hovoru.
+        // Místo konce lekce se spojení naváže znovu bez nich.
+        if (!_isSetupComplete && _continuity.degrade(message)) {
+          forceReconnect();
+        } else {
+          onError?.call(message);
+        }
+
+      case LiveTokenUsage(:final total):
+        _currentTokenCount = total;
+        L.d('UsageMetadata: $total tokenů spotřebováno.');
+        onTokenCountUpdate?.call(total);
+
+      case LiveSignal.interrupted:
+        L.w('Detekováno přerušení ze strany serveru (uživatel skočil do řeči).');
+        _playbackService.interrupt();
+        onInterrupted?.call();
+
+      case LiveStudentTranscript(:final text):
+        L.i('STT (Uživatel): $text');
+        L.i('🗣️ [STT Uživatel]: "$text"');
+        onUserTranscriptReceived?.call(text);
+
+      case LiveTutorTranscript(:final text):
+        L.d('STT (Tutor kousek): $text');
+        L.d('🤖 [STT Tutor]: "$text"');
+        _onTutorText(text);
+
+      case LiveTutorText(:final text):
+        L.i('Text z modelTurn: $text');
+        _onTutorText(text);
+
+      case LiveTutorAudio(:final pcm):
+        _consecutiveControlTokens = 0; // skutečný zvuk: model není zaseknutý
+        onAudioReceived?.call();
+        // Při pauze hovoru se zvuk nepřehraje
+        if (!muteOutput) _playbackService.playPcmData(pcm);
+
+      case LiveSignal.turnComplete:
+        L.i('TurnComplete signál přijat.');
+        onTurnComplete?.call();
+
+      case LiveSignal.generationComplete:
+        L.d('GenerationComplete signál přijat.');
+
+      // Token pro navázání na hovor (používá se jen se zapnutým souvislým hovorem)
+      case LiveSessionResumption(:final data):
+        _continuity.onServerUpdate(data);
+
+      // Server spojení brzy zavře: naváže se nové dřív, než k tomu dojde
+      case LiveSignal.goAway:
+        L.w('GoAway signál přijat od serveru. Proaktivně spouštím čistý reconnect...');
+        forceReconnect();
+    }
+  }
+
+  void _onTutorText(String text) {
+    final cleanText = _processTextAndDetectStuck(text);
+    if (cleanText.isNotEmpty) onTextReceived?.call(cleanText);
   }
 
   /// Filtruje ridici tokeny a detekuje pripadne zacykleni modelu.
@@ -664,16 +517,9 @@ class GeminiLiveClient {
     _closeCurrentChannel();
     // Agent se o výpadku dozví stejně jako u spadlého spojení: rozpracovanou řeč ukončí
     // a po připojení obnoví kontext hovoru (jinak by nové spojení znalo jen systémový prompt)
-    if (onConnectionStatusChanged != null) onConnectionStatusChanged!(false);
+    onConnectionStatusChanged?.call(false);
 
-    if (_lastModelName != null && _lastSystemPrompt != null) {
-      connect(
-        modelName: _lastModelName!,
-        systemPrompt: _lastSystemPrompt!,
-        voiceName: _lastVoiceName,
-        isReconnect: true,
-      );
-    }
+    _connectAgain();
   }
 
   /// Ručně odpojí klienta a zruší všechny probíhající operace.

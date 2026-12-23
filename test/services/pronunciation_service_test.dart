@@ -1,24 +1,10 @@
 import 'dart:typed_data';
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:aj_tudor/core/config/config_providers.dart';
-import 'package:aj_tudor/services/gemini/gemini_rest_core.dart';
 import 'package:aj_tudor/services/gemini/pronunciation_service.dart';
-
-class _MockRestCore extends Mock implements GeminiRestCore {}
-
-class _FakeApiKeyNotifier extends ApiKeyNotifier {
-  @override
-  String? build() => 'test-key';
-}
-
-DioException _httpError(int statusCode) => DioException(
-      requestOptions: RequestOptions(),
-      response: Response(requestOptions: RequestOptions(), statusCode: statusCode),
-      type: DioExceptionType.badResponse,
-    );
+import '../helpers/fake_gemini.dart';
 
 void main() {
   setUpAll(() => registerFallbackValue(<String, dynamic>{}));
@@ -98,24 +84,19 @@ void main() {
       expect(mispronouncedWord.isAccurate, false);
       expect(mispronouncedWord.phoneticTip, contains('/ð/'));
     });
-
-    test('PronunciationService preferredWorkingModel can be read and reset', () {
-      PronunciationService.resetState();
-      expect(PronunciationService.preferredWorkingModel, isNull);
-    });
   });
 
   group('PronunciationService model fallback', () {
-    late _MockRestCore api;
+    late MockRestCore api;
     late ProviderContainer container;
     late PronunciationService service;
 
     setUp(() {
       PronunciationService.resetState();
-      api = _MockRestCore();
+      api = MockRestCore();
       container = ProviderContainer(
         overrides: [
-          apiKeyProvider.overrideWith(_FakeApiKeyNotifier.new),
+          apiKeyProvider.overrideWith(FakeApiKeyNotifier.new),
           pronunciationServiceProvider.overrideWith((ref) => PronunciationService(ref, api: api)),
         ],
       );
@@ -132,7 +113,7 @@ void main() {
             apiKey: any(named: 'apiKey'),
             model: any(named: 'model'),
             body: any(named: 'body'),
-          )).thenThrow(_httpError(statusCode));
+          )).thenThrow(httpError(statusCode));
     }
 
     VerificationResult verifyCalls() => verify(() => api.generateContent(
@@ -148,17 +129,7 @@ void main() {
           apiKey: any(named: 'apiKey'),
           model: any(named: 'model'),
           body: any(named: 'body'),
-        )).thenAnswer((_) async => {
-              'candidates': [
-                {
-                  'content': {
-                    'parts': [
-                      {'text': json}
-                    ]
-                  }
-                }
-              ]
-            });
+        )).thenAnswer((_) async => textResponse(json));
 
     test('an answer without speech or without a score is not correct', () async {
       // Kartičky 8. 11.: dvojí rychlé klepnutí na mikrofon se uznalo jako správná odpověď,
@@ -196,7 +167,7 @@ void main() {
         final model = invocation.namedArguments[#model] as String;
         models.add(model);
         missingModel ??= model;
-        throw _httpError(model == missingModel ? 404 : 503);
+        throw httpError(model == missingModel ? 404 : 503);
       });
 
       expect(await evaluate(), isNull);

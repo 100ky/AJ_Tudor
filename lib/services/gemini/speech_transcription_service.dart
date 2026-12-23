@@ -1,6 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/config/config_providers.dart';
 import '../../core/constants/gemini_models.dart';
@@ -8,6 +6,7 @@ import '../../core/utils/logger.dart';
 import '../audio/pcm_wav.dart';
 import '../prompt/task_prompts.dart';
 import 'gemini_rest_core.dart';
+import 'model_waterfall.dart';
 
 /// Opravný přepis repliky studenta z jejího nahraného zvuku.
 ///
@@ -19,17 +18,8 @@ class SpeechTranscriptionService {
   final Ref _ref;
   final GeminiRestCore _api;
 
-  /// Cooldown přetížených modelů a naposledy funkční model.
-  static final ModelCooldownTracker _cooldowns = ModelCooldownTracker();
-
-  /// Rychlé modely s audio vstupem. Přepisuje se každá replika studenta, proto se začíná
-  /// flash-lite (500 požadavků denně). 3.6 Flash má jen 20 denně: dřív ho první hodinu
-  /// hovoru spotřeboval opravný přepis a rozbor po lekci pak skončil na flash-lite (lekce 22).
-  static const List<String> models = [
-    GeminiModels.flashLite3_5,
-    GeminiModels.flashLite3_1,
-    GeminiModels.flash3_6,
-  ];
+  static final ModelWaterfall _waterfall =
+      ModelWaterfall('Opravný přepis', overloadCooldown: const Duration(minutes: 2));
 
   static final RegExp _silence = RegExp(r'^\(ticho\)\.?$', caseSensitive: false);
 
@@ -71,7 +61,7 @@ class SpeechTranscriptionService {
             );
 
   /// Resetuje cooldowny modelů (pro testy).
-  static void resetState() => _cooldowns.clear();
+  static void resetState() => _waterfall.reset();
 
   /// Přepíše zvuk [pcm16] (PCM 16-bit, 16 kHz, mono).
   ///
@@ -104,50 +94,36 @@ class SpeechTranscriptionService {
       ],
     };
 
+    // Podezřele krátký přepis platí, jen když ho nepřekoná žádný další model
     String? shortResult;
-    for (final model in _cooldowns.order(models, preferLastWorking: true)) {
-      try {
+    final result = await _waterfall.run<({String? text})>(
+      GeminiModels.transcription,
+      (model) async {
         final data = await _api.generateContent(apiKey: apiKey, model: model, body: body);
-        final text = GeminiRestCore.extractText(data);
-        if (text == null) continue;
-        _cooldowns.markSuccess(model, remember: true);
-        final clean = stripModelFormatting(text).replaceFirst(_silencePrefix, '');
+        final raw = GeminiRestCore.extractText(data);
+        if (raw == null) return null;
+
+        final clean = stripModelFormatting(raw).replaceFirst(_silencePrefix, '');
         if (TaskPrompts.isTranscriptionPromptEcho(clean)) {
           L.w('Opravný přepis: model $model vrátil místo přepisu své zadání, výsledek zahazuji.');
+          return (text: null);
+        }
+        final text = _silence.hasMatch(clean) ? '' : clean;
+        if (text.isNotEmpty && isSuspiciouslyShort(text, pcm16.length)) {
+          L.w('Opravný přepis: model $model vrátil z ${pcm16.length ~/ 32000} s zvuku jen „$text“, zkouším další.');
+          shortResult ??= text;
           return null;
         }
-        final result = _silence.hasMatch(clean) ? '' : clean;
-        if (result.isNotEmpty && isSuspiciouslyShort(result, pcm16.length)) {
-          L.w('Opravný přepis: model $model vrátil z ${pcm16.length ~/ 32000} s zvuku jen „$result“, zkouším další.');
-          shortResult ??= result;
-          continue;
-        }
-        return result;
-      } on DioException catch (e) {
-        final kind = classifyGeminiError(e);
-        if (kind == GeminiErrorKind.auth) {
-          // Neplatný klíč odmítnou všechny modely – další pokusy jen zdržují.
-          L.w('Opravný přepis: API klíč byl odmítnut (${e.response?.statusCode}), další modely nezkouším.');
-          break;
-        }
-        if (kind == GeminiErrorKind.overloaded) {
-          final isNetworkError = e.error is SocketException || e.type == DioExceptionType.connectionError;
-          if (isNetworkError) {
-             L.w('Opravný přepis: chyba sítě (bez internetu).');
-             return null;
-          }
-          _cooldowns.markFailure(model, e, otherwise: const Duration(minutes: 2));
-          L.w(isDailyQuotaError(e)
-              ? 'Opravný přepis: model $model vyčerpal denní limit, do obnovy kvóty ho vynechám.'
-              : 'Opravný přepis: model $model je přetížený (${e.response?.statusCode ?? 0}), zkouším další...');
-        } else {
-          L.w('Opravný přepis: model $model selhal ($e), zkouším další...');
-        }
-      } catch (e) {
-        L.w('Opravný přepis: model $model selhal ($e), zkouším další...');
-      }
-    }
-    return shortResult;
+        return (text: text);
+      },
+      startWithLastWorking: true,
+    );
+
+    return switch (result) {
+      ModelAnswer(:final value) => value.text,
+      NoModelAnswer(reason: NoAnswerReason.offline) => null,
+      NoModelAnswer() => shortResult,
+    };
   }
 }
 

@@ -88,7 +88,7 @@ void main() {
       await drill().send('Hello');
       expect(state().messages, isNotEmpty);
 
-      final otherModel = GeminiModels.allowedChatModels
+      final otherModel = GeminiModels.chatModels.keys
           .firstWhere((m) => m != container.read(modelProvider));
       await container.read(modelProvider.notifier).saveModel(otherModel);
 

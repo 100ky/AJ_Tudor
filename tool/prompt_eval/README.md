@@ -1,6 +1,6 @@
 # Test promptu hlasového tutora
 
-Ověřuje systémový prompt tutora na skutečných replikách z lekcí. Každý případ pošle živému modelu (`gemini-3.8-live`) historii lekce až do jedné repliky studenta a vyhodnotí odpověď tutora:
+Ověřuje systémový prompt tutora na skutečných replikách z lekcí. Každý případ pošle hlasovému modelu aplikace (`GeminiModels.defaultLiveModel`) historii lekce až do jedné repliky studenta a vyhodnotí odpověď tutora:
 
 - automatickými kontrolami (`checks.dart`): nejvýš jedna otázka, oprava končí výzvou k zopakování, odpověď neodbočí k jídlu a koníčkům, neopakuje dřívější otázku atd.,
 - rozhodčím modelem (`gemini-3.8-flash`) podle očekávaného chování, které je u každého případu popsané.

@@ -9,7 +9,7 @@ import 'package:aj_tudor/services/prompt/task_prompts.dart';
 
 class _FakeBatchClient extends GeminiBatchClient {
   final String Function(String prompt) handler;
-  _FakeBatchClient(this.handler) : super('dummy_key', 'dummy_model');
+  _FakeBatchClient(this.handler) : super('dummy_key', models: const ['dummy_model'], task: GeminiTask.short);
 
   @override
   Future<String> sendMessage(

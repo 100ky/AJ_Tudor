@@ -15,8 +15,7 @@ import 'conversation_cards.dart';
 /// Doslovné porovnání ([ConversationCards.completeBy]) nestačí: gramatickou kartičku
 /// („didn't relax“) student splní i jinou správnou větou („I had no time to rest“)
 /// a slovíčko i v jiném tvaru („winterize“ místo „winterized“). Primárně používá
-/// Decisions API (`gemini-decision-1`, 10k požadavků denně na Free Tieru, 0 výstupních
-/// tokenů), při chybě spadne na `GeminiBatchClient` (flash-lite).
+/// Decisions API ([GeminiModels.decision]), při chybě flash-lite přes [GeminiBatchClient].
 class LessonCardJudge {
   final GeminiBatchClient? _client;
   final String? _apiKey;
@@ -57,7 +56,7 @@ class LessonCardJudge {
         );
         return matched;
       } catch (e) {
-        L.w('Decisions API (gemini-decision-1) selhalo, přepínám na záložní flash-lite: $e');
+        L.w('Decisions API (${GeminiModels.decision}) selhalo, přepínám na záložní flash-lite: $e');
       }
     }
 
@@ -112,7 +111,7 @@ class LessonCardJudge {
     final response = await decisionApi.createDecision(
       apiKey: apiKey,
       body: {
-        'model': GeminiModels.decision1,
+        'model': GeminiModels.decision,
         'input': input,
         'questions': {
           'card': {
@@ -137,7 +136,7 @@ class LessonCardJudge {
       for (final card in remaining) {
         if (card.id == id) {
           final conf = (cardAnswer?['confidence'] as num?)?.toDouble();
-          L.i('⚖️ Rozhodčí (Decision 1): kartička #$id splněna${conf != null ? ' (jistota ${(conf * 100).round()} %)' : ''}.');
+          L.i('⚖️ Rozhodčí (${GeminiModels.decision}): kartička #$id splněna${conf != null ? ' (jistota ${(conf * 100).round()} %)' : ''}.');
           return card;
         }
       }
@@ -150,7 +149,7 @@ class LessonCardJudge {
 final lessonCardJudgeProvider = Provider<LessonCardJudge>((ref) {
   final apiKey = ref.watch(apiKeyProvider);
   return LessonCardJudge(
-    ref.watch(geminiLessonJudgeClientProvider),
+    ref.watch(geminiBackgroundClientProvider),
     apiKey: apiKey,
   );
 });

@@ -14,7 +14,7 @@ class MockScenarioPlannerAgent extends Mock implements ScenarioPlannerAgent {}
 
 class _FakeBatchClient extends GeminiBatchClient {
   final prompts = <String>[];
-  _FakeBatchClient() : super('dummy_key', 'dummy_model');
+  _FakeBatchClient() : super('dummy_key', models: const ['dummy_model'], task: GeminiTask.short);
 
   @override
   Future<String> sendMessage(

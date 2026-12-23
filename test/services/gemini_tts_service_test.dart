@@ -95,9 +95,8 @@ void main() {
       expect(result, false);
     });
 
-    test('resetState clears cached audio count and preferred working model', () {
+    test('resetState clears cached audio count', () {
       expect(GeminiTtsService.cachedAudioCount, 0);
-      expect(GeminiTtsService.preferredWorkingModel, null);
     });
 
     test('disk cache directory override and clearDiskCache works', () async {

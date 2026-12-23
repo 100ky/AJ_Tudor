@@ -105,13 +105,12 @@ class ModelNotifier extends Notifier<String> {
   String build() {
     final prefs = ref.watch(sharedPreferencesProvider);
     final saved = prefs.getString(_key);
-    
-    // Validace, zda je uložený model stále v seznamu povolených
-    if (saved != null && GeminiModels.allowedChatModels.contains(saved)) {
-      return saved;
-    }
-    // Pokud není vybráno nic nebo už nepodporovaný model, použije se výchozí (3.8 Flash)
-    return GeminiModels.defaultModel;
+
+    // Uložený model mohl mezitím z nabídky zmizet: volba přejde na jeho nástupce,
+    // a když žádného nemá, použije se výchozí model
+    final model = GeminiModels.chatModelSuccessors[saved] ?? saved;
+    if (model != null && GeminiModels.chatModels.containsKey(model)) return model;
+    return GeminiModels.defaultChatModel;
   }
 
   /// Uloží volbu modelu do nastavení.

@@ -302,7 +302,7 @@ class TopicPreparationAgent extends Notifier<TopicPreparationState> {
     final profile = await ref.read(profileRepositoryProvider).getUserProfile();
 
     final data = await _ask(
-      ref.read(geminiNewsTopicClientProvider),
+      ref.read(geminiBackgroundClientProvider),
       'Vyber 1 zprávu a připrav k ní téma a úvodní háček.',
       systemPrompt: SystemPromptBuilder.buildNewsTopicPreparationPrompt(
         targetLevel: profile?.targetLevel ?? 'B1',
