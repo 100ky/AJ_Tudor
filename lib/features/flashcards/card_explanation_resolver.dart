@@ -1,6 +1,6 @@
 import '../../core/utils/logger.dart';
 import '../../data/database/app_database.dart';
-import '../../services/flashcards/flashcard_generation_service.dart';
+import '../../services/gemini/flashcard_generation_service.dart';
 import '../../services/gemini/gemini_batch_client.dart';
 
 /// Zajisti, aby rub karticky mel skutecne vysvetleni vyrazu.

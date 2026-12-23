@@ -9,9 +9,9 @@ import 'package:aj_tudor/core/app_theme.dart';
 import 'package:aj_tudor/data/database/app_database.dart';
 import 'package:aj_tudor/data/repositories/session_repository.dart';
 import 'package:aj_tudor/features/settings/settings_screen.dart';
-import 'package:aj_tudor/core/config/config_providers.dart';
+import 'package:aj_tudor/core/config_providers.dart';
 import 'package:aj_tudor/data/data_providers.dart';
-import 'package:aj_tudor/services/notifications/notification_provider.dart';
+import 'package:aj_tudor/services/system/notification_provider.dart';
 
 class MockSecureStorage extends Mock implements FlutterSecureStorage {}
 
@@ -187,6 +187,33 @@ void main() {
 
       await drainTimers(tester);
     });
+
+    for (final (width, voice, voiceLabel, patience, patienceLabel) in [
+      (360.0, 'Puck', 'Puck (Male)', 1500, 'Trpělivá (1 500 ms)'),
+      (320.0, 'Aoede', 'Aoede (Female)', 2000, 'Extra trpělivá (2 000 ms)'),
+    ]) {
+      testWidgets('voice settings keep readable titles on a ${width.round()} px wide screen', (tester) async {
+        tester.view.physicalSize = Size(width * 3, 1000 * 3);
+        tester.view.devicePixelRatio = 3.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        SharedPreferences.setMockInitialValues({'gemini_voice': voice, 'speech_silence_duration_ms': patience});
+        prefs = await SharedPreferences.getInstance();
+
+        await tester.pumpWidget(buildTestWidget());
+        await tester.pump(const Duration(milliseconds: 100));
+        // Hlasové nastavení je pod okrajem displeje
+        await tester.drag(find.byType(ListView), const Offset(0, -350));
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(tester.getRect(find.text('Hlas učitele')).width, greaterThan(80));
+        expect(tester.getRect(find.text('Trpělivost učitele (čas na rozmyšlenou)')).width, greaterThan(150));
+        expect(find.text(voiceLabel), findsOneWidget);
+        expect(find.text(patienceLabel), findsOneWidget);
+
+        await drainTimers(tester);
+      });
+    }
   });
 }
 

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:aj_tudor/services/flashcards/conversation_cards.dart';
+import 'package:aj_tudor/services/agents/voice_tutor/conversation_cards.dart';
 import 'package:aj_tudor/services/prompt/live_tutor_prompts.dart';
 
 void main() {

@@ -6,7 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:sqlite3/sqlite3.dart';
-import '../../core/config/config_providers.dart';
+import '../../core/config_providers.dart';
 import '../../core/utils/logger.dart';
 import '../../data/data_providers.dart';
 import '../topics/topic_history_backfill.dart';

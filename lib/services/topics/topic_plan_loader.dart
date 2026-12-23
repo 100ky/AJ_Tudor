@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/config/config_providers.dart';
+import '../../core/config_providers.dart';
 import '../../core/utils/logger.dart';
 import '../../data/data_providers.dart';
 import 'topic_history_backfill.dart';

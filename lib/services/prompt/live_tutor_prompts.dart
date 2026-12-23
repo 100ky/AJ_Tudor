@@ -1,4 +1,4 @@
-import '../flashcards/conversation_cards.dart';
+import '../agents/voice_tutor/conversation_cards.dart';
 
 /// Pokyny posílané hlasovému tutorovi během živého hovoru (Gemini Live).
 abstract final class LiveTutorPrompts {

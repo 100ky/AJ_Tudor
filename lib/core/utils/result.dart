@@ -1,4 +1,4 @@
-import '../error/error_handling.dart';
+import '../failure.dart';
 
 /// Wrapper pro výsledek operace, který může být buď úspěšný (S) nebo selhat (Failure).
 abstract class Result<S> {

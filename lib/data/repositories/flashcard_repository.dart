@@ -3,7 +3,7 @@ import '../database/app_database.dart';
 import '../models/card_text.dart';
 import '../models/flashcard_stats.dart';
 import '../models/srs_scheduler.dart';
-import '../../core/error/error_handling.dart';
+import '../../core/failure.dart';
 import '../../core/utils/result.dart';
 import '../../core/utils/logger.dart';
 

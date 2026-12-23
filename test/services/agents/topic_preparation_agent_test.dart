@@ -11,7 +11,7 @@ import 'package:aj_tudor/data/data_providers.dart';
 import 'package:aj_tudor/services/gemini/gemini_providers.dart';
 import 'package:aj_tudor/services/agents/topic_preparation_agent.dart';
 import 'package:aj_tudor/services/gemini/gemini_batch_client.dart';
-import 'package:aj_tudor/core/config/config_providers.dart';
+import 'package:aj_tudor/core/config_providers.dart';
 import 'package:aj_tudor/data/repositories/topic_history_repository.dart';
 import 'package:aj_tudor/services/topics/news_feed_service.dart';
 import 'package:aj_tudor/services/topics/topic_history_backfill.dart';

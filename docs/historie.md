@@ -2,6 +2,17 @@
 
 Deník změn od nejnovější. Návod a otevřené body jsou v [`README.md`](../README.md), sem patří, co se měnilo a proč. Starší oddíly popisují stav v době zápisu a můžou zmiňovat kód, který už neexistuje.
 
+## Úklid stromu projektu (23. 12. 2026)
+
+Kód se jen přesunul, aplikace se chová stejně. Testů je 742.
+
+- **Složky v `features/` odpovídají záložkám:** `call` (Hovor), `drill` (Dril), `flashcards` (Kartičky), `progress` (Pokrok) a `settings` (Profil). Hovor a Dril byly dřív dohromady v `conversation` a spodní lišta ve `skeleton`, teď je v `navigation`. Historie lekcí je v `progress`, kde se zobrazuje. Bubliny a překlad slov, které používá víc záložek, jsou v `chat`.
+- **Tři obrazovky mají nové názvy:** `CallScreen` (dřív `VoiceTutorScreen`), `DrillScreen` (dřív `ConversationScreen`, i když ukazovala dril) a `MainScreen` (dřív `SkeletonScreen`).
+- **Složka `flashcards` je v `lib/` jen jedna.** `services/flashcards` zanikla: kartičky v hovoru patří k hlasovému tutorovi (`services/agents/voice_tutor/`), jejich tvorba k ostatním službám Gemini (`services/gemini/`). Připomínky jsou v `services/system` a složky o jediném souboru v `core/` zmizely.
+- **Testy leží na stejném místě jako kód.** U jedenácti to neplatilo nebo se jmenovaly jinak, dva z nich se připojily k existujícím souborům. Hlídá to `test/architecture_test.dart`.
+- **VS Code ukazuje jen soubory projektu** (`.vscode/settings.json`). Sestavení nechává v `build/` a `.dart_tool/` zhruba 4 GB a přes tisíc souborů `.txt`, které git ignoruje.
+- **Smazané zbytky, které nic nepoužívalo:** poznámky jiného nástroje z července (`.artifacts/`), text `docs/výzkum.txt` a staré pokusy s promptem v `tool/prompt_eval/private/`. Zadání a výsledky testů, na které odkazuje návod, zůstaly.
+
 ## Refaktor, knihovny a modely Gemini (23. 12. 2026)
 
 Na telefonu úpravy ještě neběžely. Testů je 741, před úpravami jich bylo 663.

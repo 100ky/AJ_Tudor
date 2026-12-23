@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:aj_tudor/core/config/config_providers.dart';
-import 'package:aj_tudor/core/constants/gemini_models.dart';
+import 'package:aj_tudor/core/config_providers.dart';
+import 'package:aj_tudor/core/gemini_models.dart';
 import 'package:aj_tudor/services/gemini/speech_transcription_service.dart';
 import '../../helpers/fake_gemini.dart';
 

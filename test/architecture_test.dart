@@ -69,6 +69,19 @@ void main() {
     expect(violations, isEmpty, reason: 'nižší vrstva nesmí importovat vyšší');
   });
 
+  test('every test lies on the same path as the code it tests', () {
+    // test/X/y_test.dart ověřuje lib/X/y.dart, testy v test/tool/ soubory v tool/
+    final misplaced = <String>[];
+    for (final file in Directory('test').listSync(recursive: true).whereType<File>()) {
+      final path = file.path.replaceAll('\\', '/').replaceFirst(RegExp(r'^.*?test/'), '');
+      if (!path.endsWith('_test.dart') || path == 'architecture_test.dart') continue;
+      final tested = path.replaceFirst(RegExp(r'_test\.dart$'), '.dart');
+      final source = tested.startsWith('tool/') ? tested : 'lib/$tested';
+      if (!File(source).existsSync()) misplaced.add('test/$path (chybí $source)');
+    }
+    expect(misplaced, isEmpty, reason: 'přesuňte test ke stejné cestě, jakou má jeho kód, nebo ho přidejte k existujícímu');
+  });
+
   test('no file in lib/ is longer than $maxLines lines, except the known ones', () {
     final tooLong = <String>[];
     for (final file in sources) {
@@ -104,7 +117,7 @@ void main() {
       'services/prompt/system_prompt_builder.dart',
       'services/prompt/live_tutor_prompts.dart',
       'services/gemini/live_protocol.dart',
-      'core/constants/gemini_models.dart',
+      'core/gemini_models.dart',
     ];
     while (queue.isNotEmpty) {
       final path = queue.removeLast();
@@ -123,7 +136,7 @@ void main() {
 
   test('model names are written only in GeminiModels, the services use the lists by task', () {
     // Google modely mění každých pár týdnů: změna má stačit na jednom místě
-    const modelsFile = 'core/constants/gemini_models.dart';
+    const modelsFile = 'core/gemini_models.dart';
     final singleModels = RegExp(r"static const String (\w+) = 'gemini-")
         .allMatches(File('lib/$modelsFile').readAsStringSync())
         .map((match) => match.group(1)!)

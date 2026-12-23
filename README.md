@@ -19,37 +19,48 @@
 
 ## 🏗️ Architektura a technologie
 
+| Složka | Co v ní je |
+|---|---|
+| `lib/` | Kód aplikace |
+| `test/` | Testy ve stejných složkách jako kód: `lib/X/y.dart` ověřuje `test/X/y_test.dart`. Do aplikace se nedostanou |
+| `android/` | Obal pro Android: oprávnění, ikona, sestavení |
+| `assets/` | Obrázky přibalené do aplikace |
+| `docs/` | Historie úprav a plán výuky |
+| `tool/` | Test promptu tutora, spouští se ručně |
+
+Všechno ostatní (`build/`, `.dart_tool/`, `.idea/`…) vytváří sestavení a editory. Git to ignoruje a VS Code to podle `.vscode/settings.json` neukazuje. Místo po sestavení uvolní `flutter clean`, další sestavení pak trvá déle.
+
 ```
 lib/
 ├── main.dart, app.dart    # Vstupní bod a kořenový widget
 ├── core/                  # Sdílené jádro – nezávisí na žádné jiné části aplikace
-│   ├── config/            # Nastavení aplikace a API klíč (Riverpod providery nad SharedPreferences)
-│   ├── constants/         # Názvy modelů Gemini a jejich řady podle úlohy (GeminiModels)
-│   ├── error/             # Typy chyb (Failure)
+│   ├── app_theme.dart     # Tmavý vzhled: barvy, písmo (AppTheme.font) a ThemeData
+│   ├── config_providers.dart  # Nastavení aplikace a API klíč (Riverpod providery nad SharedPreferences)
+│   ├── failure.dart       # Typy chyb (Failure)
+│   ├── gemini_models.dart # Názvy modelů Gemini a jejich řady podle úlohy (GeminiModels)
 │   ├── utils/             # Logger, Result, české tvary podle počtu (czechPlural)
-│   ├── widgets/           # Prvky vzhledu: povrch karty (GlassContainer), skupina řádků a nadpisy (GroupedSection), přepínač (PillTabs), malý graf (Sparkline)
-│   └── app_theme.dart     # Tmavý vzhled: barvy, písmo (AppTheme.font) a ThemeData
+│   └── widgets/           # Prvky vzhledu: povrch karty (GlassContainer), skupina řádků a nadpisy (GroupedSection), přepínač (PillTabs), malý graf (Sparkline)
 ├── data/                  # Datová vrstva (Drift ORM, SQLite)
 │   ├── database/          # Schéma Drift (AppDatabase, tabulky)
 │   ├── models/            # Datové modely a SRS plánovač opakování kartiček
 │   ├── repositories/      # Repozitáře: lekce, profil studenta, scénáře, kartičky, evidence témat
 │   └── data_providers.dart  # Providery databáze, repozitářů a datových streamů
-├── features/              # Obrazovky dle domény: obrazovka skládá layout, části jsou ve widgets/, akce v *_controller.dart
-│   ├── conversation/      # Hlasový tutor, gramatický dril (GrammarDrillController), chat bubliny, překlad slov (WordTranslationController)
-│   ├── flashcards/        # Smart Flashcards: FlashcardsController, průběh opakování (ReviewSession), výslovnost, napsaná odpověď (TypedAnswer)
-│   ├── history/           # Historie lekcí a detail lekce (SessionDetailController)
-│   ├── progress/          # Statistiky, grafy, přehled chyb a slovíček
-│   ├── settings/          # Nastavení (API klíč, hlas, modely, záloha) a ProfileSettingsController
-│   └── skeleton/          # Navigační shell (spodní lišta s Hovorem uprostřed) a provider aktivní záložky
+├── features/              # Složka pro každou záložku aplikace: obrazovka skládá layout, části jsou ve widgets/, akce v *_controller.dart
+│   ├── call/              # Hovor: výběr druhu hovoru, živý přepis, hlasová vlna a ovládání
+│   ├── drill/             # Dril: gramatická cvičebna (GrammarDrillController)
+│   ├── flashcards/        # Kartičky: FlashcardsController, průběh opakování (ReviewSession), výslovnost, napsaná odpověď (TypedAnswer)
+│   ├── progress/          # Pokrok: statistiky, grafy, přehled chyb a slovíček
+│   │   └── history/       # Historie lekcí a detail lekce (SessionDetailController)
+│   ├── settings/          # Profil: nastavení (API klíč, hlas, modely, záloha) a ProfileSettingsController
+│   ├── navigation/        # Hlavní obrazovka se spodní lištou (Hovor uprostřed) a provider aktivní záložky
+│   └── chat/              # Společné pro Hovor, Dril a historii: bubliny a překlad slov (WordTranslationController)
 └── services/              # Aplikační logika – každá služba má svůj provider ve stejném souboru/složce
     ├── agents/            # VoiceTutor, VoiceDirector, MemoryManager, ScenarioPlanner, TopicPreparation
-    │   └── voice_tutor/   # Části hlasového tutora: detekce řeči (VAD), časovače, metriky, analýza přepisu
+    │   └── voice_tutor/   # Části hlasového tutora: detekce řeči (VAD), časovače, metriky, analýza přepisu, kartičky v hovoru
     ├── audio/             # Nahrávání mikrofonu (record) a přehrávání (flutter_pcm_sound)
-    ├── flashcards/        # Tvorba kartiček pomocí AI (z chyb studenta, překlad zadání, vysvětlení výrazů)
-    ├── gemini/            # Gemini Live (spojení GeminiLiveClient, zprávy live_protocol.dart), společné REST jádro, střídání modelů (ModelWaterfall) a služby (batch, TTS, výslovnost, překlad, opravný přepis)
-    ├── notifications/     # Denní připomínky (místní notifikace)
+    ├── gemini/            # Gemini Live (spojení GeminiLiveClient, zprávy live_protocol.dart), společné REST jádro, střídání modelů (ModelWaterfall) a služby (batch, TTS, výslovnost, překlad, opravný přepis, tvorba kartiček)
     ├── prompt/            # Všechny prompty: SystemPromptBuilder (agenti), LiveTutorPrompts (pokyny během hovoru), TaskPrompts (krátké úlohy)
-    ├── system/            # Wakelock, záloha databáze
+    ├── system/            # Wakelock, záloha databáze, denní připomínky (místní notifikace)
     └── topics/            # Evidence témat: katalog oblastí (TopicCatalog), plánovač s odstupy (TopicPlanner), zpětné doplnění ze souhrnů; nabídka témat před hovorem (TopicSelection) a zprávy z RSS (NewsFeedService)
 ```
 
@@ -60,9 +71,10 @@ lib/
 - Soubor obrazovky jen skládá layout. Větší části patří do `widgets/`, akce do `*_controller.dart`.
 - Provider služby leží ve stejném souboru nebo složce jako služba. Providery databáze, repozitářů a datových streamů jsou v `data/data_providers.dart`.
 - Texty promptů jsou jen v `services/prompt/`.
-- Názvy modelů Gemini patří jen do `core/constants/gemini_models.dart`. Služba si vezme řadu podle úlohy (`GeminiModels.quality`, `background`, `interactive`…): první model je hlavní, další jsou záložní.
+- Názvy modelů Gemini patří jen do `core/gemini_models.dart`. Služba si vezme řadu podle úlohy (`GeminiModels.quality`, `background`, `interactive`…): první model je hlavní, další jsou záložní.
 - Volání Gemini REST API jdou přes `GeminiRestCore` (`services/gemini/gemini_rest_core.dart`), které třídí chyby. Modely střídá a přetížené dočasně vynechává `ModelWaterfall` (`services/gemini/model_waterfall.dart`), vlastní smyčku přes modely služba nemá. Vlastní `Dio` jinde nevytvářejte. Výjimkou je `NewsFeedService`: zprávy stahuje z cizích webů a společný klient by jim poslal API klíč. API klíč posílá v hlavičce `x-goog-api-key`, do adresy požadavku nepatří (adresa se dostává do textu výjimek a tím do logu).
 - Bezplatná úroveň má u `gemini-3.8-flash` a `gemini-3.6-flash` jen 20 požadavků denně, u flash-lite modelů 500 a u `gemini-3.8-flash-tts` 10. Často volané úlohy (režisér, překlad slov, výslovnost) proto začínají flash-lite modely a 3.8 Flash zůstává pro rozbor po lekci, přípravu témat a scénáře. Opravný přepis běží u každé repliky studenta, proto taky začíná flash-lite a 3.6 Flash je až poslední záloha (dřív začínal 3.6 Flash a jedna lekce spotřebovala celý jeho denní limit). Vyčerpaný denní limit (odpověď 429 s `PerDay`) vyřadí model ve všech službách až do obnovy kvóty (půlnoc pacifického času, u nás 9:00), minutový limit na minutu.
+- Test leží ve stejné složce jako kód, který ověřuje: k `lib/X/y.dart` patří `test/X/y_test.dart`. Nový případ přidejte do existujícího souboru.
 - Soubor v `lib/` by neměl mít víc než zhruba 600 řádků. Výjimkou je generovaný `app_database.g.dart` a `system_prompt_builder.dart`.
 
 ### Použité balíčky (Dependencies)
@@ -140,7 +152,7 @@ dart analyze lib test tool   # statická analýza
 flutter test                 # všechny testy, podrobnosti v test/README.md
 ```
 
-Pravidla struktury (směr závislostí, délka souborů, názvy modelů na jednom místě, kde smí vzniknout `Dio`, API klíč mimo adresu požadavku) hlídá `test/architecture_test.dart`, takže běží s ostatními testy. Soubory, které limit délky překračují s vědomím, má test vyjmenované v `knownOversized`.
+Pravidla struktury (směr závislostí, umístění testů, délka souborů, názvy modelů na jednom místě, kde smí vzniknout `Dio`, API klíč mimo adresu požadavku) hlídá `test/architecture_test.dart`, takže běží s ostatními testy. Soubory, které limit délky překračují s vědomím, má test vyjmenované v `knownOversized`.
 
 Stejné kontroly pouští při každém pushi GitHub Actions (`.github/workflows/ci.yml`). Testy nevolají Gemini, takže kvótu API nespotřebují.
 
@@ -163,7 +175,7 @@ find lib -name "*.dart" ! -name "*.g.dart" -exec wc -l {} + | sort -rn | head
 **Modely Gemini** se mění každých pár týdnů:
 
 1. Projděte [novinky](https://aistudio.google.com/docs/changelog), [data vypnutí](https://aistudio.google.com/docs/deprecations) a [limity bezplatné úrovně](https://aistudio.google.com/docs/rate-limits). Skutečné limity klíče ukazuje AI Studio na stránce *Rate Limit*.
-2. Upravte řady v `core/constants/gemini_models.dart` a datum kontroly v hlavičce souboru. Model, který zmizel z výběru pro chat, přidejte s nástupcem do `chatModelSuccessors`.
+2. Upravte řady v `core/gemini_models.dart` a datum kontroly v hlavičce souboru. Model, který zmizel z výběru pro chat, přidejte s nástupcem do `chatModelSuccessors`.
 3. Nový hlavní model nejdřív porovnejte s dosavadním. Placený model vrátí na bezplatném klíči 429 s `limit: 0`.
 
 **Knihovny:** `flutter pub outdated` ukáže, co je nové, `flutter pub upgrade --major-versions` to nainstaluje. Po nové verzi `drift` vygenerujte kód (viz výše). Nakonec spusťte obě kontroly a `flutter build apk --debug`, chyby v nativní části testy neodhalí.

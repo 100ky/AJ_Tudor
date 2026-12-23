@@ -3,7 +3,7 @@ import '../../core/utils/result.dart';
 import '../../data/data_providers.dart';
 import '../../data/database/app_database.dart';
 import '../../services/audio/audio_providers.dart';
-import '../../services/flashcards/flashcard_generation_service.dart';
+import '../../services/gemini/flashcard_generation_service.dart';
 import '../../services/gemini/gemini_batch_client.dart';
 import '../../services/gemini/gemini_providers.dart';
 import '../../services/gemini/gemini_tts_service.dart';

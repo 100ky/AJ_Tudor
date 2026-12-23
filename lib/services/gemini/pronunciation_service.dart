@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/constants/gemini_models.dart';
+import '../../core/gemini_models.dart';
 import '../../core/utils/logger.dart';
-import '../../core/config/config_providers.dart';
+import '../../core/config_providers.dart';
 import '../audio/pcm_wav.dart' as wav;
 import '../prompt/task_prompts.dart';
 import 'gemini_json.dart';

@@ -1,4 +1,4 @@
-import 'package:aj_tudor/core/config/config_providers.dart';
+import 'package:aj_tudor/core/config_providers.dart';
 import 'package:aj_tudor/data/data_providers.dart';
 import 'package:aj_tudor/data/database/app_database.dart';
 import 'package:aj_tudor/data/repositories/session_repository.dart';

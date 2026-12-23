@@ -8,7 +8,7 @@ import 'package:aj_tudor/data/repositories/profile_repository.dart';
 import 'package:aj_tudor/data/models/chat_message.dart';
 import 'package:aj_tudor/services/gemini/gemini_providers.dart';
 import 'package:aj_tudor/data/data_providers.dart';
-import 'package:aj_tudor/services/flashcards/conversation_cards.dart';
+import 'package:aj_tudor/services/agents/voice_tutor/conversation_cards.dart';
 
 class MockGeminiBatchClient extends Mock implements GeminiBatchClient {}
 class MockProfileRepository extends Mock implements ProfileRepository {}

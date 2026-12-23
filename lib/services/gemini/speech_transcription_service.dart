@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/config/config_providers.dart';
-import '../../core/constants/gemini_models.dart';
+import '../../core/config_providers.dart';
+import '../../core/gemini_models.dart';
 import '../../core/utils/logger.dart';
 import '../audio/pcm_wav.dart';
 import '../prompt/task_prompts.dart';

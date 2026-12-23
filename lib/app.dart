@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/app_theme.dart';
-import 'features/skeleton/skeleton_screen.dart';
-import 'services/notifications/notification_provider.dart';
+import 'features/navigation/main_screen.dart';
+import 'services/system/notification_provider.dart';
 
 /// Kořenový widget aplikace AJ Tudor.
 ///
@@ -21,7 +21,7 @@ class AjTudorApp extends ConsumerWidget {
       theme: AppTheme.darkTheme,
       themeMode: ThemeMode.dark,
       // Výchozí obrazovka aplikace s navigací
-      home: const SkeletonScreen(),
+      home: const MainScreen(),
     );
   }
 }

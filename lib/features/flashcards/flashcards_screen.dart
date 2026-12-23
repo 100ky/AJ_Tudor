@@ -16,7 +16,7 @@ import 'card_front_resolver.dart';
 import 'flashcards_controller.dart';
 import 'review_session.dart';
 import 'typed_answer.dart';
-import '../skeleton/navigation_provider.dart';
+import '../navigation/navigation_provider.dart';
 import 'widgets/all_flashcards_sheet.dart';
 import 'widgets/answer_input_bar.dart';
 import 'widgets/deck_status_views.dart';

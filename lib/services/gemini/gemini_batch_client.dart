@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
-import '../../core/constants/gemini_models.dart';
+import '../../core/gemini_models.dart';
 import '../../core/utils/logger.dart';
 import 'gemini_rest_core.dart';
 import 'model_waterfall.dart';

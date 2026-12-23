@@ -1,7 +1,7 @@
 import '../../core/utils/logger.dart';
 import '../../data/database/app_database.dart';
 import '../../data/repositories/flashcard_repository.dart';
-import '../../services/flashcards/flashcard_generation_service.dart';
+import '../../services/gemini/flashcard_generation_service.dart';
 import '../../services/gemini/gemini_batch_client.dart';
 
 /// Zajistí, aby líc kartičky vždy ukazoval české zadání.

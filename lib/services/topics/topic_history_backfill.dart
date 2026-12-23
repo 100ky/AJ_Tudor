@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/config/config_providers.dart';
+import '../../core/config_providers.dart';
 import '../../core/utils/logger.dart';
 import '../../data/data_providers.dart';
 import '../gemini/gemini_batch_client.dart';

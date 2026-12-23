@@ -5,7 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:aj_tudor/core/constants/gemini_models.dart';
+import 'package:aj_tudor/core/gemini_models.dart';
 import 'package:aj_tudor/services/topics/topic_catalog.dart';
 import 'package:aj_tudor/services/topics/topic_planner.dart';
 

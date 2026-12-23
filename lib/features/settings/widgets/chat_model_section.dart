@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/app_theme.dart';
-import '../../../core/config/config_providers.dart';
-import '../../../core/constants/gemini_models.dart';
+import '../../../core/config_providers.dart';
+import '../../../core/gemini_models.dart';
 import '../../../core/widgets/glass_container.dart';
 
 /// Volba modelu pro textový chat (hlasový mód má vlastní model).

@@ -1,6 +1,6 @@
 import 'package:drift/drift.dart';
 import '../database/app_database.dart';
-import '../../core/error/error_handling.dart';
+import '../../core/failure.dart';
 import '../../core/utils/result.dart';
 import '../../core/utils/logger.dart';
 

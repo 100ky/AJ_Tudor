@@ -1,0 +1,24 @@
+{
+  // Průzkumník ukazuje jen soubory projektu. Tohle vytváří sestavení a editory, git to
+  // ignoruje. Skrytou složku zobrazíte smazáním jejího řádku.
+  "files.exclude": {
+    ".artifacts": true,
+    ".dart_tool": true,
+    ".flutter-plugins-dependencies": true,
+    ".idea": true,
+    "**/*.iml": true,
+    "android/.gradle": true,
+    "android/.kotlin": true,
+    "android/build": true,
+    "android/app/src/main/java": true,
+    "build": true
+  },
+
+  // Vygenerované a pomocné soubory se schovají pod soubor, ke kterému patří
+  "explorer.fileNesting.enabled": true,
+  "explorer.fileNesting.expand": false,
+  "explorer.fileNesting.patterns": {
+    "*.dart": "${capture}.g.dart",
+    "pubspec.yaml": "pubspec.lock, analysis_options.yaml, devtools_options.yaml, .metadata"
+  }
+}

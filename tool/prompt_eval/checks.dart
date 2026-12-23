@@ -4,7 +4,7 @@
 /// Jestli tutor opravil správnou chybu, posuzuje rozhodčí model v `run.dart`.
 library;
 
-import 'package:aj_tudor/services/flashcards/conversation_cards.dart';
+import 'package:aj_tudor/services/agents/voice_tutor/conversation_cards.dart';
 
 /// Druh situace, podle které se odpověď kontroluje.
 enum CaseKind {

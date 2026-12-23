@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/config/config_providers.dart';
+import '../../core/config_providers.dart';
 import '../../data/data_providers.dart';
 import '../gemini/gemini_batch_client.dart';
 import '../system/wakelock_service.dart';
@@ -9,7 +9,7 @@ import '../../data/repositories/flashcard_repository.dart';
 import '../../data/repositories/profile_repository.dart';
 import '../../core/utils/logger.dart';
 import '../../data/models/error_category.dart';
-import '../flashcards/conversation_cards.dart';
+import 'voice_tutor/conversation_cards.dart';
 import '../prompt/system_prompt_builder.dart';
 import 'scenario_planner_agent.dart';
 import 'topic_preparation_agent.dart';

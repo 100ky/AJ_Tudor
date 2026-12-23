@@ -5,11 +5,11 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import '../../core/constants/gemini_models.dart';
+import '../../core/gemini_models.dart';
 import '../../core/utils/logger.dart';
 import '../audio/audio_providers.dart';
 import '../audio/pcm_wav.dart';
-import '../../core/config/config_providers.dart';
+import '../../core/config_providers.dart';
 import 'gemini_rest_core.dart';
 import 'model_waterfall.dart';
 

@@ -9,8 +9,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:aj_tudor/core/constants/gemini_models.dart';
-import 'package:aj_tudor/services/flashcards/conversation_cards.dart';
+import 'package:aj_tudor/core/gemini_models.dart';
+import 'package:aj_tudor/services/agents/voice_tutor/conversation_cards.dart';
 import 'package:aj_tudor/services/prompt/system_prompt_builder.dart';
 
 import 'common.dart';

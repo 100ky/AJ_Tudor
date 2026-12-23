@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/constants/gemini_models.dart';
+import '../../core/gemini_models.dart';
 import 'gemini_live_client.dart';
 import 'gemini_batch_client.dart';
 import '../audio/audio_providers.dart';
-import '../../core/config/config_providers.dart';
+import '../../core/config_providers.dart';
 
 /// Poskytuje instanci [GeminiLiveClient] pro hlasovou komunikaci v reálném čase.
 /// 

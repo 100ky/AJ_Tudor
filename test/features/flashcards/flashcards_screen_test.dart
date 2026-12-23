@@ -9,7 +9,7 @@ import 'package:aj_tudor/core/app_theme.dart';
 import 'package:aj_tudor/data/database/app_database.dart';
 import 'package:aj_tudor/data/repositories/session_repository.dart';
 import 'package:aj_tudor/features/flashcards/flashcards_screen.dart';
-import 'package:aj_tudor/core/config/config_providers.dart';
+import 'package:aj_tudor/core/config_providers.dart';
 import 'package:aj_tudor/data/data_providers.dart';
 import 'package:aj_tudor/services/gemini/gemini_providers.dart';
 import 'package:aj_tudor/services/gemini/gemini_batch_client.dart';

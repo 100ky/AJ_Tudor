@@ -1,4 +1,4 @@
-import 'package:aj_tudor/core/config/config_providers.dart';
+import 'package:aj_tudor/core/config_providers.dart';
 import 'package:aj_tudor/services/gemini/gemini_rest_core.dart';
 import 'package:dio/dio.dart';
 import 'package:mocktail/mocktail.dart';

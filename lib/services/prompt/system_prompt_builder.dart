@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import '../../data/models/error_category.dart';
-import '../flashcards/conversation_cards.dart';
+import '../agents/voice_tutor/conversation_cards.dart';
 import '../topics/news_item.dart';
 import '../topics/prepared_topic.dart';
 import '../topics/topic_catalog.dart';

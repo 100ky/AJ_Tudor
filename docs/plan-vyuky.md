@@ -22,7 +22,7 @@ Rozhodčí (`gemini-3.5-flash-lite`) ohodnotil starý a nový prompt tutora na 6
 
 Hovor kartičky plní i opakuje. Jak je to udělané:
 
-- `ConversationCards` (`lib/services/flashcards/conversation_cards.dart`) načte na začátku hovoru dnešní kartičky. Vynechá výslovnost, cíle delší než 4 slova a jednoslovné cíle kratší než 6 písmen („go“, „has“, „least“ student řekne náhodou). Z kopie databáze ze 4. 11. jde v hovoru ověřit 55 kartiček z 66.
+- `ConversationCards` (`lib/services/agents/voice_tutor/conversation_cards.dart`) načte na začátku hovoru dnešní kartičky. Vynechá výslovnost, cíle delší než 4 slova a jednoslovné cíle kratší než 6 písmen („go“, „has“, „least“ student řekne náhodou). Z kopie databáze ze 4. 11. jde v hovoru ověřit 55 kartiček z 66.
 - Režisér dostane nejvýš 15 nejdéle čekajících kartiček a vrátí `flashcardId` té, kterou vpletl. Tutor dostane k radě pokyn, ať výraz neřekne první. Nápověda na displeji, která výraz prozrazuje, se nezobrazí. Vpletená kartička se v hovoru znovu nenabídne a další přijde nejdřív za 2 minuty.
 - Test režiséra (7. 11., `gemini-3.5-flash-lite`, 70 chvil z lekcí): s kartičkami není horší (rozhodčí 85 → 88 %, po opravě mlčí 68 → 84 %, gramatika 94 = 94 %, jídlo 84 → 83 %). Kartičku vplete zřídka (5 ze 70 chvil) a ve 2 z 5 případů napíše výraz přímo do rady, i s příkladem v zadání. Proto výraz v radě kartičku nezahodí, pojistkou je pokyn tutorovi a kontrola zopakování. Výraz „unwind“ (odpočinout si) táhne hovor k odpočinku a koníčkům.
 - Výraz se porovnává s opravným přepisem repliky bez ohledu na velká písmena, interpunkci a zkratky (don't = do not). „be“ smí být v jakémkoli tvaru, „one's“ znamená my/your/his…, poznámka v závorce se ignoruje. Výraz, který tutor řekl v posledních 4 replikách, kartičku nesplní.

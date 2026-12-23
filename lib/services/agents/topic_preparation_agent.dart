@@ -4,13 +4,13 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/config/config_providers.dart';
+import '../../core/config_providers.dart';
 import '../../core/utils/logger.dart';
 import '../../data/data_providers.dart';
 import '../../data/repositories/profile_repository.dart';
 import '../../data/repositories/session_repository.dart';
-import '../flashcards/conversation_cards.dart';
-import '../flashcards/due_conversation_cards.dart';
+import 'voice_tutor/conversation_cards.dart';
+import 'voice_tutor/due_conversation_cards.dart';
 import '../gemini/gemini_batch_client.dart';
 import '../gemini/gemini_providers.dart';
 import '../prompt/system_prompt_builder.dart';

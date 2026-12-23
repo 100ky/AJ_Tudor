@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/utils/logger.dart';
 import '../../data/models/chat_message.dart';
-import '../flashcards/conversation_cards.dart';
+import 'voice_tutor/conversation_cards.dart';
 import '../gemini/gemini_json.dart';
 import '../gemini/gemini_providers.dart';
 
