@@ -1436,14 +1436,6 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
         },
       );
     }
-
-    // Proaktivní obnova WebSocket relace při příliš vysoké spotřebě tokenů
-    if (client.currentTokenCount > 25000) {
-      L.w('Spotřeba tokenů (${client.currentTokenCount}) dosáhla limitu. Proaktivně provádím plynulý reconnect pro zamezení lagů...');
-      // Navázání tokenem by vrátilo stejně velký kontext, nové spojení má začít se shrnutím
-      client.forgetSession();
-      client.forceReconnect();
-    }
   }
 
   /// Po dohrání zbývajícího audia tutora přepne do poslechu.
@@ -1672,7 +1664,6 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
             liveClient.onError = null;
             liveClient.onConnectionStatusChanged = null;
             liveClient.onInterrupted = null;
-            liveClient.onTokenCountUpdate = null;
             liveClient.onActivityEndUnconfirmed = null;
             liveClient.onSetupComplete = null;
           }

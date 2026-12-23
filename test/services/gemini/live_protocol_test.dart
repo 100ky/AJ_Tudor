@@ -42,7 +42,6 @@ void main() {
       expect(events, [
         'voiceActivity {type: ACTIVITY_END}',
         'setupComplete',
-        // Dřív než konec tahu: agent podle spotřeby rozhoduje o obnově spojení
         'tokens 100',
         'interrupted',
         'student Good morning',

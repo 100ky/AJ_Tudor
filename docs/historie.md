@@ -2,6 +2,21 @@
 
 Deník změn od nejnovější. Návod a otevřené body jsou v [`README.md`](../README.md), sem patří, co se měnilo a proč. Starší oddíly popisují stav v době zápisu a můžou zmiňovat kód, který už neexistuje.
 
+## Lekce 46 a konec obnovy spojení podle tokenů (23. 12. 2026)
+
+Lekce z 18. 12. trvala 18 minut (39 replik studenta) a běžela na verzi z 13. 12. Opravy na telefonu ještě neběžely. Testů je 742.
+
+- **Spojení se obnovilo 19×.** Aplikace ho obnovovala, když spotřeba (`totalTokenCount`) přesáhla 25 tisíc tokenů. U `gemini-4-live` ji ale server začal počítat jinak: po první replice hlásil 20 524 tokenů (v lekci 45 se skoro stejným promptem 8 327) a za delší repliku studenta až 100 061. V lekcích 33–45 se spojení kvůli tokenům neobnovilo ani jednou. V seznamu změn ani v dokumentaci Live API o tom nic není. Odezvu to nezpomaluje: při spotřebě nad 30 tisíc začal tutor odpovídat průměrně za 145 ms, jinak za 160 ms.
+- **Co to v hovoru pokazilo:** po každé obnově tutor znal jen shrnutí a poslední tři výměny. Sedm z devíti rad režiséra odešlo do spojení, které se hned nato zavřelo, a s nimi i jediná kartička, kterou režisér vybral.
+- **Podle tokenů se už spojení neobnovuje.** Kontext zkracuje server. Bez souvislého hovoru server spojení ukončí po 15 minutách a hovor naváže shrnutím. Do logu se zapisuje celý rozpis spotřeby, z příští lekce tak půjde poznat, co server počítá navíc.
+- **Rozbor lekce dělal nejslabší model** (`gemini-3.1-flash-lite`). Při startu aplikace se připravovala tři témata naráz a všechna narazila na stejné krátké přetížení. `ModelCooldownTracker` to počítal jako tři selhání po sobě a 3.8 Flash i 3.6 Flash vyřadil na hodinu, takže na ně rozbor o 18 minut později nedošel. Selhání během běžícího cooldownu už čekání neprodlužuje, oba modely by se vrátily po třech minutách.
+- **Převod databáze na schéma 6** prošel i na kopii skutečné databáze z telefonu (43 lekcí, 1 686 replik, 150 kartiček). Žádný řádek nezmizel ani se nezměnil.
+- **Zatím bez úprav:**
+  - Otázky tutora měly v průměru 14 slov a 13 z 22 bylo delších než 12, i když to pokyny od 13. 12. omezují. Jednu si student musel celou přeložit. Dvakrát tutor k opravě přidal i otázku k tématu.
+  - Tutor se třikrát odmlčel uprostřed věty (8,5 s, 3,2 s a 5,6 s). V lekcích 33–45 se to nestalo ani jednou, příčina není jasná.
+  - Rozpoznání rádia se pětkrát spustilo v tiché místnosti na tišší slova studenta. Větu neuřízlo.
+  - Překlad slova „sweaty“ vyšel jako „zahoocené“ (flash-lite). Překlady byly ten večer i pomalé, v průměru 3,3 s, nejspíš kvůli přetížení modelu.
+
 ## Úklid stromu projektu (23. 12. 2026)
 
 Kód se jen přesunul, aplikace se chová stejně. Testů je 742.

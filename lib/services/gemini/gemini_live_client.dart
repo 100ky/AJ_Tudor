@@ -87,9 +87,6 @@ class GeminiLiveClient {
   /// Vyvolano, když uživatel přeruší mluvení modelu (interruption).
   Function()? onInterrupted;
 
-  /// Vyvoláno při aktualizaci počtu spotřebovaných tokenů (z usageMetadata).
-  Function(int totalTokens)? onTokenCountUpdate;
-
   /// Vyvoláno, když server nepotvrdil konec řeči studenta ani za [LiveActivityGate.ackTimeout]:
   /// tah se nejspíš ztratil a odpověď na něj nepřijde.
   void Function()? onActivityEndUnconfirmed;
@@ -120,14 +117,12 @@ class GeminiLiveClient {
 
   /// Zapomene token pro navázání na hovor: další spojení začne s prázdným kontextem.
   /// Agent to volá před obnovou spojení, když stav hovoru na serveru za navázání nestojí
-  /// (model neodpovídá, kontext je moc velký).
+  /// (model neodpovídá nebo se zacyklil).
   void forgetSession() => _continuity.forget();
 
   /// Bezpečně uzavře stávající kanál a zruší listener, aby nespouštěl onDone při úmyslném zavření.
   void _closeCurrentChannel() {
     _isSetupComplete = false;
-    // Nové spojení začíná s prázdným kontextem, spotřeba tokenů se počítá od nuly
-    _currentTokenCount = 0;
     // Rozpracovanou řeč nové spojení nezná (agent ji ukončí sám)
     _activityGate.reset();
     _channelSubscription?.cancel();
@@ -320,11 +315,6 @@ class GeminiLiveClient {
     }
   }
 
-  int _currentTokenCount = 0;
-
-  /// Vrací aktuální počet spotřebovaných tokenů v relaci.
-  int get currentTokenCount => _currentTokenCount;
-
   /// Odešle raw audio data (PCM 16-bit, 16kHz) zakódovaná do Base64.
   void sendAudioChunk(List<int> pcm16Data) {
     if (!_canSendRealtime) return;
@@ -427,10 +417,8 @@ class GeminiLiveClient {
           onError?.call(message);
         }
 
-      case LiveTokenUsage(:final total):
-        _currentTokenCount = total;
-        L.d('UsageMetadata: $total tokenů spotřebováno.');
-        onTokenCountUpdate?.call(total);
+      case LiveTokenUsage(:final total, :final details):
+        L.d('UsageMetadata: $total tokenů spotřebováno. Rozpis: $details');
 
       case LiveSignal.interrupted:
         L.w('Detekováno přerušení ze strany serveru (uživatel skočil do řeči).');

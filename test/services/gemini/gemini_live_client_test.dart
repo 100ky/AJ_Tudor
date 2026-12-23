@@ -64,20 +64,6 @@ void main() {
     client = GeminiLiveClient('test-key', AudioPlaybackService());
   });
 
-  test('the end of a turn already sees the token usage sent with it', () {
-    // Agent podle spotřeby při turnComplete rozhoduje o obnově spojení. Dřív viděl
-    // spotřebu z předchozí zprávy, a tak spojení obnovil podruhé hned po prvním tahu.
-    int? tokensAtTurnEnd;
-    client.onTurnComplete = () => tokensAtTurnEnd = client.currentTokenCount;
-
-    client.handleMessageForTesting(jsonEncode({
-      'serverContent': {'turnComplete': true},
-      'usageMetadata': {'totalTokenCount': 7968},
-    }));
-
-    expect(tokensAtTurnEnd, 7968);
-  });
-
   group('messages from the server', () {
     late _MockPlayback playback;
     late List<String> events;
@@ -88,7 +74,6 @@ void main() {
       when(() => playback.interrupt()).thenAnswer((_) async {});
       events = [];
       client = GeminiLiveClient('test-key', playback)
-        ..onTokenCountUpdate = ((tokens) => events.add('tokens $tokens'))
         ..onInterrupted = (() => events.add('interrupted'))
         ..onUserTranscriptReceived = ((text) => events.add('student: $text'))
         ..onTextReceived = ((text) => events.add('tutor: $text'))
@@ -102,7 +87,6 @@ void main() {
 
     final pcm = base64Encode([1, 2, 3, 4]);
     const expected = [
-      'tokens 100',
       'interrupted',
       'student: Hi',
       'tutor: Hello',
@@ -160,6 +144,16 @@ void main() {
       })));
 
       expect(events, expected);
+    });
+
+    test('a high token usage does not drop the connection', () {
+      // V lekci 46 server hlásil až 100 tisíc tokenů za tah a spojení se obnovilo 19×
+      server({
+        'serverContent': {'turnComplete': true},
+        'usageMetadata': {'totalTokenCount': 100061, 'promptTokenCount': 99000},
+      });
+
+      expect(events, ['turnComplete']);
     });
 
     test('during a pause the tutor is not played', () {
@@ -647,18 +641,13 @@ void main() {
     tearDown(() => client.disconnect());
   });
 
-  test('a forced reconnect reports the drop and counts tokens from zero', () {
+  test('a forced reconnect reports the drop', () {
     final statuses = <bool>[];
     client.onConnectionStatusChanged = statuses.add;
-    client.handleMessageForTesting(jsonEncode({
-      'usageMetadata': {'totalTokenCount': 25701},
-    }));
-    expect(client.currentTokenCount, 25701);
 
     client.forceReconnect();
 
     // Agent se o výpadku dozví a po připojení obnoví kontext hovoru
     expect(statuses, [false]);
-    expect(client.currentTokenCount, 0);
   });
 }

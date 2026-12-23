@@ -115,11 +115,16 @@ final class LiveServerError implements LiveServerEvent {
   LiveServerError(this.message);
 }
 
-/// Kolik tokenů zabírá kontext hovoru.
+/// Kolik tokenů server započítal za tah. Velikost kontextu z toho poznat nejde: v lekci 45
+/// hlásil po první replice 8 tisíc, o pět dní později se skoro stejným promptem 20 tisíc
+/// a za delší repliku studenta až 100 tisíc.
 final class LiveTokenUsage implements LiveServerEvent {
   final int total;
 
-  LiveTokenUsage(this.total);
+  /// Celý záznam `usageMetadata` s rozpisem (vstup, odpověď, přemýšlení…).
+  final Map<dynamic, dynamic> details;
+
+  LiveTokenUsage(this.total, this.details);
 }
 
 /// Kousek živého přepisu řeči studenta.
@@ -183,7 +188,7 @@ Iterable<LiveServerEvent> parseLiveServerMessage(Map<dynamic, dynamic> message) 
   final usage = message['usageMetadata'] ?? message['usage_metadata'];
   if (usage is Map) {
     final total = int.tryParse('${usage['totalTokenCount'] ?? usage['total_token_count']}') ?? 0;
-    if (total > 0) yield LiveTokenUsage(total);
+    if (total > 0) yield LiveTokenUsage(total, usage);
   }
 
   final content = message['serverContent'] ?? message['server_content'];

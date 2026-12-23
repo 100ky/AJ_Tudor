@@ -137,7 +137,7 @@ Po prvním spuštění přejděte na záložku **Profil** (Nastavení) a vložte
 7. **Souvislý hovor (výchozí stav zapnuto od 17. 11.)**: přepínač v Nastavení, platí od příští lekce. Logiku drží `LiveSessionContinuity` (`services/gemini/live_session_continuity.dart`).
    - Spojení pošle v `setup` pole `sessionResumption` a `contextWindowCompression`. Server pak posílá `sessionResumptionUpdate` s tokenem. Bere se jen token označený `resumable`, jinak platí předchozí.
    - Tokenem se navazuje po výpadku sítě, po zavření spojení pro nečinnost během pauzy, po `goAway`, po návratu z pozadí a po zásahu watchdogu. Nové spojení pak shrnutí nedostane. Zůstala-li poslední replika studenta bez odpovědi, tutor dostane pokyn odpovědět na ni (`LiveTutorPrompts.answerAfterResume`).
-   - Bez tokenu, se shrnutím jako dosud, začíná spojení obnovené proto, že model neodpovídá, že se zacyklil na řídicích tokenech, nebo že kontext přesáhl 25 tisíc tokenů. Na zaseknutý nebo příliš velký hovor nemá smysl navazovat.
+   - Bez tokenu, se shrnutím jako dosud, začíná spojení obnovené proto, že model neodpovídá nebo že se zacyklil na řídicích tokenech. Na zaseknutý hovor nemá smysl navazovat. Podle spotřeby tokenů se spojení neobnovuje: kontext zkracuje server a z čísla v `usageMetadata` se jeho velikost poznat nedá.
    - Když server navázání odmítne, protože předchozí spojení ještě drží (kód 1008, „already connected to an existing client“, typicky po výpadku sítě), token se zahodí a nové spojení se shrnutím se naváže hned. Na uvolnění starého spojení se nečeká, v lekci 33 trvalo přes 18 s.
    - Když server spojení zavře s kódem dřív, než potvrdí nastavení, ubírá se postupně: nejdřív token, pak komprese, nakonec i žádost o token. Lekce pak běží jako bez souvislého hovoru a důvod je v logu („Souvislý hovor: server odmítl…“). Zavření bez kódu je síť a token zůstává.
 
@@ -227,7 +227,7 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 - [ ] Souvislý hovor (přepínač v Nastavení): lekce začne normálně a v logu je „Souvislý hovor: žádám server o token“ a `SessionResumptionUpdate … token přišel`. Po dvouminutové pauze: v logu „navazuji tokenem“ a „spojení navázalo na stejný hovor“, tutor pokračuje bez nového pozdravu. Po vypnutí a zapnutí Wi-Fi uprostřed hovoru: server token odmítne (1008), hned potom „Zkusím to bez něj“ a do vteřiny „Spojení obnoveno“, tutor naváže podle shrnutí
 - [ ] Odchod z aplikace během hovoru (tlačítko Domů nebo zhasnutí displeje): v logu „Aplikace odešla na pozadí, hovor pozastavuji“, po návratu je hovor pozastavený a pokračuje klepnutím na Pokračovat. Stažení lišty oznámení hovor nepozastaví
 - [ ] Ukončení lekce: po klepnutí na Ukončit je vidět „Ukončuji lekci…“, další klepnutí nic nespustí a po konci lekce nesvítí ukazatel mikrofonu
-- [ ] Souvislý hovor v lekci delší než 15 minut: spotřeba tokenů (`UsageMetadata`) se drží pod 20 tisíci a spojení se kvůli limitu neobnovuje
+- [ ] Souvislý hovor v lekci delší než 15 minut: spojení se samo neobnovuje (`Reconnecty: 0` v souhrnu na konci logu lekce) a tutor ví, co zaznělo na začátku
 - [ ] Reset paměti, jen pokud vám nevadí přijít o to, co si Tudor pamatuje
 
 ---
@@ -250,15 +250,14 @@ Historie úprav včetně hotových bodů a podrobností z rozborů lekcí je v [
 
 **Hovor a prompty**
 
-8. **Zvuk v pozadí:** vyzkoušet hovor s puštěným rádiem a z logu zjistit, o kolik je tišší než student. Mikrofon má zapnuté automatické zesílení (`autoGain`), které může rádio v pauzách zesílit; pak ho zkusit vypnout a znovu ověřit prahy.
-9. **Prompty po lekci 45 nejsou ověřené testem promptů.** Porovnat na `private/lekce45_cases.json`, `private/lekce45_director_cases.json` a na běžné sadě (výchozí běh je potřeba nový, starý je z `gemini-3.8-live`). Testem neprošel ani pokyn `LiveTutorPrompts.answerAfterResume`.
+8. **Zvuk v pozadí:** vyzkoušet hovor s puštěným rádiem a z logu zjistit, o kolik je tišší než student. Mikrofon má zapnuté automatické zesílení (`autoGain`), které může rádio v pauzách zesílit; pak ho zkusit vypnout a znovu ověřit prahy. V lekci 46 se rozpoznání rádia pětkrát spustilo v tiché místnosti, když student mluvil potichu. Práh zvedlo nejvýš na 5 s a větu neuřízlo.
+9. **Prompty po lekci 45 nejsou ověřené testem promptů.** Porovnat na `private/lekce45_cases.json`, `private/lekce45_director_cases.json` a na běžné sadě (výchozí běh je potřeba nový, starý je z `gemini-3.8-live`). Testem neprošel ani pokyn `LiveTutorPrompts.answerAfterResume`. Pravidlo o otázkách nejvýš asi o 12 slovech tutor nedodržuje: v lekci 46 měly v průměru 14 slov a 13 z 22 bylo delších.
 10. **Opravný přepis si z krátkých útržků vymýšlí věty** (lekce 36, 38 a 42). Pojistka `fitsVoicedTime` zahodí delší výmysly, kratší projdou. Na nahrávkách porovnat upravený prompt a model `gemini-transcribe-1`, který je jen na přepis (bezplatně 300 požadavků denně).
 11. **Útržek zvuku před pauzou zůstává rozpracovanou replikou** (lekce 38). Zvážit, jestli při pauze nezahodit repliku kratší než 700 ms, kterou server ještě nedostal.
-12. **Obnova spojení při 25 tisících tokenech** je se souvislým hovorem nejspíš zbytečná, v lekci 33 se k hranici nepřiblížil. Zvážit zrušení.
-13. **Zaseknutí modelu na serveru:** model po replice přestane odpovídat, aplikace spojení obnoví. Příčina je nejspíš v Gemini Live (lekce 17 a 18).
-14. **Tutor občas pochválí špatně zopakovanou opravu** („I will call.“ místo „I will code.“ → „Exactly!“). Nejspíš studenta špatně slyší.
-15. **Detekce krátkých odpovědí** je od 17. 11. opravená, chování v hovoru zbývá ověřit.
+12. **Zaseknutí modelu na serveru:** model po replice přestane odpovídat, aplikace spojení obnoví. Příčina je nejspíš v Gemini Live (lekce 17 a 18). V lekci 46 se tutor navíc třikrát odmlčel uprostřed věty na 3 až 8 s.
+13. **Tutor občas pochválí špatně zopakovanou opravu** („I will call.“ místo „I will code.“ → „Exactly!“). Nejspíš studenta špatně slyší.
+14. **Detekce krátkých odpovědí** je od 17. 11. opravená, chování v hovoru zbývá ověřit.
 
 **Data**
 
-16. **Kartičky smazané chybnou deduplikací (do října 2026) se samy nevrátí.** Jejich chyby mají dál příznak `in_flashcard`. Vynulování by vrátilo i chyby vyřazené záměrně, proto zatím neproběhlo.
+15. **Kartičky smazané chybnou deduplikací (do října 2026) se samy nevrátí.** Jejich chyby mají dál příznak `in_flashcard`. Vynulování by vrátilo i chyby vyřazené záměrně, proto zatím neproběhlo.

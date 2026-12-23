@@ -16,13 +16,12 @@ class LiveSessionContinuity {
   bool enabled = false;
 
   /// Od kolika tokenů server kontext zkracuje a na kolik. Systémový prompt (asi 6 400
-  /// tokenů) zůstává vždy. Agent bez komprese obnovuje spojení při 25 tisících tokenech,
-  /// komprese má zasáhnout dřív.
+  /// tokenů) zůstává vždy.
   ///
-  /// Server práh počítá jinak než `usageMetadata.totalTokenCount`, podle kterého se řídí
-  /// agent: v lekci 29 s prahem 20 000 zkrátil kontext až při 24 404 tokenech (na 14 192),
-  /// tedy těsně pod hranicí 25 tisíc, při které by agent spojení obnovil a kompresi tím
-  /// zmařil. S prahem 16 000 má zkracování přijít kolem 20 tisíc tokenů.
+  /// Server práh počítá jinak než `usageMetadata.totalTokenCount`: v lekci 33 s prahem
+  /// 16 000 zkracoval kontext, když hlásil kolem 20 tisíc. Aplikace se podle toho čísla
+  /// neřídí. Dřív při 25 tisících spojení obnovila se shrnutím, a když server v prosinci
+  /// 2026 začal počítat víc, obnovilo se v lekci 46 devatenáctkrát.
   static const int compressionTriggerTokens = 16000;
   static const int compressionTargetTokens = 13000;
 
@@ -90,7 +89,7 @@ class LiveSessionContinuity {
   }
 
   /// Zapomene token: další spojení začne s prázdným kontextem. Hodí se, když stav hovoru
-  /// na serveru za navázání nestojí (model neodpovídá, kontext je moc velký, konec lekce).
+  /// na serveru za navázání nestojí (model neodpovídá nebo se zacyklil, konec lekce).
   void forget() {
     if (_handle != null) L.i('Souvislý hovor: token zahozen, další spojení začne znovu.');
     _handle = null;

@@ -193,12 +193,18 @@ class ModelCooldownTracker {
   /// Model selhal chybou [e]: dostane cooldown podle [cooldownAfter]. Opakované přetížení
   /// bez úspěchu mezi pokusy prodlužuje čekání (×1, ×5, ×20). Vyčerpaný denní limit model
   /// vyřadí ve všech službách až do obnovy kvóty. Vrátí délku cooldownu.
+  ///
+  /// Selhání během cooldownu čekání neprodlužuje, je to pořád stejné přetížení: dotazy běžely
+  /// souběžně. Příprava tří témat naráz jinak model vyřadila na hodinu po pár vteřinách
+  /// výpadku a rozbor lekce 46 pak zbyl na nejslabší model.
   Duration markFailure(String model, DioException e, {required Duration otherwise}) {
     final Duration cooldown;
     if (e.response?.statusCode == 429) {
       cooldown = cooldownAfter(e, otherwise: otherwise);
     } else {
-      final failures = (_failures[model] ?? 0) + 1;
+      final until = _cooldownUntil[model];
+      final sameOverload = until != null && DateTime.now().isBefore(until);
+      final failures = sameOverload ? _failures[model] ?? 1 : (_failures[model] ?? 0) + 1;
       _failures[model] = failures;
       final escalated = failures == 1
           ? otherwise

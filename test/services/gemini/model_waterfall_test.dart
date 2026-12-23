@@ -192,14 +192,34 @@ void main() {
     test('repeated overload failures escalate cooldown and markSuccess resets the streak', () {
       final overload = httpError(503);
       const base = Duration(minutes: 3);
+      // Další pokus přijde na řadu, až cooldown z předchozího vyprší
+      Duration failAgain() {
+        tracker.markOverloaded('a', const Duration(seconds: -1));
+        return tracker.markFailure('a', overload, otherwise: base);
+      }
 
       expect(tracker.markFailure('a', overload, otherwise: base), const Duration(minutes: 3));
-      expect(tracker.markFailure('a', overload, otherwise: base), const Duration(minutes: 15));
-      expect(tracker.markFailure('a', overload, otherwise: base), const Duration(minutes: 60));
-      expect(tracker.markFailure('a', overload, otherwise: base), const Duration(minutes: 60));
+      expect(failAgain(), const Duration(minutes: 15));
+      expect(failAgain(), const Duration(minutes: 60));
+      expect(failAgain(), const Duration(minutes: 60));
 
       tracker.markSuccess('a');
       expect(tracker.markFailure('a', overload, otherwise: base), const Duration(minutes: 3));
+    });
+
+    test('requests that fail at the same time count as one overload', () {
+      // Při startu se připravují tři témata naráz. V lekci 46 všechna narazila na stejné
+      // krátké přetížení, model dostal hodinu a rozbor lekce zbyl na nejslabší.
+      final overload = httpError(503);
+      const base = Duration(minutes: 3);
+
+      expect(tracker.markFailure('a', overload, otherwise: base), base);
+      expect(tracker.markFailure('a', overload, otherwise: base), base);
+      expect(tracker.markFailure('a', overload, otherwise: base), base);
+
+      // Když selže i po vypršení, je to druhé přetížení, ne čtvrté
+      tracker.markOverloaded('a', const Duration(seconds: -1));
+      expect(tracker.markFailure('a', overload, otherwise: base), base * 5);
     });
   });
 

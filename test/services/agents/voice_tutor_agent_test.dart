@@ -355,7 +355,6 @@ void main() {
       systemPrompt: any(named: 'systemPrompt'),
       voiceName: any(named: 'voiceName'),
     )).thenAnswer((_) {});
-    when(() => mockClient.currentTokenCount).thenReturn(0);
     when(() => mockClient.sendClientContent(
       role: any(named: 'role'),
       text: any(named: 'text'),
@@ -407,7 +406,6 @@ void main() {
       systemPrompt: any(named: 'systemPrompt'),
       voiceName: any(named: 'voiceName'),
     )).thenAnswer((_) {});
-    when(() => mockClient.currentTokenCount).thenReturn(0);
     when(() => mockClient.sendClientContent(
       role: any(named: 'role'),
       text: any(named: 'text'),
@@ -635,7 +633,6 @@ void main() {
         systemPrompt: any(named: 'systemPrompt'),
         voiceName: any(named: 'voiceName'),
         )).thenAnswer((_) {});
-      when(() => mockClient.currentTokenCount).thenReturn(0);
       when(() => mockClient.onTurnComplete = any()).thenAnswer((invocation) => turnCompleteCallback =
           (invocation.positionalArguments[0] as void Function()?) ?? turnCompleteCallback);
       when(() => mockClient.onTextReceived = any()).thenAnswer((invocation) => textCallback =
@@ -1036,7 +1033,6 @@ void main() {
       )).thenAnswer((_) {});
       when(() => mockClient.sendText(any())).thenAnswer((_) {});
       when(() => mockClient.forceReconnect()).thenAnswer((_) {});
-      when(() => mockClient.currentTokenCount).thenReturn(0);
       // stopSession callbacky nuluje, proto si držíme ty poslední nenulové
       when(() => mockClient.onUserTranscriptReceived = any()).thenAnswer((invocation) => userTranscript =
           (invocation.positionalArguments[0] as Function(String)?) ?? userTranscript);
@@ -2370,29 +2366,9 @@ void main() {
 
           await agent.stopSession('test');
         });
-
-        testWidgets('a reconnect for the token limit starts fresh too', (tester) async {
-          when(() => mockClient.currentTokenCount).thenReturn(26000);
-          final agent = container.read(voiceTutorAgentProvider.notifier);
-          await agent.startSession();
-
-          await speakAndPause(tester);
-          userTranscript!('I like cooking.');
-          tutorText!('Nice! What do you cook?');
-          turnComplete!();
-
-          // Navázání tokenem by vrátilo stejně velký kontext
-          verifyInOrder([
-            () => mockClient.forgetSession(),
-            () => mockClient.forceReconnect(),
-          ]);
-
-          await agent.stopSession('test');
-        });
       });
 
-      testWidgets('a reconnect for the token limit restores the conversation context', (tester) async {
-        when(() => mockClient.currentTokenCount).thenReturn(26000);
+      testWidgets('a new connection after the tutor replied gets the conversation context', (tester) async {
         final agent = container.read(voiceTutorAgentProvider.notifier);
         await agent.startSession();
 
@@ -2400,7 +2376,10 @@ void main() {
         userTranscript!('I like cooking.');
         tutorText!('Nice! What do you cook?');
         turnComplete!();
-        verify(() => mockClient.forceReconnect()).called(1);
+        verifyNever(() => mockClient.forceReconnect());
+
+        // Spojení spadlo a nové se tokenem nepřihlásilo
+        connectionStatus!(false);
         expect(container.read(voiceTutorAgentProvider).status, TutorState.reconnecting);
 
         // Dřív nové spojení znalo jen systémový prompt („Would you like to continue in English?“)
