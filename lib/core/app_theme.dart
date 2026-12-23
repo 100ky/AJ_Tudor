@@ -210,8 +210,33 @@ abstract final class AppTheme {
     outlineVariant: hairline,
   );
 
+  /// Nastaví písmo aplikace všem stylům motivu [theme].
+  ///
+  /// `GoogleFonts.hankenGroteskTextTheme` od verze 9 bere `TextTheme` z balíčku `material_ui`,
+  /// což je jiný typ než ten z `package:flutter/material.dart`, který používá aplikace.
+  static TextTheme _withAppFont(TextTheme theme) {
+    TextStyle apply(TextStyle? style) => GoogleFonts.hankenGrotesk(textStyle: style);
+    return TextTheme(
+      displayLarge: apply(theme.displayLarge),
+      displayMedium: apply(theme.displayMedium),
+      displaySmall: apply(theme.displaySmall),
+      headlineLarge: apply(theme.headlineLarge),
+      headlineMedium: apply(theme.headlineMedium),
+      headlineSmall: apply(theme.headlineSmall),
+      titleLarge: apply(theme.titleLarge),
+      titleMedium: apply(theme.titleMedium),
+      titleSmall: apply(theme.titleSmall),
+      bodyLarge: apply(theme.bodyLarge),
+      bodyMedium: apply(theme.bodyMedium),
+      bodySmall: apply(theme.bodySmall),
+      labelLarge: apply(theme.labelLarge),
+      labelMedium: apply(theme.labelMedium),
+      labelSmall: apply(theme.labelSmall),
+    );
+  }
+
   static TextTheme _buildTextTheme() {
-    final base = GoogleFonts.hankenGroteskTextTheme(ThemeData.dark().textTheme);
+    final base = _withAppFont(ThemeData.dark().textTheme);
     return base.copyWith(
       displayLarge: base.displayLarge?.copyWith(color: textPrimary, fontWeight: FontWeight.w600, letterSpacing: -1.0),
       displayMedium: base.displayMedium?.copyWith(color: textPrimary, fontWeight: FontWeight.w600),

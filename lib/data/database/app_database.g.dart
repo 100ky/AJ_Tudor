@@ -4653,36 +4653,34 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   ];
 }
 
-typedef $$SessionsTableCreateCompanionBuilder =
-    SessionsCompanion Function({
-      Value<int> id,
-      required DateTime startedAt,
-      Value<DateTime?> endedAt,
-      Value<double?> fluencyScore,
-      Value<int> totalUserUtterances,
-      Value<int> totalErrors,
-      Value<String?> topicSummary,
-      Value<String?> estimatedLevel,
-      Value<String?> levelDetail,
-      Value<String?> levelReason,
-      Value<int?> studentWords,
-      Value<int?> tutorWords,
-    });
-typedef $$SessionsTableUpdateCompanionBuilder =
-    SessionsCompanion Function({
-      Value<int> id,
-      Value<DateTime> startedAt,
-      Value<DateTime?> endedAt,
-      Value<double?> fluencyScore,
-      Value<int> totalUserUtterances,
-      Value<int> totalErrors,
-      Value<String?> topicSummary,
-      Value<String?> estimatedLevel,
-      Value<String?> levelDetail,
-      Value<String?> levelReason,
-      Value<int?> studentWords,
-      Value<int?> tutorWords,
-    });
+typedef $$SessionsTableCreateCompanionBuilder = SessionsCompanion Function({
+  Value<int> id,
+  required DateTime startedAt,
+  Value<DateTime?> endedAt,
+  Value<double?> fluencyScore,
+  Value<int> totalUserUtterances,
+  Value<int> totalErrors,
+  Value<String?> topicSummary,
+  Value<String?> estimatedLevel,
+  Value<String?> levelDetail,
+  Value<String?> levelReason,
+  Value<int?> studentWords,
+  Value<int?> tutorWords,
+});
+typedef $$SessionsTableUpdateCompanionBuilder = SessionsCompanion Function({
+  Value<int> id,
+  Value<DateTime> startedAt,
+  Value<DateTime?> endedAt,
+  Value<double?> fluencyScore,
+  Value<int> totalUserUtterances,
+  Value<int> totalErrors,
+  Value<String?> topicSummary,
+  Value<String?> estimatedLevel,
+  Value<String?> levelDetail,
+  Value<String?> levelReason,
+  Value<int?> studentWords,
+  Value<int?> tutorWords,
+});
 
 final class $$SessionsTableReferences
     extends BaseReferences<_$AppDatabase, $SessionsTable, Session> {
@@ -5771,19 +5769,15 @@ class $$TranscriptsTableTableManager
                         >
                       >(state) {
                         if (sessionId) {
-                          state =
-                              state.withJoin(
-                                    currentTable: table,
-                                    currentColumn: table.sessionId,
-                                    referencedTable:
-                                        $$TranscriptsTableReferences
-                                            ._sessionIdTable(db),
-                                    referencedColumn:
-                                        $$TranscriptsTableReferences
-                                            ._sessionIdTable(db)
-                                            .id,
-                                  )
-                                  as T;
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.sessionId,
+                            referencedTable: $$TranscriptsTableReferences
+                                ._sessionIdTable(db),
+                            referencedColumn: $$TranscriptsTableReferences
+                                ._sessionIdTable(db)
+                                .id,
+                          ) as T;
                         }
 
                         return state;
@@ -6209,30 +6203,28 @@ typedef $$UserProfilesTableProcessedTableManager =
       UserProfile,
       PrefetchHooks Function()
     >;
-typedef $$ErrorLogsTableCreateCompanionBuilder =
-    ErrorLogsCompanion Function({
-      Value<int> id,
-      required int sessionId,
-      required String errorType,
-      Value<String?> category,
-      required String userSaid,
-      required String correctForm,
-      required String explanation,
-      required DateTime timestamp,
-      Value<bool> inFlashcard,
-    });
-typedef $$ErrorLogsTableUpdateCompanionBuilder =
-    ErrorLogsCompanion Function({
-      Value<int> id,
-      Value<int> sessionId,
-      Value<String> errorType,
-      Value<String?> category,
-      Value<String> userSaid,
-      Value<String> correctForm,
-      Value<String> explanation,
-      Value<DateTime> timestamp,
-      Value<bool> inFlashcard,
-    });
+typedef $$ErrorLogsTableCreateCompanionBuilder = ErrorLogsCompanion Function({
+  Value<int> id,
+  required int sessionId,
+  required String errorType,
+  Value<String?> category,
+  required String userSaid,
+  required String correctForm,
+  required String explanation,
+  required DateTime timestamp,
+  Value<bool> inFlashcard,
+});
+typedef $$ErrorLogsTableUpdateCompanionBuilder = ErrorLogsCompanion Function({
+  Value<int> id,
+  Value<int> sessionId,
+  Value<String> errorType,
+  Value<String?> category,
+  Value<String> userSaid,
+  Value<String> correctForm,
+  Value<String> explanation,
+  Value<DateTime> timestamp,
+  Value<bool> inFlashcard,
+});
 
 final class $$ErrorLogsTableReferences
     extends BaseReferences<_$AppDatabase, $ErrorLogsTable, ErrorLog> {
@@ -6632,17 +6624,15 @@ class $$ErrorLogsTableTableManager
                     >
                   >(state) {
                     if (sessionId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.sessionId,
-                                referencedTable: $$ErrorLogsTableReferences
-                                    ._sessionIdTable(db),
-                                referencedColumn: $$ErrorLogsTableReferences
-                                    ._sessionIdTable(db)
-                                    .id,
-                              )
-                              as T;
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.sessionId,
+                        referencedTable: $$ErrorLogsTableReferences
+                            ._sessionIdTable(db),
+                        referencedColumn: $$ErrorLogsTableReferences
+                            ._sessionIdTable(db)
+                            .id,
+                      ) as T;
                     }
 
                     return state;
@@ -6691,28 +6681,26 @@ typedef $$ErrorLogsTableProcessedTableManager =
       ErrorLog,
       PrefetchHooks Function({bool sessionId, bool flashcardsRefs})
     >;
-typedef $$ScenariosTableCreateCompanionBuilder =
-    ScenariosCompanion Function({
-      Value<int> id,
-      required String externalId,
-      required String title,
-      required String description,
-      required String tutorInstruction,
-      required String difficulty,
-      Value<bool> isUsed,
-      Value<DateTime> createdAt,
-    });
-typedef $$ScenariosTableUpdateCompanionBuilder =
-    ScenariosCompanion Function({
-      Value<int> id,
-      Value<String> externalId,
-      Value<String> title,
-      Value<String> description,
-      Value<String> tutorInstruction,
-      Value<String> difficulty,
-      Value<bool> isUsed,
-      Value<DateTime> createdAt,
-    });
+typedef $$ScenariosTableCreateCompanionBuilder = ScenariosCompanion Function({
+  Value<int> id,
+  required String externalId,
+  required String title,
+  required String description,
+  required String tutorInstruction,
+  required String difficulty,
+  Value<bool> isUsed,
+  Value<DateTime> createdAt,
+});
+typedef $$ScenariosTableUpdateCompanionBuilder = ScenariosCompanion Function({
+  Value<int> id,
+  Value<String> externalId,
+  Value<String> title,
+  Value<String> description,
+  Value<String> tutorInstruction,
+  Value<String> difficulty,
+  Value<bool> isUsed,
+  Value<DateTime> createdAt,
+});
 
 class $$ScenariosTableFilterComposer
     extends Composer<_$AppDatabase, $ScenariosTable> {
@@ -6953,36 +6941,34 @@ typedef $$ScenariosTableProcessedTableManager =
       Scenario,
       PrefetchHooks Function()
     >;
-typedef $$FlashcardsTableCreateCompanionBuilder =
-    FlashcardsCompanion Function({
-      Value<int> id,
-      Value<int?> errorLogId,
-      required String frontText,
-      required String backText,
-      required String explanation,
-      Value<String> errorType,
-      Value<String?> sourceSentence,
-      Value<int> intervalDays,
-      Value<int> repetitionCount,
-      Value<double> masteryScore,
-      required DateTime nextReviewAt,
-      required DateTime createdAt,
-    });
-typedef $$FlashcardsTableUpdateCompanionBuilder =
-    FlashcardsCompanion Function({
-      Value<int> id,
-      Value<int?> errorLogId,
-      Value<String> frontText,
-      Value<String> backText,
-      Value<String> explanation,
-      Value<String> errorType,
-      Value<String?> sourceSentence,
-      Value<int> intervalDays,
-      Value<int> repetitionCount,
-      Value<double> masteryScore,
-      Value<DateTime> nextReviewAt,
-      Value<DateTime> createdAt,
-    });
+typedef $$FlashcardsTableCreateCompanionBuilder = FlashcardsCompanion Function({
+  Value<int> id,
+  Value<int?> errorLogId,
+  required String frontText,
+  required String backText,
+  required String explanation,
+  Value<String> errorType,
+  Value<String?> sourceSentence,
+  Value<int> intervalDays,
+  Value<int> repetitionCount,
+  Value<double> masteryScore,
+  required DateTime nextReviewAt,
+  required DateTime createdAt,
+});
+typedef $$FlashcardsTableUpdateCompanionBuilder = FlashcardsCompanion Function({
+  Value<int> id,
+  Value<int?> errorLogId,
+  Value<String> frontText,
+  Value<String> backText,
+  Value<String> explanation,
+  Value<String> errorType,
+  Value<String?> sourceSentence,
+  Value<int> intervalDays,
+  Value<int> repetitionCount,
+  Value<double> masteryScore,
+  Value<DateTime> nextReviewAt,
+  Value<DateTime> createdAt,
+});
 
 final class $$FlashcardsTableReferences
     extends BaseReferences<_$AppDatabase, $FlashcardsTable, Flashcard> {
@@ -7371,17 +7357,15 @@ class $$FlashcardsTableTableManager
                     >
                   >(state) {
                     if (errorLogId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.errorLogId,
-                                referencedTable: $$FlashcardsTableReferences
-                                    ._errorLogIdTable(db),
-                                referencedColumn: $$FlashcardsTableReferences
-                                    ._errorLogIdTable(db)
-                                    .id,
-                              )
-                              as T;
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.errorLogId,
+                        referencedTable: $$FlashcardsTableReferences
+                            ._errorLogIdTable(db),
+                        referencedColumn: $$FlashcardsTableReferences
+                            ._errorLogIdTable(db)
+                            .id,
+                      ) as T;
                     }
 
                     return state;
@@ -7760,30 +7744,26 @@ class $$SessionIssuesTableTableManager
                     >
                   >(state) {
                     if (sessionId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.sessionId,
-                                referencedTable: $$SessionIssuesTableReferences
-                                    ._sessionIdTable(db),
-                                referencedColumn: $$SessionIssuesTableReferences
-                                    ._sessionIdTable(db)
-                                    .id,
-                              )
-                              as T;
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.sessionId,
+                        referencedTable: $$SessionIssuesTableReferences
+                            ._sessionIdTable(db),
+                        referencedColumn: $$SessionIssuesTableReferences
+                            ._sessionIdTable(db)
+                            .id,
+                      ) as T;
                     }
                     if (transcriptId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.transcriptId,
-                                referencedTable: $$SessionIssuesTableReferences
-                                    ._transcriptIdTable(db),
-                                referencedColumn: $$SessionIssuesTableReferences
-                                    ._transcriptIdTable(db)
-                                    .id,
-                              )
-                              as T;
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.transcriptId,
+                        referencedTable: $$SessionIssuesTableReferences
+                            ._transcriptIdTable(db),
+                        referencedColumn: $$SessionIssuesTableReferences
+                            ._transcriptIdTable(db)
+                            .id,
+                      ) as T;
                     }
 
                     return state;
@@ -8106,17 +8086,15 @@ class $$TopicHistoryTableTableManager
                     >
                   >(state) {
                     if (sessionId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.sessionId,
-                                referencedTable: $$TopicHistoryTableReferences
-                                    ._sessionIdTable(db),
-                                referencedColumn: $$TopicHistoryTableReferences
-                                    ._sessionIdTable(db)
-                                    .id,
-                              )
-                              as T;
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.sessionId,
+                        referencedTable: $$TopicHistoryTableReferences
+                            ._sessionIdTable(db),
+                        referencedColumn: $$TopicHistoryTableReferences
+                            ._sessionIdTable(db)
+                            .id,
+                      ) as T;
                     }
 
                     return state;
