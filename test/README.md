@@ -73,9 +73,10 @@ test/
 │   │   │   ├── conversation_cards_test.dart              # Kartičky v hovoru: porovnání výrazu, jednoslovné cíle pro rozhodčího, zopakování po tutorovi, zásoba pro režiséra, druh kartičky
 │   │   │   ├── lesson_card_judge_test.dart               # Rozhodčí kartiček v lekci (odpověď modelu, chyby, bez klíče)
 │   │   │   ├── pre_roll_buffer_test.dart                 # Úvod řeči před activityStart (limit bajtů, vyprázdnění)
-│   │   │   ├── session_metrics_test.dart                 # Metriky lekce: reakční doba tutora od konce řeči, počet replik studenta
+│   │   │   ├── session_metrics_test.dart                 # Metriky lekce: reakční doba tutora od konce řeči, počet replik studenta, délka otázek tutora
 │   │   │   ├── speech_activity_detector_test.dart        # Detekce řeči (prahy, hystereze, adaptace na šum, délka hlasu)
 │   │   │   ├── student_utterance_test.dart               # Replika studenta (opravný vs. živý přepis, znovuotevření, limit zvuku)
+│   │   │   ├── topic_question_test.dart                  # Délka otázek tutora k tématu: co je otázka, kdy přijde připomenutí, úroveň B2 bez omezení
 │   │   │   ├── tutor_text_analysis_test.dart             # Čištění přepisu, počet slov, opakování tutora (až od 2 shod), věta k zopakování po opravě
 │   │   │   └── tutor_timers_test.dart                    # Časovače tutora (spuštění, zrušení, cancelAll)
 │   │   ├── memory_manager_agent_test.dart                # Analýza session, Structured Outputs, zvládnuté chyby podle čísel, fakta, přepis v cizím jazyce, zkrácení paměti, nejvýš 6 kartiček z lekce, druh chyby, ustálená úroveň, počty slov, zápis rozboru v jedné transakci, nedokončený rozbor (bez sítě, při přetížení všech modelů nebo přerušený ukončením aplikace) přežije restart

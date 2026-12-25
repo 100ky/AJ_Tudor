@@ -20,6 +20,7 @@ import 'package:aj_tudor/core/gemini_models.dart';
 import 'package:aj_tudor/services/prompt/live_tutor_prompts.dart';
 import 'package:aj_tudor/data/models/error_category.dart';
 import 'package:aj_tudor/services/agents/voice_tutor/conversation_cards.dart';
+import 'package:aj_tudor/services/agents/voice_tutor/topic_question.dart';
 import 'package:aj_tudor/services/gemini/live_protocol.dart';
 import 'package:aj_tudor/services/prompt/system_prompt_builder.dart';
 import 'package:aj_tudor/services/topics/prepared_topic.dart';
@@ -127,7 +128,8 @@ Future<void> main(List<String> args) async {
 
   try {
     for (final testCase in pending) {
-      results.add(await _runCase(apiKey, promptFor(testCase), openingFor(testCase), testCase, options));
+      results.add(await _runCase(apiKey, promptFor(testCase), openingFor(testCase), testCase, options,
+          targetLevel: profile['targetLevel'] as String? ?? 'B1'));
       // Průběžné uložení: přerušený běh jde navázat přes --resume
       await saveReport(report());
     }
@@ -144,11 +146,14 @@ Future<Map<String, Object?>> _runCase(
   String systemPrompt,
   String opening,
   Map<String, dynamic> testCase,
-  EvalOptions options,
-) async {
+  EvalOptions options, {
+  required String targetLevel,
+}) async {
   final history = (testCase['history'] as List).cast<Map<String, dynamic>>();
   final student = testCase['student'] as String;
-  final turns = _turns(opening, history, student);
+  // V lekci aplikace délku otázek nehlídá
+  final remind = options.questionReminder && _lessonCards(testCase).isEmpty;
+  final turns = _turns(opening, history, student, reminderLevel: remind ? targetLevel : null);
   final replies = <Map<String, Object?>>[];
 
   for (var run = 1; run <= options.runs; run++) {
@@ -281,8 +286,14 @@ V režimu lekce (případ uvádí výrazy lekce) tutor provádí studenta výraz
 Odpověď tutora je přepis jeho řeči, drobné chyby přepisu ignoruj. Posuzuj jen, zda odpověď splňuje OČEKÁVANÉ CHOVÁNÍ uvedené u případu.''';
 
 /// Úvodní skrytá zpráva, historie lekce a replika studenta jako tahy clientContent.
-/// Po sobě jdoucí repliky stejné strany se spojí do jednoho tahu.
-List<Map<String, Object>> _turns(String opening, List<Map<String, dynamic>> history, String student) {
+/// Po sobě jdoucí repliky stejné strany se spojí do jednoho tahu. S [reminderLevel] (úroveň
+/// studenta) přijde po dlouhé otázce tutora skryté připomenutí jako v aplikaci.
+List<Map<String, Object>> _turns(
+  String opening,
+  List<Map<String, dynamic>> history,
+  String student, {
+  String? reminderLevel,
+}) {
   final merged = <({String role, String text})>[(role: 'user', text: opening)];
   for (final turn in [...history, if (student.isNotEmpty) {'role': 'user', 'text': student}]) {
     final role = turn['role'] as String;
@@ -291,6 +302,10 @@ List<Map<String, Object>> _turns(String opening, List<Map<String, dynamic>> hist
       merged[merged.length - 1] = (role: role, text: '${merged.last.text}\n$text');
     } else {
       merged.add((role: role, text: text));
+    }
+    if (reminderLevel != null && role == 'model' && needsShorterQuestions(text, targetLevel: reminderLevel)) {
+      final reminder = LiveTutorPrompts.shorterQuestions(longestQuestionWords(text));
+      merged.add((role: 'user', text: LiveTutorPrompts.systemInstruction(reminder)));
     }
   }
   return [

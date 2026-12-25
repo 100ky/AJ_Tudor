@@ -57,8 +57,16 @@ void main() {
     expect(metrics.userReplies, 2);
   });
 
+  test('only questions about the topic count into the question length', () {
+    metrics.recordTutorAnswer('Nice! Do you play at home?');
+    metrics.recordTutorAnswer('Zkus to zopakovat: I watch series.');
+    metrics.recordTutorAnswer('Great. See you!');
+    expect(metrics.tutorQuestionWords, [5]);
+  });
+
   test('a new lesson starts from zero', () {
     metrics.recordUserReply('Hello');
+    metrics.recordTutorAnswer('How are you?');
     metrics.markUserSpeechEnd();
     advance(500);
     metrics.recordResponseStart();
@@ -66,6 +74,7 @@ void main() {
     metrics.start();
 
     expect(metrics.userReplies, 0);
+    expect(metrics.tutorQuestionWords, isEmpty);
     expect(metrics.responseLatenciesMs, isEmpty);
     expect(metrics.isAwaitingResponse, isFalse);
   });

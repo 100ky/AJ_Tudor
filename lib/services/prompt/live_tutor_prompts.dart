@@ -1,4 +1,5 @@
 import '../agents/voice_tutor/conversation_cards.dart';
+import '../agents/voice_tutor/topic_question.dart';
 
 /// Pokyny posílané hlasovému tutorovi během živého hovoru (Gemini Live).
 abstract final class LiveTutorPrompts {
@@ -110,6 +111,17 @@ abstract final class LiveTutorPrompts {
       'Respond to what they actually said, even if it was in Czech or about something else '
       '(they may have coughed, sneezed or been interrupted). '
       'If you still do not know what they meant, re-ask YOUR last question in simpler words and continue the same topic.';
+
+  /// Poslední otázka tutora měla [words] slov, další má být kratší.
+  ///
+  /// Samotné pravidlo v systémovém promptu nestačí: v lekci 46 mělo 9 z 21 otázek přes
+  /// 15 slov, hlavně kvůli rozjezdům („Since you prefer avoiding the commercial rush, …“).
+  static String shorterQuestions(int words) =>
+      'Your last question had $words words, which is too long for this student. '
+      'From now on, ask each question in one short sentence of at most $targetQuestionWords words with one idea. '
+      'Do not start it with a lead-in such as "Since you..." or "So, after all that...", go straight to the question. '
+      'Do not mention this note and do not ask the last question again because of it. '
+      'Your rules for correcting mistakes stay the same.';
 
   /// Student klepl na „Změnit téma“ – tutor má hned plynule přejít k novému tématu mimo profil.
   static const String changeTopicNow =

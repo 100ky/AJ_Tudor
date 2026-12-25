@@ -1,4 +1,5 @@
 import '../../../core/utils/logger.dart';
+import 'topic_question.dart';
 
 /// Metriky jedné hlasové lekce pro průběžné logy a souhrn v terminálu.
 class SessionMetrics {
@@ -20,6 +21,7 @@ class SessionMetrics {
   int _tutorMessages = 0;
   int _totalUserWords = 0;
   final List<int> _responseLatenciesMs = [];
+  final List<int> _questionWords = [];
 
   static final RegExp _whitespace = RegExp(r'\s+');
 
@@ -35,6 +37,7 @@ class SessionMetrics {
     _tutorMessages = 0;
     _totalUserWords = 0;
     _responseLatenciesMs.clear();
+    _questionWords.clear();
   }
 
   /// Započítá repliku studenta [text] tak, jak se uložila do přepisu lekce.
@@ -51,11 +54,16 @@ class SessionMetrics {
   /// Počet započítaných replik studenta.
   int get userReplies => _userMessages;
 
-  /// Započítá promluvu tutora.
+  /// Započítá promluvu tutora a délku její otázky k tématu (když v ní nějaká je).
   void recordTutorAnswer(String text) {
     _tutorMessages++;
     L.metric('tutor_response_words', _wordCount(text));
+    final questionWords = longestQuestionWords(text);
+    if (questionWords > 0) _questionWords.add(questionWords);
   }
+
+  /// Délky otázek tutora k tématu ve slovech, jak šly za sebou.
+  List<int> get tutorQuestionWords => List.unmodifiable(_questionWords);
 
   /// Student domluvil (aplikace ohlásila serveru konec řeči) – odsud se měří reakční doba AI.
   void markUserSpeechEnd() => _userSpeechEnd = _now();
@@ -99,6 +107,12 @@ class SessionMetrics {
     if (median != null) {
       final slowest = _responseLatenciesMs.reduce((a, b) => a > b ? a : b);
       L.metric('ai_response_latency_median', median, 'ms (nejdelší $slowest ms, odpovědí ${_responseLatenciesMs.length})');
+    }
+    if (_questionWords.isNotEmpty) {
+      final average = _questionWords.reduce((a, b) => a + b) / _questionWords.length;
+      final tooLong = _questionWords.where((words) => words > maxQuestionWords).length;
+      L.metric('tutor_question_words', average.toStringAsFixed(1),
+          'slov v průměru (otázek ${_questionWords.length}, delších než $maxQuestionWords slov: $tooLong)');
     }
   }
 }

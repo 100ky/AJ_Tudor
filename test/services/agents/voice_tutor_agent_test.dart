@@ -1868,6 +1868,27 @@ void main() {
           await agent.stopSession('test');
         });
 
+        testWidgets('a long question brings one hidden reminder, short ones and corrections none', (tester) async {
+          // Lekce 46: 9 z 21 otázek mělo přes 15 slov, i když to systémový prompt omezuje
+          Iterable<String> reminders() => sentContent.where((t) => t.contains('too long for this student'));
+          final agent = container.read(voiceTutorAgentProvider.notifier);
+          await agent.startSession();
+
+          await exchange(tester, 'I like chilling.', 'Exactly! What do you do at home?');
+          await exchange(tester, 'I see serials.', 'Pozor, v angličtině říkáme jinak. Zkus to zopakovat: I watch series.');
+          expect(reminders(), isEmpty);
+
+          await exchange(tester, 'I watch series.',
+              'Spot on! Since chilling is so important, what do you like to do when you want to relax at home?');
+          expect(reminders(), hasLength(1));
+          expect(reminders().single, contains(LiveTutorPrompts.shorterQuestions(18)));
+
+          await exchange(tester, 'I play games.', 'Nice! Which game do you like most?');
+          expect(reminders(), hasLength(1));
+
+          await agent.stopSession('test');
+        });
+
         testWidgets('a whisper that arrives after the student spoke twice is dropped', (tester) async {
           // Lekce 19: rada „přejdi na narozeniny“ dorazila po pěti tazích, zrovna když se student loučil
           final agent = container.read(voiceTutorAgentProvider.notifier);

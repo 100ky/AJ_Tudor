@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../../data/models/error_category.dart';
 import '../agents/voice_tutor/conversation_cards.dart';
+import '../agents/voice_tutor/topic_question.dart';
 import '../topics/news_item.dart';
 import '../topics/prepared_topic.dart';
 import '../topics/topic_catalog.dart';
@@ -1128,7 +1129,7 @@ $list
       case 'B1':
       default:
         return '''- Pokud je úroveň **B1**: Používej standardní běžnou angličtinu v krátkých větách a slova, která středně pokročilý student zná. Mluv normálním tempem, ale vyhni se odborným a knižním slovům ("immense", "dense foliage", "heat signatures"), příliš složitým idiomům, frázovým slovesům a pokročilým gramatickým strukturám. Když těžší slovo opravdu potřebuješ, hned ho řekni i jednoduše ("dense, so very thick").
-- Otázka má jednu myšlenku a nejvýš asi 12 slov. Místo "Do you think we'll start seeing rescue drones replacing ground search teams more often?" řekni "Do you think drones can replace people in a search?".''';
+- Otázka má jednu myšlenku a nejvýš asi $targetQuestionWords slov. Místo "Do you think we'll start seeing rescue drones replacing ground search teams more often?" řekni "Do you think drones can replace people in a search?".''';
     }
   }
 

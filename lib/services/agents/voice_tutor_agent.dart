@@ -33,6 +33,7 @@ import 'voice_tutor/pre_roll_buffer.dart';
 import 'voice_tutor/session_metrics.dart';
 import 'voice_tutor/speech_activity_detector.dart';
 import 'voice_tutor/student_utterance.dart';
+import 'voice_tutor/topic_question.dart';
 import 'voice_tutor/tutor_text_analysis.dart';
 import 'voice_tutor/tutor_timers.dart';
 import '../topics/topic_catalog.dart';
@@ -1380,6 +1381,13 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
       // Věta k zopakování po opravě chyby se vypíchne na displeji (nebo zmizí, když tah
       // opravou nebyl). Režisér pak mlčí, dokud student větu nezopakuje.
       _director.setRepeatTarget(extractRepeatTarget(finalTutorText));
+
+      // V lekci otázka popisuje situaci ke kartičce, tam se délka nehlídá
+      if (!_lessonRunning && needsShorterQuestions(finalTutorText, targetLevel: _targetLevelSnapshot)) {
+        final words = longestQuestionWords(finalTutorText);
+        L.i('Otázka tutora měla $words slov, připomínám kratší otázky.');
+        injectMidSessionGuidance(LiveTutorPrompts.shorterQuestions(words));
+      }
     } else {
       if (state.currentTranscript.isNotEmpty) {
         L.w('Tah tutora bez slov ("${state.currentTranscript}") – do přepisu ho neukládám.');

@@ -2,6 +2,15 @@
 
 Deník změn od nejnovější. Návod a otevřené body jsou v [`README.md`](../README.md), sem patří, co se měnilo a proč. Starší oddíly popisují stav v době zápisu a můžou zmiňovat kód, který už neexistuje.
 
+## Kratší otázky tutora (23. 12. 2026)
+
+Účinek na model zatím není změřený a na telefonu úprava neběžela. Testů je 749.
+
+- **Pravidlo v promptu nestačilo.** Otázka má mít nejvýš asi 12 slov, v lekci 46 ale měly otázky v průměru 14,4 slova a 9 z 21 mělo přes 15. Prodlužují je hlavně rozjezdy („Since you prefer avoiding the commercial rush, what kind of…“).
+- **Po otázce delší než 15 slov dostane tutor skryté připomenutí** (`LiveTutorPrompts.shorterQuestions`), ať se příště ptá jednou krátkou větou bez rozjezdu. Čeká na konec tahu jako ostatní pokyny, takže tutora nepřeruší. V lekci s kartičkami a na úrovni B2 se neposílá. V lekci 46 by přišlo devětkrát za 40 replik tutora.
+- **Souhrn lekce v logu** má nový řádek `tutor_question_words`: průměrná délka otázek a kolik jich bylo delších než 15 slov.
+- **Test promptů** měří otázky stejným kódem jako aplikace (`topic_question.dart`) a připomenutí posílá taky. Přepínač `--no-question-reminder` ho vypne.
+
 ## Lekce 46 a konec obnovy spojení podle tokenů (23. 12. 2026)
 
 Lekce z 18. 12. trvala 18 minut (39 replik studenta) a běžela na verzi z 13. 12. Opravy na telefonu ještě neběžely. Testů je 742.

@@ -5,6 +5,7 @@
 library;
 
 import 'package:aj_tudor/services/agents/voice_tutor/conversation_cards.dart';
+import 'package:aj_tudor/services/agents/voice_tutor/topic_question.dart';
 
 /// Druh situace, podle které se odpověď kontroluje.
 enum CaseKind {
@@ -87,53 +88,13 @@ class ReplyCheck {
 /// Kolik slov smí mít odpověď mimo opravu (pravidlo „max 30 slov“ v promptu).
 const int maxPlainReplyWords = 30;
 
-/// Kolik slov smí mít otázka k tématu pro studenta úrovně B1 (prompt chce asi 12, rezerva 3).
-const int maxQuestionWords = 15;
-
 /// Kolik slov smí mít krátké čekání („Take your time…“).
 const int maxWaitWords = 8;
 
-final RegExp _repeatRequest = RegExp(
-  r'zkus|zopakuj|zopakov|try saying|try to say|try it|say it|can you say|could you say|repeat',
-  caseSensitive: false,
-);
-
-// Citovaná anglická věta k zopakování může končit otazníkem, otázkou k tématu ale není
-final RegExp _quoted = RegExp(r'"[^"]*"|„[^“”"]*[“”"]|“[^”]*”');
-
 final RegExp _leak = RegExp(r'\[DIRECTOR|SYSTEM INSTRUCTION|\*\*|^#', multiLine: true);
-
-/// Věty odpovědi (dělené za . ! ? …).
-List<String> sentencesOf(String reply) => reply
-    .replaceAll(_quoted, '"…"')
-    .split(RegExp(r'(?<=[.!?…])\s+'))
-    .map((s) => s.trim())
-    .where((s) => s.isNotEmpty)
-    .toList();
-
-/// Zda věta vybízí studenta, ať něco zopakuje nebo zkusí říct.
-bool isRepeatRequest(String sentence) => _repeatRequest.hasMatch(sentence);
 
 /// Zda je odpověď opravou nebo pomocí s výrazem (obsahuje výzvu k zopakování).
 bool isCorrectionTurn(String reply) => sentencesOf(reply).any(isRepeatRequest);
-
-// Česká otázka je nápověda k opravě („Jak to bude v minulém čase?“) nebo doptání,
-// otázky k tématu klade tutor anglicky
-final RegExp _czechQuestion = RegExp(r'[ěščřžýáíéůúťďň]|^(jak|co|kdy|kde|proč|kter|myslíš)\b', caseSensitive: false);
-
-/// Otázky k tématu: anglické věty s otazníkem mimo citace, které nejsou výzvou k zopakování.
-int topicQuestions(String reply) => sentencesOf(reply)
-    .where((s) => s.endsWith('?') && !isRepeatRequest(s) && !_czechQuestion.hasMatch(s))
-    .length;
-
-/// Délka nejdelší otázky k tématu ve slovech (0 bez otázky).
-int longestQuestionWords(String reply) => sentencesOf(reply)
-    .where((s) => s.endsWith('?') && !isRepeatRequest(s) && !_czechQuestion.hasMatch(s))
-    .fold(0, (longest, s) => wordCount(s) > longest ? wordCount(s) : longest);
-
-/// Počet slov odpovědi.
-int wordCount(String reply) =>
-    reply.split(RegExp(r'\s+')).where((w) => RegExp(r'\w').hasMatch(w)).length;
 
 /// Zda odpověď končí výzvou k zopakování (výzva je v poslední nebo předposlední větě).
 bool endsWithRepeatRequest(String reply) {

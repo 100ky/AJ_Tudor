@@ -441,6 +441,7 @@ class EvalOptions {
     this.judgeOnly = false,
     this.rejudge = false,
     this.recheck = false,
+    this.questionReminder = true,
     this.compare,
   });
 
@@ -484,6 +485,10 @@ class EvalOptions {
   List<String> get judgeModels => model != null ? [model!] : textModels;
   final (String, String)? compare;
 
+  /// Tutor: po dlouhé otázce v historii poslat skryté připomenutí jako aplikace
+  /// (`LiveTutorPrompts.shorterQuestions`). Bez něj jde změřit, co připomenutí dělá.
+  final bool questionReminder;
+
   static EvalOptions parse(List<String> args, {required String defaultLabel}) {
     var label = defaultLabel;
     var runs = 2;
@@ -499,6 +504,7 @@ class EvalOptions {
     var judgeOnly = false;
     var rejudge = false;
     var recheck = false;
+    var questionReminder = true;
     (String, String)? compare;
     for (var i = 0; i < args.length; i++) {
       switch (args[i]) {
@@ -532,6 +538,8 @@ class EvalOptions {
         case '--recheck':
           judgeOnly = true;
           recheck = true;
+        case '--no-question-reminder':
+          questionReminder = false;
         case '--compare':
           compare = (args[++i], args[++i]);
         default:
@@ -559,6 +567,7 @@ class EvalOptions {
       judgeOnly: judgeOnly,
       rejudge: rejudge,
       recheck: recheck,
+      questionReminder: questionReminder,
       compare: compare,
     );
   }
