@@ -98,25 +98,22 @@ class FlashcardRepository {
   }
 
   /// Sleduje proud všech kartiček, které jsou připravené k dnešnímu procvičení.
-  /// Kartičky s masteryScore >= 1.0 se považují za plně naučené a nevrací se.
+  /// I naučené kartičky (masteryScore 1.0) se vrací, jen za delší dobu.
   ///
   /// Aktuální čas vyhodnocuje SQLite při každém přepočtu dotazu, takže ani dlouho
   /// otevřený stream nepoužívá čas z okamžiku, kdy vznikl.
   Stream<List<Flashcard>> watchDueFlashcards() {
     return (_db.select(_db.flashcards)
-          ..where((t) =>
-              t.nextReviewAt.isSmallerOrEqual(currentDateAndTime) &
-              t.masteryScore.isSmallerThanValue(1.0))
+          ..where((t) => t.nextReviewAt.isSmallerOrEqual(currentDateAndTime))
           ..orderBy([(t) => OrderingTerm.asc(t.nextReviewAt)]))
         .watch();
   }
 
-  /// Načte seznam kartiček připravených k procvičení.
-  /// Kartičky s masteryScore >= 1.0 se považují za plně naučené a nevrací se.
+  /// Načte seznam kartiček připravených k procvičení, stejně jako [watchDueFlashcards].
   Future<List<Flashcard>> getDueFlashcards() async {
     final now = DateTime.now();
     return await (_db.select(_db.flashcards)
-          ..where((t) => t.nextReviewAt.isSmallerOrEqualValue(now) & t.masteryScore.isSmallerThanValue(1.0))
+          ..where((t) => t.nextReviewAt.isSmallerOrEqualValue(now))
           ..orderBy([(t) => OrderingTerm.asc(t.nextReviewAt)]))
         .get();
   }
@@ -203,23 +200,17 @@ class FlashcardRepository {
         return Result.failure(DatabaseFailure('Kartička nebyla nalezena.'));
       }
 
-      final update = SrsScheduler.review(
-        intervalDays: card.intervalDays,
-        repetitionCount: card.repetitionCount,
-        masteryScore: card.masteryScore,
-        rating: rating,
-      );
-
+      final reviewed = card.reviewed(rating);
       await (_db.update(_db.flashcards)..where((t) => t.id.equals(flashcardId))).write(
         FlashcardsCompanion(
-          intervalDays: Value(update.intervalDays),
-          repetitionCount: Value(update.repetitionCount),
-          masteryScore: Value(update.masteryScore),
-          nextReviewAt: Value(update.nextReviewAt),
+          intervalDays: Value(reviewed.intervalDays),
+          repetitionCount: Value(reviewed.repetitionCount),
+          masteryScore: Value(reviewed.masteryScore),
+          nextReviewAt: Value(reviewed.nextReviewAt),
         ),
       );
 
-      L.i('Kartička #$flashcardId ohodnocena ($rating). Nový interval: ${update.intervalDays} dní.');
+      L.i('Kartička #$flashcardId ohodnocena ($rating). Nový interval: ${reviewed.intervalDays} dní.');
       return Result.success(null);
     } catch (e, stack) {
       L.e('Chyba při hodnocení kartičky', e, stack);

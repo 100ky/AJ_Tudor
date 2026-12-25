@@ -1,4 +1,5 @@
 import '../../data/database/app_database.dart';
+import '../../data/models/srs_scheduler.dart';
 
 /// Jedna studijní relace kartiček se stabilním pořadím.
 ///
@@ -43,7 +44,8 @@ class ReviewSession {
       _masteredCount++;
     } else if (rating == 0) {
       _againCount++;
-      _queue.add(card);
+      // Vrací se už s novým intervalem, se starým by tlačítka slibovala jiný termín
+      _queue.add(card.reviewed(rating));
     }
     _index++;
     if (_index >= _queue.length) _completed = true;

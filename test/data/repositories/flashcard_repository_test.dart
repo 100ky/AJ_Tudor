@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aj_tudor/data/database/app_database.dart';
@@ -318,6 +319,44 @@ void main() {
       card = (await repo.getAllFlashcards()).first;
       expect(card.masteryScore, greaterThanOrEqualTo(0.85));
       expect(card.repetitionCount, 1);
+    });
+
+    test('a card rated Good until it is learned still comes back after its interval', () async {
+      final id = (await repo.addFlashcard(
+        frontText: 'Mám 25 let',
+        backText: 'I am 25 years old',
+        explanation: 'Věk se vyjadřuje slovesem být.',
+      ))
+          .getOrThrow();
+
+      final intervals = <int>[];
+      for (var review = 1; review <= 5; review++) {
+        // Uběhla doba do dalšího opakování
+        await (db.update(db.flashcards)..where((t) => t.id.equals(id)))
+            .write(FlashcardsCompanion(nextReviewAt: Value(DateTime.now().subtract(const Duration(hours: 1)))));
+        expect((await repo.getDueFlashcards()).map((c) => c.id), [id], reason: 'opakování č. $review');
+
+        await repo.reviewFlashcard(flashcardId: id, rating: 2);
+        expect(await repo.getDueFlashcards(), isEmpty);
+        intervals.add((await repo.getAllFlashcards()).single.intervalDays);
+      }
+
+      // Dřív se po čtvrtém „Dobré“ (mastery 1.0) přestala nabízet navždy
+      expect(intervals, [2, 4, 8, 16, 32]);
+      expect((await repo.getAllFlashcards()).single.masteryScore, 1.0);
+    });
+
+    test('a learned card retired by an older version is due again, in the list as well as in the count', () async {
+      final id = (await repo.addFlashcard(frontText: 'Kočka', backText: 'Cat', explanation: 'Zvíře')).getOrThrow();
+      await (db.update(db.flashcards)..where((t) => t.id.equals(id))).write(FlashcardsCompanion(
+        masteryScore: const Value(1.0),
+        intervalDays: const Value(12),
+        nextReviewAt: Value(DateTime.now().subtract(const Duration(days: 30))),
+      ));
+
+      expect((await repo.getDueFlashcards()).map((c) => c.id), [id]);
+      expect((await repo.watchDueFlashcards().first).map((c) => c.id), [id]);
+      expect((await repo.watchFlashcardStats().first).dueCards, 1);
     });
 
     test('watchFlashcardStats emits reactive updates without heavy column projection', () async {

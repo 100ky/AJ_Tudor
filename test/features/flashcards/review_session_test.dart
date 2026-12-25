@@ -73,6 +73,19 @@ void main() {
       expect(session.masteredCount, 2);
     });
 
+    test('a card returned with Again carries its new interval', () {
+      final learned = card(1).copyWith(intervalDays: 8, repetitionCount: 3, masteryScore: 0.75);
+      final session = ReviewSession([learned]);
+
+      session.recordAnswer(session.current, 0);
+
+      // Se starým intervalem by „Dobré“ slibovalo 16 dní, kartička ale přijde za 2
+      expect(session.current.id, 1);
+      expect(session.current.intervalDays, 1);
+      expect(session.current.repetitionCount, 0);
+      expect(session.current.masteryScore, closeTo(0.55, 1e-9));
+    });
+
     test('removing the current card shows the next one', () {
       final session = ReviewSession([card(1), card(2)]);
       session.remove(1);

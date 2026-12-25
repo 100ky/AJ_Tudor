@@ -1,3 +1,5 @@
+import '../database/app_database.dart';
+
 /// Nový stav kartičky po hodnocení při opakování.
 class SrsUpdate {
   final int intervalDays;
@@ -64,6 +66,26 @@ abstract final class SrsScheduler {
       repetitionCount: newRepetition,
       masteryScore: newMastery,
       nextReviewAt: (now ?? DateTime.now()).add(Duration(days: newInterval)),
+    );
+  }
+}
+
+/// Hodnocení přímo na kartičce.
+extension FlashcardReview on Flashcard {
+  /// Kartička po hodnocení [rating]. Stejný výpočet se ukládá do databáze i ukazuje
+  /// na tlačítkách, takže kartička přijde, kdy tlačítko slíbilo.
+  Flashcard reviewed(int rating) {
+    final update = SrsScheduler.review(
+      intervalDays: intervalDays,
+      repetitionCount: repetitionCount,
+      masteryScore: masteryScore,
+      rating: rating,
+    );
+    return copyWith(
+      intervalDays: update.intervalDays,
+      repetitionCount: update.repetitionCount,
+      masteryScore: update.masteryScore,
+      nextReviewAt: update.nextReviewAt,
     );
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/app_theme.dart';
 import '../../../core/utils/czech_plural.dart';
 import '../../../data/database/app_database.dart';
+import '../../../data/models/srs_scheduler.dart';
 
 /// Hodnocení kartičky (Znovu / Těžké / Dobré / Snadné) s doporučením
 /// podle skóre odpovědi (výslovnost nebo shoda napsaného textu).
@@ -46,10 +47,8 @@ class SrsRatingBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final recommended = againOnly ? 0 : recommendedRating(answerScore);
     final options = [
-      ('Znovu', 1, true),
-      ('Těžké', (card.intervalDays * 1.2).ceil(), !againOnly),
-      ('Dobré', (card.intervalDays * 2.0).ceil(), !againOnly),
-      ('Snadné', (card.intervalDays * 3.0).ceil(), !againOnly),
+      for (final (rating, label) in const ['Znovu', 'Těžké', 'Dobré', 'Snadné'].indexed)
+        (label, card.reviewed(rating).intervalDays, rating == 0 || !againOnly),
     ];
 
     return Column(
