@@ -23,7 +23,7 @@ Future<void> confirmAndDeleteSession(
             color: AppTheme.textColor(context),
           )),
       content: Text(
-          'Opravdu chceš smazat tuto lekci z historie? Tato akce je nevratná.',
+          'Opravdu chceš smazat tuto lekci z historie? Kartičky z ní zůstanou. Tato akce je nevratná.',
           style: GoogleFonts.hankenGrotesk(
             color: AppTheme.surfaceTextColor(context),
           )),

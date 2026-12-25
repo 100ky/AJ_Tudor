@@ -1,6 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aj_tudor/data/database/app_database.dart';
+import 'package:aj_tudor/data/repositories/flashcard_repository.dart';
 import 'package:aj_tudor/data/repositories/profile_repository.dart';
 import 'package:aj_tudor/data/repositories/session_repository.dart';
 
@@ -281,6 +282,42 @@ void main() {
       profile = await profileRepo.getUserProfile();
       expect(profile?.totalSessions, 0);
       expect(profile?.memoryBriefing, isNull);
+    });
+
+    test('deleting a lesson keeps its flashcards, only without the link to the deleted error', () async {
+      final flashcards = FlashcardRepository(db);
+      Future<int> lessonWithCard(String correctForm) async {
+        final s = (await repo.startNewSession()).getOrThrow();
+        final error = (await repo.addErrorLog(
+          sessionId: s,
+          errorType: 'grammar',
+          userSaid: 'wrong',
+          correctForm: correctForm,
+          explanation: 'Vysvětlení',
+        ))
+            .getOrThrow();
+        await flashcards.addFlashcard(
+          frontText: 'Zadání k $correctForm',
+          backText: correctForm,
+          explanation: 'Vysvětlení',
+          errorLogId: error,
+        );
+        return s;
+      }
+
+      final deleted = await lessonWithCard('She goes home');
+      final kept = await lessonWithCard('I went there');
+
+      // Dřív mazání skončilo na cizím klíči („Nepodařilo se smazat lekci.“)
+      expect((await repo.deleteSession(deleted)).isSuccess, true);
+
+      expect(await repo.getErrorLogs(deleted), isEmpty);
+      expect((await repo.watchAllSessions().first).map((s) => s.id), [kept]);
+      final links = {for (final c in await flashcards.getAllFlashcards()) c.backText: c.errorLogId};
+      expect(links, {
+        'She goes home': null,
+        'I went there': (await repo.getErrorLogs(kept)).single.id,
+      });
     });
 
     test('deleting older session decrements totalSessions but preserves latest memoryBriefing', () async {

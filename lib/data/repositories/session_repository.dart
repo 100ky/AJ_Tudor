@@ -237,11 +237,20 @@ class SessionRepository {
       final cards = await (_db.delete(_db.flashcards)
             ..where((t) => t.errorLogId.isIn(errorIds) & t.repetitionCount.equals(0) & t.masteryScore.equals(0.0)))
           .go();
-      await (_db.update(_db.flashcards)..where((t) => t.errorLogId.isIn(errorIds)))
-          .write(const FlashcardsCompanion(errorLogId: Value(null)));
-      await (_db.delete(_db.errorLogs)..where((t) => t.sessionId.equals(sessionId))).go();
+      await _deleteErrorLogs(sessionId);
       return (errors: errors.length, cards: cards);
     });
+  }
+
+  /// Smaže chyby lekce. Kartičky z nich zůstanou, jen se od nich odpojí: chybu, na kterou
+  /// kartička odkazuje, databáze smazat nedovolí.
+  Future<void> _deleteErrorLogs(int sessionId) async {
+    final errorIds = _db.selectOnly(_db.errorLogs)
+      ..addColumns([_db.errorLogs.id])
+      ..where(_db.errorLogs.sessionId.equals(sessionId));
+    await (_db.update(_db.flashcards)..where((t) => t.errorLogId.isInQuery(errorIds)))
+        .write(const FlashcardsCompanion(errorLogId: Value(null)));
+    await (_db.delete(_db.errorLogs)..where((t) => t.sessionId.equals(sessionId))).go();
   }
 
   /// Načte všechny chyby zaznamenané v konkrétní lekci.
@@ -291,6 +300,7 @@ class SessionRepository {
   }
 
   /// Smaže lekci a všechna související data z databáze a upozorní profil.
+  /// Kartičky, které z lekce vznikly, studentovi zůstanou.
   Future<Result<void>> deleteSession(int sessionId) async {
     try {
       // Zjistíme, jestli mažeme tu úplně nejnovější (poslední) lekci.
@@ -307,7 +317,7 @@ class SessionRepository {
         // Smazání transkriptů
         await (_db.delete(_db.transcripts)..where((t) => t.sessionId.equals(sessionId))).go();
         // Smazání logů chyb
-        await (_db.delete(_db.errorLogs)..where((t) => t.sessionId.equals(sessionId))).go();
+        await _deleteErrorLogs(sessionId);
         // Smazání témat lekce z evidence témat
         await (_db.delete(_db.topicHistory)..where((t) => t.sessionId.equals(sessionId))).go();
         // Smazání samotné session
