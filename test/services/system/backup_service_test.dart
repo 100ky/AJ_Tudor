@@ -2,6 +2,8 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
+import 'package:xml/xml.dart';
+import 'package:aj_tudor/data/database/app_database.dart';
 import 'package:aj_tudor/services/system/backup_service.dart';
 
 void main() {
@@ -214,6 +216,40 @@ void main() {
 
     test('a valid backup passes the check', () {
       expect(BackupService.checkBackupDatabase(createDatabase('backup.sqlite', 'lesson')), isNull);
+    });
+  });
+
+  group('Android backup rules', () {
+    XmlElement rules(String file) =>
+        XmlDocument.parse(File('android/app/src/main/res/xml/$file').readAsStringSync()).rootElement;
+
+    List<String> paths(XmlElement section, String tag) =>
+        [for (final rule in section.findElements(tag)) '${rule.getAttribute('domain')}/${rule.getAttribute('path')}'];
+
+    test('the cloud backup holds the database and the settings, on old and new Android', () {
+      // Dřív se databáze nezálohovala: leží v app_flutter, ne ve složce „databases“ nebo „files“
+      const database = 'root/app_flutter/${AppDatabase.fileName}';
+      const expected = [database, '$database-journal', '$database-wal', 'sharedpref/FlutterSharedPreferences.xml'];
+
+      final cloud = rules('data_extraction_rules.xml').getElement('cloud-backup')!;
+      for (final section in [rules('backup_rules.xml'), cloud]) {
+        expect(paths(section, 'include'), expected, reason: section.name.local);
+        expect(paths(section, 'exclude'), isEmpty, reason: section.name.local);
+      }
+    });
+
+    test('a transfer to a new phone leaves out only the encrypted API key', () {
+      final sections = rules('data_extraction_rules.xml');
+      // Oddíl s jiným názvem Android bez varování přeskočí
+      expect(sections.childElements.map((s) => s.name.local), ['cloud-backup', 'device-transfer']);
+
+      final transfer = sections.getElement('device-transfer')!;
+      expect(paths(transfer, 'include'), isEmpty);
+      expect(paths(transfer, 'exclude'), everyElement(startsWith('sharedpref/FlutterSecure')));
+      expect(
+        paths(transfer, 'exclude'),
+        containsAll(['sharedpref/FlutterSecureStorage.xml', 'sharedpref/FlutterSecureKeyStorage.xml']),
+      );
     });
   });
 

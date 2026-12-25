@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Záloha do Googlu na Androidu 11 a starším. Na novějším platí oddíl cloud-backup
+     v data_extraction_rules.xml. Seznam je v obou stejný, hlídá to backup_service_test.dart. -->
 <full-backup-content>
-    <!-- Zahrnuje databáze SQLite (obsahuje db.sqlite) -->
-    <include domain="database" path="."/>
-    <!-- Zahrnuje sdílená nastavení (SharedPreferences a SecureStorage) -->
-    <include domain="sharedpref" path="."/>
-    <!-- Zahrnuje soubory z getFilesDir() (v Flutteru getApplicationDocumentsDirectory()) -->
-    <include domain="file" path="."/>
+    <!-- Databáze s pomocnými soubory SQLite. Flutter ji ukládá do složky app_flutter,
+         do oddílů "database" ani "file" nepatří. -->
+    <include domain="root" path="app_flutter/db.sqlite"/>
+    <include domain="root" path="app_flutter/db.sqlite-journal"/>
+    <include domain="root" path="app_flutter/db.sqlite-wal"/>
+    <!-- Nastavení aplikace. API klíč tu není, je v šifrovaném úložišti. -->
+    <include domain="sharedpref" path="FlutterSharedPreferences.xml"/>
 </full-backup-content>

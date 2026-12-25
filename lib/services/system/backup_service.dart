@@ -9,6 +9,7 @@ import 'package:sqlite3/sqlite3.dart';
 import '../../core/config_providers.dart';
 import '../../core/utils/logger.dart';
 import '../../data/data_providers.dart';
+import '../../data/database/app_database.dart';
 import '../topics/topic_history_backfill.dart';
 
 /// Služba pro provádění exportu a importu zálohy databáze SQLite.
@@ -51,7 +52,7 @@ class BackupService {
   Future<File> _getDatabaseFile() async {
     if (dbFileOverride != null) return dbFileOverride!;
     final dbFolder = await getApplicationDocumentsDirectory();
-    return File(p.join(dbFolder.path, 'db.sqlite'));
+    return File(p.join(dbFolder.path, AppDatabase.fileName));
   }
 
   /// Exportuje databázi (pokrok) pomocí systémového sdílení (share sheet).

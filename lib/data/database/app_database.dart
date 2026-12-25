@@ -29,6 +29,10 @@ class AppDatabase extends _$AppDatabase {
   /// Konstruktor pro testy s in-memory databází.
   AppDatabase.forTesting(super.e);
 
+  /// Soubor databáze ve složce dokumentů aplikace. Jmenují ho i pravidla zálohy Androidu
+  /// v `android/app/src/main/res/xml/`, při přejmenování upravte i je.
+  static const String fileName = 'db.sqlite';
+
   /// Verze schématu. Po každé změně tabulek ji zvyšte: při příštím otevření se databáze
   /// v telefonu převede (nové tabulky i sloupce doplní [_upgrade] samo) a převod ověří
   /// `test/data/database/app_database_test.dart`.
@@ -114,7 +118,7 @@ LazyDatabase _openConnection() {
   return LazyDatabase(() async {
     // Získání cesty ke složce dokumentů aplikace
     final dbFolder = await getApplicationDocumentsDirectory();
-    final file = File(p.join(dbFolder.path, 'db.sqlite'));
+    final file = File(p.join(dbFolder.path, AppDatabase.fileName));
 
     // Nastavení dočasné složky pro SQLite (řeší problémy s některými verzemi Androidu)
     final cachebase = (await getTemporaryDirectory()).path;

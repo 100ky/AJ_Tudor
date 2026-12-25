@@ -1,19 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 a novější, na starším platí backup_rules.xml. -->
 <data-extraction-rules>
+    <!-- Záloha do Googlu (nejvýš 25 MB): databáze a nastavení, stejně jako v backup_rules.xml.
+         Logy a uložené překlady do ní nepatří. -->
     <cloud-backup>
-        <!-- Zahrnuje databáze (obsahuje db.sqlite) -->
-        <include domain="database" path="."/>
-        <!-- Zahrnuje sdílená nastavení (SharedPreferences a SecureStorage) -->
-        <include domain="sharedpref" path="."/>
-        <!-- Zahrnuje soubory z getFilesDir() (v Flutteru getApplicationDocumentsDirectory()) -->
-        <include domain="file" path="."/>
+        <include domain="root" path="app_flutter/db.sqlite"/>
+        <include domain="root" path="app_flutter/db.sqlite-journal"/>
+        <include domain="root" path="app_flutter/db.sqlite-wal"/>
+        <include domain="sharedpref" path="FlutterSharedPreferences.xml"/>
     </cloud-backup>
-    <device-to-device-transfer>
-        <!-- Zahrnuje databáze (obsahuje db.sqlite) -->
-        <include domain="database" path="."/>
-        <!-- Zahrnuje sdílená nastavení (SharedPreferences a SecureStorage) -->
-        <include domain="sharedpref" path="."/>
-        <!-- Zahrnuje soubory z getFilesDir() (v Flutteru getApplicationDocumentsDirectory()) -->
-        <include domain="file" path="."/>
-    </device-to-device-transfer>
+    <!-- Přenos ze starého telefonu do nového: všechno kromě API klíče. Je zašifrovaný klíčem,
+         který starý telefon nevydá, takže by ho nový nepřečetl. -->
+    <device-transfer>
+        <exclude domain="sharedpref" path="FlutterSecureStorage.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:FlutterSecureStorage.xml"/>
+    </device-transfer>
 </data-extraction-rules>
