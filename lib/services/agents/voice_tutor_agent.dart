@@ -489,11 +489,6 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
       _vad.reset();
       _resetSpeechActivity();
 
-      // Pokud máme vybraný scénář, označíme ho jako použitý v databázi
-      if (state.selectedScenarioId != null && state.selectedScenarioId! > 0) {
-        await _scenarioRepo.markScenarioUsed(state.selectedScenarioId!);
-      }
-
       // Resetujeme stav režiséra na pozadí pro novou lekci
       _director.reset();
 
@@ -1755,7 +1750,8 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
         final usedTopicTitle = hadStudentTurn ? _usedPreparedTopicTitle : null;
         _usedPreparedTopicTitle = null;
         _usedAreasInSession.clear();
-        
+        if (hadStudentTurn) await _markScenarioUsed();
+
         _currentSessionId = null;
         if (ref.mounted) {
           _director.reset();
@@ -1789,6 +1785,18 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
         L.i('UI resetováno do stavu idle');
       }
       _isStopping = false;
+    }
+  }
+
+  /// Scénář se spotřebuje, až když v něm student něco řekl, stejně jako připravené téma.
+  /// Dřív zmizel z nabídky už se začátkem startu, i když se hovor nespojil.
+  Future<void> _markScenarioUsed() async {
+    final id = state.selectedScenarioId;
+    if (id == null || id <= 0) return;
+    try {
+      await _scenarioRepo.markScenarioUsed(id);
+    } catch (e, stack) {
+      L.e('Použitý scénář se nepodařilo označit', e, stack);
     }
   }
 

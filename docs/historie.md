@@ -2,14 +2,16 @@
 
 Deník změn od nejnovější. Návod a otevřené body jsou v [`README.md`](../README.md), sem patří, co se měnilo a proč. Starší oddíly popisují stav v době zápisu a můžou zmiňovat kód, který už neexistuje.
 
-## Záloha, kartičky, mazání lekcí a dvě chyby v hovoru (25. 12. 2026)
+## Záloha, kartičky, mazání lekcí, vlastní scénáře a dvě chyby v hovoru (25. 12. 2026)
 
-Na telefonu opravy ještě neběžely. Zálohu, kartičky a mazání lekce jsme vyzkoušeli v emulátoru s Androidem 17, ztišení tutora a zaseknuté spojení ověřily jen testy. Testů je 766.
+Na telefonu opravy ještě neběžely. Zálohu, kartičky, mazání lekce a nabídku scénářů jsme vyzkoušeli v emulátoru s Androidem 17. Plánování scénářů, ztišení tutora a zaseknuté spojení ověřily jen testy. Testů je 773.
 
 - **Automatická záloha Androidu neobsahovala databázi.** Pravidla jmenovala oddíly `database` a `file`, Flutter ale databázi ukládá do `app_flutter/`, která patří do oddílu `root`. Teď se zálohuje databáze a nastavení. API klíč ne: je zašifrovaný klíčem, který telefon nevydá, takže se po obnově zadává znovu. Přenos do nového telefonu vezme všechno kromě něj. V emulátoru se po odinstalaci a nové instalaci vrátily lekce i nastavení, se starými pravidly jen nastavení. Použili jsme zkušební zálohovací službu Androidu, záloha přímo do Googlu vyzkoušená není.
 - **Naučené kartičky se vracejí.** Kartička, která dosáhla plného zvládnutí, se už nikdy neukázala. Stačily k tomu čtyři „Dobré“ (asi dva týdny) nebo dvě „Snadné“ (čtyři dny), i když tlačítko slibovalo další termín. Teď přijde podle plánu a vrátí se i ty dřív vyřazené. Nejdelší intervaly zůstaly: 60 dní u „Těžké“, 90 u „Dobré“ a 180 u „Snadné“.
 - **Tlačítka hodnocení ukazují skutečný termín.** Počítala si ho zvlášť, u nové kartičky třeba „Snadné“ za 3 dny místo 4. Kartička vrácená přes „Znovu“ ukazovala termíny podle starého intervalu. Výpočet je teď jeden, `Flashcard.reviewed`.
 - **Lekci, ze které je kartička, jde smazat.** Databáze nedovolí smazat chybu, na kterou kartička odkazuje, a mazání proto končilo hláškou „Nepodařilo se smazat lekci.“ V kopii databáze ze 4. 11. by se to týkalo 14 z 20 lekcí. Kartička zůstane, jen se od smazané chyby odpojí.
+- **Vlastní scénář zůstane v nabídce, dokud ho student nepoužije nebo nesmaže.** Plánování nových scénářů (po každé lekci, po smazání lekce a tlačítkem „Přeplánovat“) mazalo všechny nepoužité, tedy i ty, které si student popsal sám. Vlastní scénář má teď v nabídce tlačítko „Smazat scénář“. Když vybraný scénář z nabídky zmizí, zruší se i výběr, dřív by hovor začal tím smazaným.
+- **Scénář se spotřebuje, až když v něm student něco řekne,** stejně jako připravené téma. Označil se už při startu, takže zmizel i po chybě mikrofonu nebo spojení. V hlavičce hovoru je díky tomu jeho název, dřív tam stálo jen „Scénář“.
 - **Klepnutí na vlnu ztiší tutora do konce odpovědi.** Server o klepnutí neví a odpověď posílá dál, takže tutor za chvilku zase promluvil a mikrofon studenta neposlouchal. `GeminiLiveClient.silenceCurrentTurn` teď zbytek odpovědi zahodí, na další větu studenta tutor odpoví normálně.
 - **Spojení, které není do 10 s připravené, se naváže znovu.** Když se neotevřelo ani neskončilo chybou, zůstal hovor na „Obnovování spojení...“ bez konce. Teď po pěti dalších marných pokusech skončí chybou, celkem asi po minutě a půl.
 

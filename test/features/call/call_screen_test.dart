@@ -8,6 +8,7 @@ import 'package:aj_tudor/core/app_theme.dart';
 import 'package:aj_tudor/features/chat/chat_bubble.dart';
 import 'package:aj_tudor/data/database/app_database.dart';
 import 'package:aj_tudor/data/models/chat_message.dart';
+import 'package:aj_tudor/data/repositories/scenario_repository.dart';
 import 'package:aj_tudor/data/repositories/session_repository.dart';
 import 'package:aj_tudor/services/agents/voice_tutor/conversation_cards.dart';
 import 'package:aj_tudor/features/call/call_screen.dart';
@@ -217,6 +218,122 @@ void main() {
       expect(find.textContaining('Žádný scénář ani předem dané téma'), findsNothing);
 
       await drainTimers(tester);
+    });
+
+    group('scenarios', () {
+      late ScenarioRepository scenarios;
+      late Scenario own;
+
+      Future<void> plan(String title) => scenarios.replaceScenarios([
+            Scenario(
+              id: 0,
+              externalId: 'planned',
+              title: title,
+              description: 'Popis',
+              tutorInstruction: 'Act as a receptionist',
+              difficulty: 'easy',
+              isUsed: false,
+              createdAt: DateTime(2026, 12, 25),
+            )
+          ]);
+
+      setUp(() async {
+        scenarios = ScenarioRepository(db);
+        own = await scenarios.insertScenario(
+          title: 'Reklamace bot',
+          description: 'Vrať v obchodě boty, které se rozlepily.',
+          tutorInstruction: 'Act as a shop assistant',
+        );
+        await plan('V hotelu');
+        when(() => mockPlanner.deleteCustomScenario(any())).thenAnswer(
+            (invocation) => scenarios.deleteScenario(invocation.positionalArguments.single as int));
+      });
+
+      Future<void> settle(WidgetTester tester) async {
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 300));
+        }
+      }
+
+      testWidgets('only the scenario the student made up can be deleted, and the selection goes with it',
+          (WidgetTester tester) async {
+        configureViewport(tester);
+        final fakeAgent = FakeVoiceTutorAgent(VoiceTutorState(status: TutorState.idle));
+        await tester.pumpWidget(buildTestWidget(fakeTutorAgent: fakeAgent));
+        await settle(tester);
+        await tester.tap(find.text('Scénář'));
+        await settle(tester);
+        await tester.tap(find.textContaining('Reklamace bot'));
+        await settle(tester);
+        expect(fakeAgent.state.selectedScenarioId, own.id);
+
+        // Naplánovaný scénář tlačítko nemá, vymění ho „Přeplánovat“
+        expect(find.textContaining('V hotelu'), findsOneWidget);
+        expect(find.byTooltip('Smazat scénář'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Smazat scénář'));
+        await settle(tester);
+        await tester.tap(find.text('Zrušit'));
+        await settle(tester);
+        verifyNever(() => mockPlanner.deleteCustomScenario(any()));
+        expect(fakeAgent.state.selectedScenarioId, own.id);
+
+        await tester.tap(find.byTooltip('Smazat scénář'));
+        await settle(tester);
+        expect(find.text('Opravdu chceš trvale smazat „Reklamace bot“?'), findsOneWidget);
+        await tester.tap(find.text('Smazat'));
+        await settle(tester);
+        verify(() => mockPlanner.deleteCustomScenario(own.id)).called(1);
+        expect(find.textContaining('Reklamace bot'), findsNothing);
+        expect(find.textContaining('V hotelu'), findsOneWidget);
+        // Hovor by jinak začal scénářem, který už v nabídce není
+        expect(fakeAgent.state.selectedScenarioId, 0);
+
+        await drainTimers(tester);
+      });
+
+      testWidgets('new planning drops the selection of a replaced scenario but keeps the student\'s own',
+          (WidgetTester tester) async {
+        configureViewport(tester);
+        final fakeAgent = FakeVoiceTutorAgent(VoiceTutorState(status: TutorState.idle));
+        await tester.pumpWidget(buildTestWidget(fakeTutorAgent: fakeAgent));
+        await settle(tester);
+        await tester.tap(find.text('Scénář'));
+        await settle(tester);
+
+        await tester.tap(find.textContaining('Reklamace bot'));
+        await tester.runAsync(() => plan('Na letišti'));
+        await settle(tester);
+        expect(fakeAgent.state.selectedScenarioId, own.id);
+
+        await tester.tap(find.textContaining('Na letišti'));
+        await tester.runAsync(() => plan('V kavárně'));
+        await settle(tester);
+        expect(find.textContaining('V kavárně'), findsOneWidget);
+        expect(fakeAgent.state.selectedScenarioId, 0);
+
+        await drainTimers(tester);
+      });
+
+      testWidgets('the call shows the name of the scenario and new planning does not take it away',
+          (WidgetTester tester) async {
+        configureViewport(tester);
+        final fakeAgent = FakeVoiceTutorAgent(VoiceTutorState(
+          status: TutorState.listening,
+          selectedScenarioId: own.id,
+          scenarioContext: own.tutorInstruction,
+        ));
+        await tester.pumpWidget(buildTestWidget(fakeTutorAgent: fakeAgent));
+        await settle(tester);
+        expect(find.text('Reklamace bot'), findsOneWidget);
+
+        await tester.runAsync(() => scenarios.deleteScenario(own.id));
+        await settle(tester);
+        expect(fakeAgent.state.selectedScenarioId, own.id);
+        expect(fakeAgent.state.scenarioContext, 'Act as a shop assistant');
+
+        await drainTimers(tester);
+      });
     });
 
     testWidgets('the lesson tab shows today\'s cards and selects the lesson for the next call',

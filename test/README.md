@@ -27,14 +27,14 @@ test/
 │   └── repositories/
 │       ├── flashcard_repository_test.dart                # Kartičky: duplicity (i při současném uložení), SRS hodnocení, návrat naučených kartiček, statistiky, heuristiky
 │       ├── profile_repository_test.dart                  # Paměť, slovní zásoba, chyby, fakta „O mně“, připravené téma
-│       ├── scenario_repository_test.dart                 # Scénáře (náhrada, vlastní scénář, použití)
+│       ├── scenario_repository_test.dart                 # Scénáře (náhrada naplánovaných, vlastní scénář zůstává, použití, smazání)
 │       ├── session_repository_test.dart                  # Lekce, transkripty, chyby, nahlášené problémy, smazání lekce (kartičky z ní zůstanou)
 │       └── topic_history_repository_test.dart            # Evidence témat: uložení, náhrada při opakovaném rozboru, smazání
 ├── features/                                             # Obrazovky podle záložek
 │   ├── call/                                             # Hovor
 │   │   ├── widgets/
 │   │   │   └── fluid_voice_wave_test.dart                # Vykreslování audio křivky (waveform, plynulé animace)
-│   │   └── call_screen_test.dart                         # Hlasový tutor (výběr druhu hovoru včetně Lekce, nabídka témat, průběh lekce, transkript, posouvání chatu, volání, audio)
+│   │   └── call_screen_test.dart                         # Hlasový tutor (výběr druhu hovoru včetně Lekce, nabídka témat, smazání vlastního scénáře, průběh lekce, transkript, posouvání chatu, volání, audio)
 │   ├── chat/                                             # Bubliny a překlad slov
 │   │   ├── chat_bubble_test.dart                         # Konverzační bublina (uživatel vs tutor, clipboard, přehrání zprávy tutora)
 │   │   ├── interactive_tutor_text_test.dart              # Klepnutí, výběr fráze podržením, scroll přes text, čeština
@@ -82,10 +82,10 @@ test/
 │   │   │   ├── tutor_text_analysis_test.dart             # Čištění přepisu, počet slov, opakování tutora (až od 2 shod), věta k zopakování po opravě
 │   │   │   └── tutor_timers_test.dart                    # Časovače tutora (spuštění, zrušení, cancelAll)
 │   │   ├── memory_manager_agent_test.dart                # Analýza session, Structured Outputs, zvládnuté chyby podle čísel, fakta, přepis v cizím jazyce, zkrácení paměti, nejvýš 6 kartiček z lekce, druh chyby, ustálená úroveň, počty slov, zápis rozboru v jedné transakci, nedokončený rozbor (bez sítě, při přetížení všech modelů nebo přerušený ukončením aplikace) přežije restart
-│   │   ├── scenario_planner_agent_test.dart              # Plánování scénářů, integrace slabých kartiček, custom scénáře
+│   │   ├── scenario_planner_agent_test.dart              # Plánování scénářů, integrace slabých kartiček, vlastní scénáře (přežijí další plánování)
 │   │   ├── topic_preparation_agent_test.dart             # Nabídka tří témat (z minula, náhodné, ze zpráv): čerstvost, výměna a výběr, zpráva se nenabídne dvakrát, střídání oblastí, jedna příprava naráz, fakta z historie
 │   │   ├── voice_director_agent_test.dart                # Režisér konverzace (cooldown, tipy, briefing pro reconnect, vpletená kartička)
-│   │   └── voice_tutor_agent_test.dart                   # Stavový automat tutora, ruční detekce řeči (activityStart/End), opravný přepis, reconnect a lhůta na odpověď, fronta pokynů, start/stop, nepovedený start (klíč, databáze, mikrofon), úvodní replika na pomalé síti, metriky lekce (reakční doba, repliky studenta), souvislý hovor, ztišení tutora klepnutím, klepnutí během ukončování lekce, pauza, detekce opakování a krátkých odpovědí, kartičky splněné v hovoru (včetně jednoslovných přes rozhodčího), lekce s kartičkami
+│   │   └── voice_tutor_agent_test.dart                   # Stavový automat tutora, ruční detekce řeči (activityStart/End), opravný přepis, reconnect a lhůta na odpověď, fronta pokynů, start/stop, nepovedený start (klíč, databáze, mikrofon), kdy se spotřebuje scénář, úvodní replika na pomalé síti, metriky lekce (reakční doba, repliky studenta), souvislý hovor, ztišení tutora klepnutím, klepnutí během ukončování lekce, pauza, detekce opakování a krátkých odpovědí, kartičky splněné v hovoru (včetně jednoslovných přes rozhodčího), lekce s kartičkami
 │   ├── gemini/
 │   │   ├── flashcard_generation_service_test.dart        # Kartičky z chyb, migrace starých zadání, překlad
 │   │   ├── gemini_batch_client_test.dart                 # Tvar dotazu, záložní modely, krátká a dlouhá úloha, bez sítě, zaseknuté spojení, klienti podle úlohy

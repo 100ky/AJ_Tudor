@@ -220,6 +220,7 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 - [ ] Opakování kartiček: odpověď hlasem, napsáním i „Nevím“ (pak jde jen „Znovu“), přehrání nahlas
 - [ ] Pokrok: „Co se zlepšuje“ (ukazatele s grafem posledních lekcí, u všech je víc líp) a „Na čem pracovat“ (chyby podle druhu, předtím → teď) se ukážou po první lekci s novým rozborem, detail lekce ukáže „Tvoje řeč: N % slov“
 - [ ] Vzhled: spodní lišta s Hovorem uprostřed se během hovoru schová, výběr druhu hovoru rozbalí vybraný řádek, během hovoru je nahoře velká vlna a klepnutím na ni se mluvící Tudor ztiší
+- [ ] Vlastní scénář: po další lekci je v nabídce pořád, během hovoru je v hlavičce jeho název a po hovoru z nabídky zmizí. Nepoužitý jde smazat
 - [ ] Lekce: řádek „Lekce s kartičkami“ ukáže výrazy, tutor je projde jeden po druhém (situace, česká nápověda, výraz a zopakování), na obrazovce „Lekce: N/10 výrazů“, po posledním výrazu nebo po 15 minutách lekci uzavře a nabídne pokec
 - [ ] Kartičky v hovoru: výraz z dnešní kartičky řečený sám od sebe ukáže „Kartička splněna v hovoru“, po konci hovoru přijde souhrn a kartička zmizí z dnešního opakování; zopakování po tutorovi kartičku nesplní
 - [ ] Chat nad lekcí (detail lekce v záložce Pokrok) a gramatický dril
@@ -250,7 +251,7 @@ Historie úprav včetně hotových bodů a podrobností z rozborů lekcí je v [
 2. **Přechod na Flutter 3.50** (Dart 3.14). Material je v něm samostatný balíček `material_ui` a `package:flutter/material.dart`, který importuje asi 80 souborů, je zastaralý. Přepsat importy najednou s novým SDK, pak půjde `xml` 7.2 a zmizí `AppTheme._withAppFont`. Verzi Flutteru změnit i v CI.
 3. **Release build pro denní používání.** Log do souboru a řádky `[VAD]` a `[DEBUG]` jsou vázané na `kDebugMode`, proto na telefonu běží pomalejší ladicí verze. Log by šel zapínat nastavením a sdílet z detailu lekce.
 4. **CI** (`.github/workflows/ci.yml`): ověřit první běh na GitHubu.
-5. **Drobnosti:** vlastní scénář, který student hned nepoužije, smaže plánování po další lekci (`ScenarioRepository.replaceScenarios`). Cooldown modelů nepřežije restart aplikace. Adresa spojení s Gemini Live má klíč v parametru `key=` (v logu je maskovaný), dokumentace neříká, jestli server přijme hlavičku.
+5. **Drobnosti:** cooldown modelů nepřežije restart aplikace. Adresa spojení s Gemini Live má klíč v parametru `key=` (v logu je maskovaný), dokumentace neříká, jestli server přijme hlavičku.
 
 **Modely**
 

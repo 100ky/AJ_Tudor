@@ -1,21 +1,37 @@
 import 'package:drift/drift.dart';
 import '../database/app_database.dart';
 
+/// Původ scénáře.
+extension ScenarioOrigin on Scenario {
+  /// Scénář si vymyslel student ([ScenarioRepository.insertScenario]). Plánování ho nechá být,
+  /// z nabídky zmizí, až ho student použije nebo smaže.
+  bool get isCustom => ScenarioRepository._customId.hasMatch(externalId);
+}
+
 /// Repozitář konverzačních scénářů (role-play), které nabízí hlasový tutor.
 class ScenarioRepository {
   final AppDatabase _db;
 
+  /// `externalId` vlastního scénáře. Naplánovaným ho vymýšlí model, samotné „custom_“ na
+  /// začátku tedy nestačí.
+  static final RegExp _customId = RegExp(r'^custom_\d+$');
+
   /// Inicializuje repozitář s instancí databáze.
   ScenarioRepository(this._db);
 
-  /// Nahradí staré nevyužité konverzační scénáře nově vygenerovanými.
-  /// 
+  /// Nahradí staré nevyužité konverzační scénáře nově vygenerovanými. Vlastní scénáře
+  /// studenta v nabídce zůstanou.
+  ///
   /// Celý proces probíhá v jedné DB transakci pro zajištění konzistence.
   Future<void> replaceScenarios(List<Scenario> newScenarios) async {
     await _db.transaction(() async {
-      // Odstranění všech scénářů, které uživatel ještě nepoužil
-      await (_db.delete(_db.scenarios)..where((t) => t.isUsed.equals(false))).go();
-      
+      final unused = await (_db.select(_db.scenarios)..where((t) => t.isUsed.equals(false))).get();
+      final planned = [
+        for (final scenario in unused)
+          if (!scenario.isCustom) scenario.id,
+      ];
+      await (_db.delete(_db.scenarios)..where((t) => t.id.isIn(planned))).go();
+
       // Vložení nových scénářů
       for (var s in newScenarios) {
         await _db.into(_db.scenarios).insert(
@@ -41,6 +57,11 @@ class ScenarioRepository {
     await (_db.update(_db.scenarios)..where((t) => t.id.equals(id))).write(
       const ScenariosCompanion(isUsed: Value(true)),
     );
+  }
+
+  /// Smaže scénář z nabídky.
+  Future<void> deleteScenario(int id) async {
+    await (_db.delete(_db.scenarios)..where((t) => t.id.equals(id))).go();
   }
 
   /// Vloží jeden nový vlastní scénář do databáze a vrátí vytvořený [Scenario].

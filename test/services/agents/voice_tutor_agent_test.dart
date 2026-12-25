@@ -12,6 +12,7 @@ import 'package:aj_tudor/services/prompt/live_tutor_prompts.dart';
 import 'package:aj_tudor/services/audio/audio_session_controller.dart';
 import 'package:aj_tudor/data/repositories/flashcard_repository.dart';
 import 'package:aj_tudor/data/repositories/profile_repository.dart';
+import 'package:aj_tudor/data/repositories/scenario_repository.dart';
 import 'package:aj_tudor/data/repositories/session_repository.dart';
 import 'package:aj_tudor/services/gemini/gemini_providers.dart';
 import 'package:aj_tudor/data/data_providers.dart';
@@ -37,6 +38,7 @@ class MockAudioSessionController extends Mock implements AudioSessionController 
 class MockSessionRepository extends Mock implements SessionRepository {}
 class MockProfileRepository extends Mock implements ProfileRepository {}
 class MockFlashcardRepository extends Mock implements FlashcardRepository {}
+class MockScenarioRepository extends Mock implements ScenarioRepository {}
 class MockMemoryManagerAgent extends Mock implements MemoryManagerAgent {}
 class MockWakelockService extends Mock implements WakelockService {}
 class MockSharedPreferences extends Mock implements SharedPreferences {}
@@ -110,6 +112,7 @@ void main() {
   late MockSessionRepository mockRepo;
   late MockProfileRepository mockProfileRepo;
   late MockFlashcardRepository mockFlashcardRepo;
+  late MockScenarioRepository mockScenarioRepo;
   late MockMemoryManagerAgent mockMemory;
   late MockWakelockService mockWakelock;
   late MockSharedPreferences mockPrefs;
@@ -160,6 +163,8 @@ void main() {
           flashcardId: any(named: 'flashcardId'),
           rating: any(named: 'rating'),
         )).thenAnswer((_) async => Result.success(null));
+    mockScenarioRepo = MockScenarioRepository();
+    when(() => mockScenarioRepo.markScenarioUsed(any())).thenAnswer((_) async {});
     // Ruční detekce řeči a opravný přepis (bez API klíče přepis nevrátí nic)
     when(() => mockClient.sendActivityStart()).thenReturn(true);
     when(() => mockClient.sendActivityEnd()).thenReturn(true);
@@ -177,6 +182,7 @@ void main() {
         sessionRepositoryProvider.overrideWithValue(mockRepo),
         profileRepositoryProvider.overrideWithValue(mockProfileRepo),
         flashcardRepositoryProvider.overrideWithValue(mockFlashcardRepo),
+        scenarioRepositoryProvider.overrideWithValue(mockScenarioRepo),
         memoryManagerAgentProvider.overrideWithValue(mockMemory),
         wakelockServiceProvider.overrideWithValue(mockWakelock),
         sharedPreferencesProvider.overrideWithValue(mockPrefs),
@@ -966,7 +972,7 @@ void main() {
     test('a microphone failure closes the lesson, hangs up and releases the display', () async {
       when(() => mockAudio.start(onAudioChunk: any(named: 'onAudioChunk'))).thenThrow(Exception('no microphone'));
 
-      final agent = container.read(voiceTutorAgentProvider.notifier);
+      final agent = container.read(voiceTutorAgentProvider.notifier)..selectScenario(7, 'Act as a shop assistant');
       await agent.startSession();
 
       final state = container.read(voiceTutorAgentProvider);
@@ -978,6 +984,8 @@ void main() {
       verify(() => mockClient.disconnect()).called(1);
       verify(() => mockWakelock.enable()).called(1);
       verify(() => mockWakelock.disable()).called(1);
+      // Scénář zůstane v nabídce, dřív z ní zmizel i bez hovoru
+      verifyNever(() => mockScenarioRepo.markScenarioUsed(any()));
 
       // Další start už nemá co dozavírat
       when(() => mockAudio.start(onAudioChunk: any(named: 'onAudioChunk'))).thenAnswer((_) async {});
@@ -1092,6 +1100,38 @@ void main() {
       expect(container.read(voiceTutorAgentProvider).status, TutorState.thinking);
 
       await agent.stopSession('test');
+    });
+
+    testWidgets('a scenario is used up only by a call in which the student said something', (tester) async {
+      final agent = container.read(voiceTutorAgentProvider.notifier);
+
+      // Student zavěsí, než něco řekne
+      agent.selectScenario(7, 'Act as a shop assistant');
+      await agent.startSession();
+      tutorText!('Hello, how can I help you?');
+      turnComplete!();
+      await agent.stopSession('test');
+      verifyNever(() => mockScenarioRepo.markScenarioUsed(any()));
+
+      agent.selectScenario(7, 'Act as a shop assistant');
+      await agent.startSession();
+      await speakAndPause(tester);
+      userTranscript!('I want to return these shoes.');
+      verifyNever(() => mockScenarioRepo.markScenarioUsed(any()));
+      await agent.stopSession('test');
+      // Až pak začne rozbor, po kterém se plánují nové scénáře
+      verifyInOrder([
+        () => mockScenarioRepo.markScenarioUsed(7),
+        () => mockMemory.analyzeSession(123),
+      ]);
+
+      // Volný pokec má místo čísla scénáře zápornou značku
+      agent.selectScenario(-1, '__free_talk__');
+      await agent.startSession();
+      await speakAndPause(tester);
+      userTranscript!('I had a busy day.');
+      await agent.stopSession('test');
+      verifyNever(() => mockScenarioRepo.markScenarioUsed(any()));
     });
 
     testWidgets('a radio playing from the start of the call does not silence the opening line', (tester) async {

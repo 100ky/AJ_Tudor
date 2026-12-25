@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/app_theme.dart';
 import '../../../data/database/app_database.dart';
+import '../../../data/repositories/scenario_repository.dart';
 
 /// Podrobnosti „Scénář“: nabídnuté role-play scénáře a vlastní scénář na přání.
 class ScenariosTab extends StatelessWidget {
@@ -12,6 +13,9 @@ class ScenariosTab extends StatelessWidget {
 
   /// Vybere scénář, nebo zruší výběr, pokud byl vybraný.
   final void Function(Scenario scenario, bool wasSelected) onToggleScenario;
+
+  /// Smaže vlastní scénář. Naplánované se mazat nedají, vymění je „Přeplánovat“.
+  final void Function(Scenario scenario) onDeleteScenario;
 
   final TextEditingController customScenarioController;
   final bool isCreatingCustomScenario;
@@ -24,6 +28,7 @@ class ScenariosTab extends StatelessWidget {
     required this.isGeneratingScenarios,
     required this.onGenerateScenarios,
     required this.onToggleScenario,
+    required this.onDeleteScenario,
     required this.customScenarioController,
     required this.isCreatingCustomScenario,
     required this.onCreateCustomScenario,
@@ -66,6 +71,7 @@ class ScenariosTab extends StatelessWidget {
                 HapticFeedback.selectionClick();
                 onToggleScenario(s, selectedScenarioId == s.id);
               },
+              onDelete: s.isCustom ? () => onDeleteScenario(s) : null,
             ),
         generateButton,
         const SizedBox(height: 6),
@@ -79,13 +85,20 @@ class ScenariosTab extends StatelessWidget {
   }
 }
 
-/// Jeden role-play scénář: výběr, název, obtížnost a popis.
+/// Jeden role-play scénář: výběr, název, obtížnost, popis a u vlastního scénáře smazání.
 class ScenarioCard extends StatelessWidget {
   final Scenario scenario;
   final bool isSelected;
   final VoidCallback onTap;
+  final VoidCallback? onDelete;
 
-  const ScenarioCard({super.key, required this.scenario, required this.isSelected, required this.onTap});
+  const ScenarioCard({
+    super.key,
+    required this.scenario,
+    required this.isSelected,
+    required this.onTap,
+    this.onDelete,
+  });
 
   static String _difficulty(String value) => switch (value.toLowerCase()) {
         'easy' => 'lehký',
@@ -96,6 +109,20 @@ class ScenarioCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(child: _option()),
+        if (onDelete != null)
+          IconButton(
+            tooltip: 'Smazat scénář',
+            onPressed: onDelete,
+            icon: const Icon(Icons.delete_outline_rounded, size: 20, color: AppTheme.textTertiary),
+          ),
+      ],
+    );
+  }
+
+  Widget _option() {
     return Semantics(
       selected: isSelected,
       inMutuallyExclusiveGroup: true,

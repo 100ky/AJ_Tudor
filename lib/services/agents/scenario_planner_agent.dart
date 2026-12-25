@@ -25,7 +25,7 @@ class ScenarioPlannerAgent {
   /// 
   /// Metoda načte aktuální data profilu studenta, sestaví specifický prompt pro Gemini,
   /// odešle dotaz na Gemini Batch Client s vynuceným JSON schématem a získané scénáře
-  /// uloží do databáze (předchozí nevyužité scénáře jsou nahrazeny novými).
+  /// uloží do databáze (předchozí nevyužité scénáře jsou nahrazeny novými, vlastní zůstanou).
   Future<void> planScenarios() async {
     L.i('Zahajuji plánování scénářů...');
     
@@ -101,7 +101,7 @@ class ScenarioPlannerAgent {
           ));
         }
         
-        // Přepsání starých nepoužitých scénářů v databázi novými personalizovanými scénáři
+        // Přepsání starých nepoužitých scénářů v databázi novými, kromě vlastních scénářů studenta
         await scenarioRepo.replaceScenarios(newScenarios);
         
         // ─── STRUKTUROVANÝ VÝPIS SCÉNÁŘŮ ───
@@ -172,6 +172,9 @@ class ScenarioPlannerAgent {
       return null;
     }
   }
+
+  /// Smaže vlastní scénář studenta z nabídky.
+  Future<void> deleteCustomScenario(int id) => _ref.read(scenarioRepositoryProvider).deleteScenario(id);
 }
 
 /// Poskytuje globální instanci [ScenarioPlannerAgent] napříč aplikací.

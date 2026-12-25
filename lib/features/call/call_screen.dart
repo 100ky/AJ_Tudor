@@ -137,6 +137,38 @@ class _CallScreenState extends ConsumerState<CallScreen>
     }
   }
 
+  Future<void> _deleteScenario(Scenario scenario) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Smazat scénář?'),
+        content: Text('Opravdu chceš trvale smazat „${scenario.title}“?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Zrušit')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.danger, foregroundColor: Colors.white),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Smazat'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    HapticFeedback.mediumImpact();
+    await ref.read(scenarioPlannerAgentProvider).deleteCustomScenario(scenario.id);
+  }
+
+  /// Vybraný scénář zmizel z nabídky (student ho smazal nebo ho nahradilo přeplánování).
+  /// Zruší se i výběr, jinak by hovor začal scénářem, který na displeji už není.
+  void _dropVanishedScenario(List<Scenario>? offered) {
+    final tutor = ref.read(voiceTutorAgentProvider);
+    final id = tutor.selectedScenarioId;
+    final inCall = tutor.status != TutorState.idle && tutor.status != TutorState.error;
+    if (offered == null || id == null || id <= 0 || inCall) return;
+    if (!offered.any((s) => s.id == id)) _tutor.selectScenario(0, '');
+  }
+
   Future<void> _generateScenarios() async {
     setState(() => _isGeneratingScenarios = true);
     try {
@@ -236,6 +268,7 @@ class _CallScreenState extends ConsumerState<CallScreen>
     final isActive = !isIdle;
 
     ref.listen(voiceTutorAgentProvider, _announceConversationCards);
+    ref.listen(availableScenariosProvider, (_, offered) => _dropVanishedScenario(offered.value));
 
     // Aktivní volume stream dle stavu
     final Stream<double>? activeVolumeStream =
@@ -380,6 +413,7 @@ class _CallScreenState extends ConsumerState<CallScreen>
               _tutor.selectScenario(scenario.id, scenario.tutorInstruction);
             }
           },
+          onDeleteScenario: _deleteScenario,
           customScenarioController: _customScenarioController,
           isCreatingCustomScenario: _isCreatingCustomScenario,
           onCreateCustomScenario: _createCustomScenario,

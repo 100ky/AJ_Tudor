@@ -189,6 +189,39 @@ void main() {
       expect(available.any((s) => s.id == created?.id), true);
     });
 
+    test('the scenario the student made up survives the planning after the next lesson', () async {
+      await profileRepo.updateUserMemory('Context');
+      var answer = 'Reklamace bot';
+      when(() => mockGemini.sendMessage(
+            any(),
+            responseSchema: any(named: 'responseSchema'),
+            systemPrompt: any(named: 'systemPrompt'),
+          )).thenAnswer((_) async => jsonEncode({
+            'scenarios': [
+              {
+                'id': 'custom_shoes',
+                'title': answer,
+                'description': 'Popis',
+                'tutorInstruction': 'Act as a shop assistant.',
+                'difficulty': 'medium',
+              }
+            ]
+          }));
+      Future<List<String>> offered() async =>
+          [for (final s in await scenarioRepo.watchAvailableScenarios().first) s.title];
+
+      final agent = container.read(scenarioPlannerAgentProvider);
+      final own = await agent.planCustomScenario('chci vrátit boty');
+      for (final title in ['V hotelu', 'Na letišti']) {
+        answer = title;
+        await agent.planScenarios();
+        expect(await offered(), ['Reklamace bot', title]);
+      }
+
+      await agent.deleteCustomScenario(own!.id);
+      expect(await offered(), ['Na letišti']);
+    });
+
     test('planCustomScenario returns null when client is missing or call fails', () async {
       final containerNoKey = ProviderContainer(
         overrides: [

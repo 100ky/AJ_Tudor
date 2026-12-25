@@ -17,42 +17,61 @@ void main() {
   });
 
   group('ScenarioRepository', () {
-    test('replaceScenarios deletes unused scenarios and inserts new ones within transaction', () async {
-      // Insert an unused scenario and a used scenario
-      final custom1 = await repo.insertScenario(
-        title: 'Custom unused',
-        description: 'Desc 1',
-        tutorInstruction: 'Instruction 1',
+    /// Scénář, jak ho vrátí plánování. [externalId] mu dává model.
+    Scenario planned(String externalId, String title) => Scenario(
+          id: 0,
+          externalId: externalId,
+          title: title,
+          description: 'Popis',
+          tutorInstruction: 'Act as airline staff',
+          difficulty: 'medium',
+          isUsed: false,
+          createdAt: DateTime.now(),
+        );
+
+    Future<List<String>> offered() async =>
+        [for (final s in await repo.watchAvailableScenarios().first) s.title];
+
+    test('replaceScenarios replaces the planned scenarios that were not used yet', () async {
+      await repo.replaceScenarios([planned('hotel', 'V hotelu'), planned('cafe', 'V kavárně')]);
+      final hotel = (await repo.watchAvailableScenarios().first).first;
+      await repo.markScenarioUsed(hotel.id);
+
+      // „custom_“ na začátku může dát svému scénáři i model
+      await repo.replaceScenarios([planned('custom_pizza', 'V pizzerii')]);
+      expect(await offered(), ['V pizzerii']);
+      await repo.replaceScenarios([planned('airport', 'Na letišti')]);
+      expect(await offered(), ['Na letišti']);
+
+      // Použitý scénář v databázi zůstává
+      final all = await db.select(db.scenarios).get();
+      expect({for (final s in all) s.title: s.isUsed}, {'V hotelu': true, 'Na letišti': false});
+    });
+
+    test('replaceScenarios keeps the scenario the student made up until it is used', () async {
+      final own = await repo.insertScenario(
+        title: 'Reklamace bot',
+        description: 'Popis',
+        tutorInstruction: 'Act as a shop assistant',
       );
-      final custom2 = await repo.insertScenario(
-        title: 'Custom used',
-        description: 'Desc 2',
-        tutorInstruction: 'Instruction 2',
-      );
-      await repo.markScenarioUsed(custom2.id);
+      expect(own.isCustom, isTrue);
 
-      // Now replace with a new scenario
-      final newScenario = Scenario(
-        id: 0,
-        externalId: 'ai_new_1',
-        title: 'At the airport',
-        description: 'Check-in luggage',
-        tutorInstruction: 'Act as airline staff',
-        difficulty: 'medium',
-        isUsed: false,
-        createdAt: DateTime.now(),
-      );
+      // Dřív vlastní scénář smazalo první plánování po další lekci
+      await repo.replaceScenarios([planned('hotel', 'V hotelu')]);
+      await repo.replaceScenarios([planned('airport', 'Na letišti')]);
+      expect(await offered(), ['Reklamace bot', 'Na letišti']);
 
-      await repo.replaceScenarios([newScenario]);
+      await repo.markScenarioUsed(own.id);
+      expect(await offered(), ['Na letišti']);
+    });
 
-      final available = await repo.watchAvailableScenarios().first;
-      expect(available.length, 1);
-      expect(available.first.title, 'At the airport');
+    test('deleteScenario removes only the given scenario', () async {
+      final own = await repo.insertScenario(title: 'Reklamace bot', description: '', tutorInstruction: 'Act');
+      await repo.replaceScenarios([planned('hotel', 'V hotelu')]);
 
-      // The used scenario should still exist in database
-      final allScenarios = await (db.select(db.scenarios)).get();
-      expect(allScenarios.any((s) => s.id == custom2.id && s.isUsed == true), true);
-      expect(allScenarios.any((s) => s.id == custom1.id), false);
+      await repo.deleteScenario(own.id);
+
+      expect(await offered(), ['V hotelu']);
     });
 
     test('insertScenario inserts custom scenario into database without wiping existing', () async {
