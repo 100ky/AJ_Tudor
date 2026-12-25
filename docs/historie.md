@@ -2,6 +2,17 @@
 
 Deník změn od nejnovější. Návod a otevřené body jsou v [`README.md`](../README.md), sem patří, co se měnilo a proč. Starší oddíly popisují stav v době zápisu a můžou zmiňovat kód, který už neexistuje.
 
+## Záloha, kartičky, mazání lekcí a dvě chyby v hovoru (25. 12. 2026)
+
+Na telefonu opravy ještě neběžely. Zálohu, kartičky a mazání lekce jsme vyzkoušeli v emulátoru s Androidem 17, ztišení tutora a zaseknuté spojení ověřily jen testy. Testů je 766.
+
+- **Automatická záloha Androidu neobsahovala databázi.** Pravidla jmenovala oddíly `database` a `file`, Flutter ale databázi ukládá do `app_flutter/`, která patří do oddílu `root`. Teď se zálohuje databáze a nastavení. API klíč ne: je zašifrovaný klíčem, který telefon nevydá, takže se po obnově zadává znovu. Přenos do nového telefonu vezme všechno kromě něj. V emulátoru se po odinstalaci a nové instalaci vrátily lekce i nastavení, se starými pravidly jen nastavení. Použili jsme zkušební zálohovací službu Androidu, záloha přímo do Googlu vyzkoušená není.
+- **Naučené kartičky se vracejí.** Kartička, která dosáhla plného zvládnutí, se už nikdy neukázala. Stačily k tomu čtyři „Dobré“ (asi dva týdny) nebo dvě „Snadné“ (čtyři dny), i když tlačítko slibovalo další termín. Teď přijde podle plánu a vrátí se i ty dřív vyřazené. Nejdelší intervaly zůstaly: 60 dní u „Těžké“, 90 u „Dobré“ a 180 u „Snadné“.
+- **Tlačítka hodnocení ukazují skutečný termín.** Počítala si ho zvlášť, u nové kartičky třeba „Snadné“ za 3 dny místo 4. Kartička vrácená přes „Znovu“ ukazovala termíny podle starého intervalu. Výpočet je teď jeden, `Flashcard.reviewed`.
+- **Lekci, ze které je kartička, jde smazat.** Databáze nedovolí smazat chybu, na kterou kartička odkazuje, a mazání proto končilo hláškou „Nepodařilo se smazat lekci.“ V kopii databáze ze 4. 11. by se to týkalo 14 z 20 lekcí. Kartička zůstane, jen se od smazané chyby odpojí.
+- **Klepnutí na vlnu ztiší tutora do konce odpovědi.** Server o klepnutí neví a odpověď posílá dál, takže tutor za chvilku zase promluvil a mikrofon studenta neposlouchal. `GeminiLiveClient.silenceCurrentTurn` teď zbytek odpovědi zahodí, na další větu studenta tutor odpoví normálně.
+- **Spojení, které není do 10 s připravené, se naváže znovu.** Když se neotevřelo ani neskončilo chybou, zůstal hovor na „Obnovování spojení...“ bez konce. Teď po pěti dalších marných pokusech skončí chybou, celkem asi po minutě a půl.
+
 ## Kratší otázky tutora (23. 12. 2026)
 
 Účinek na model zatím není změřený a na telefonu úprava neběžela. Testů je 749.

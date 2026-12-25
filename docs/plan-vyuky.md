@@ -100,7 +100,7 @@ Body 1, 3, 4 a 5 jsou v kódu od 7. 11. Body 2 a 6 mění prompt pokecu a 8. 11.
 ## Technické body z rozborů lekcí
 
 - **Ztracená replika po výpadku sítě** (lekce 19, 20:40): po obnovení spojení tutor mlčel, dokud student neřekl „Haló“, protože z repliky nebyl přepis. Šlo by po obnovení poslat znovu zvuk nezodpovězené repliky.
-- **Limit Live modelu 65 tisíc tokenů za minutu:** v delší lekci se k němu spotřeba blíží (týdenní maximum 63,7 tisíce). Sledovat. Aplikace dnes obnovuje spojení při 25 tisících tokenech kontextu, případně to udělat dřív.
+- **Limit Live modelu 65 tisíc tokenů za minutu:** v delší lekci se k němu spotřeba blíží (týdenní maximum 63,7 tisíce). Sledovat. Podle tokenů se spojení od 23. 12. 2026 neobnovuje, kontext zkracuje server.
 - **Výslovnost slov:** `gemini-3.8-flash-tts` má jen 10 požadavků denně, pak aplikace přejde na Lite TTS. Uložené nahrávky se používají znovu, takže limit se týká jen nových slov.
 
 ## Jak ověřovat

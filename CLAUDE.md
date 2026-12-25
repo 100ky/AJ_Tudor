@@ -30,4 +30,4 @@ Rozbor po lekci volá Gemini a při přetížení zkouší další modely, každ
 
 Soubory logu se zapisují průběžně, takže `latest.log` i log lekce jdou stáhnout i během hovoru. Poslední řádky ale můžou chybět, dokud aplikace log nezavře.
 
-Hotové skripty na čísla z logů nejsou v repu. Užitečné dotazy: skutečná reakční doba tutora je čas od `➡️ activityEnd` po první `Text z Gemini`; důvody obnovy spojení jsou řádky `WebSocket spojení UZAVŘENO. Code:`, `Model neodpověděl`, `Watchdog`, `GoAway` (ve verzích do 23. 12. 2026 i `Spotřeba tokenů`), spotřeba s rozpisem je v `UsageMetadata`; u zkušebního souvislého hovoru řádky začínající `Souvislý hovor:` a `SessionResumptionUpdate`.
+Hotové skripty na čísla z logů nejsou v repu. Užitečné dotazy: skutečná reakční doba tutora je čas od `➡️ activityEnd` po první `Text z Gemini`; důvody obnovy spojení jsou řádky `WebSocket spojení UZAVŘENO. Code:`, `Spojení není ani po 10 s připravené`, `Model neodpověděl`, `Watchdog`, `GoAway` (ve verzích do 23. 12. 2026 i `Spotřeba tokenů`), spotřeba s rozpisem je v `UsageMetadata`; u zkušebního souvislého hovoru řádky začínající `Souvislý hovor:` a `SessionResumptionUpdate`.

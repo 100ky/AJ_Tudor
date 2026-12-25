@@ -114,6 +114,11 @@ flutter run
 ### 5. Nastavení API klíče v aplikaci
 Po prvním spuštění přejděte na záložku **Profil** (Nastavení) a vložte svůj **Gemini API klíč**. Následně můžete okamžitě zahájit hlasovou konverzaci.
 
+### 6. Záloha dat
+Lekce, kartičky a nastavení zálohuje Android na účet Google, když je v telefonu záloha zapnutá, a po nové instalaci je vrátí. API klíč v záloze není, po obnově ho vložte znovu. Obnova funguje jen u aplikace podepsané stejným klíčem, ladicí verze sestavená na jiném počítači má jiný. Ruční zálohu do souboru vytvoříte v **Profil → Zálohování a obnova dat**.
+
+Co se zálohuje, určují v `android/app/src/main/res/xml/` soubory `backup_rules.xml` (Android 11 a starší) a `data_extraction_rules.xml` (novější). Shodu obou seznamů a jméno databáze hlídá `backup_service_test.dart`.
+
 ---
 
 ## 🎙️ Jak funguje Gemini Live Audio Pipeline
@@ -130,13 +135,13 @@ Po prvním spuštění přejděte na záložku **Profil** (Nastavení) a vložte
      }
    }
    ```
-3. **Výstup z AI**: Model v reálném čase vrací 24 000 Hz PCM audio chunky a STT textový přepis.
+3. **Výstup z AI**: Model v reálném čase vrací 24 000 Hz PCM audio chunky a STT textový přepis. Když student tutora ztiší klepnutím na vlnu, server o tom neví a odpověď posílá dál. Aplikace proto její zbytek zahodí (`silenceCurrentTurn`).
 4. **Ruční detekce řeči**: Serverová detekce řeči je vypnutá (`automaticActivityDetection.disabled`). Začátek a konec řeči studenta určuje místní detekce (`SpeechActivityDetector`) a aplikace je serveru ohlašuje zprávami `activityStart` a `activityEnd`. Replika se začne nahrávat po 200 ms souvislého hlasu, krátký ruch (klepnutí, nádech, dozvuk reproduktoru) ji tedy ani nezačne. Serveru se pošle (`activityStart` a dosud nahraný zvuk) až od 0,7 s hlasu. Kratší replika („yes“, ale i zakašlání nebo „hm“) se během ticha po ní ověří opravným přepisem. Tudorovi se pošle, jen když v ní je řeč, jinak se zahodí, takže na ruch nereaguje a živý přepis z něj neudělá „¿Qué?“. Zvuk se posílá jen mezi `activityStart` a `activityEnd`, zhruba půl sekundy úvodu před zjištěnou řečí doplní `PreRollBuffer`. Konec řeči nastane po tichu „trpělivost učitele + 0,5 s“ a model pak hned odpoví. Pauza rozpracovanou řeč neukončí, po obnovení může student větu dokončit. Server oba signály potvrzuje zprávou `voiceActivity`. Začátek další řeči i s jejím zvukem odejde až po potvrzení konce té předchozí, nejpozději po 3 s, protože dřív poslaný `activityStart` server zahodí a na řeč už neodpoví. Když server konec řeči do 3 s nepotvrdí, tah se ztratil a spojení se obnoví hned. Jinak se obnoví, když model do 11 s od první nezodpovězené repliky neodpoví, a tutor pak na poslední repliku hned odpoví. Další replika studenta („Haló?“) lhůtu nevynuluje, jen modelu dá na odpověď aspoň 5 s. Uprostřed řeči studenta se spojení neobnoví.
 5. **Opravný přepis**: Živý přepis Gemini Live občas zapíše řeč studenta jiným jazykem („¿Qué?“). Zvuk každé repliky (`StudentUtterance`) se proto po jejím konci přepíše znovu přes `SpeechTranscriptionService` s pokynem, že student mluví česky nebo anglicky. Výsledek nahradí text v bublině a do databáze se uloží až ten. Na jeden model čeká nejvýš 9 s, aby se při zaseknutí stihl zkusit další, celý přepis má 20 s. Když přepis selže, uloží se živý přepis. Když opravný přepis v nahrávce řeč neslyší, krátký živý přepis (nejvýš dvě slova, typicky „¿Qué?“ na ruch) se zahodí i z bubliny. Konec lekce na rozpracované přepisy počká nejvýš 8 s.
 6. **Skryté pokyny**: Rady režiséra (`VoiceDirectorAgent`) a další pokyny během hovoru jdou jako `clientContent`. Taková zpráva podle dokumentace Live API přeruší odpověď, kterou model právě generuje, proto pokyny čekají ve frontě a odešlou se až po `turnComplete` tutora. Hned se posílá jen „Změnit téma“, kde je přerušení záměr. Když otázka tutora přesáhne 15 slov, dostane stejnou cestou připomenutí, ať se ptá kratšími (`topic_question.dart`). Neplatí to v lekci s kartičkami a na úrovni B2.
 7. **Souvislý hovor (výchozí stav zapnuto od 17. 11.)**: přepínač v Nastavení, platí od příští lekce. Logiku drží `LiveSessionContinuity` (`services/gemini/live_session_continuity.dart`).
    - Spojení pošle v `setup` pole `sessionResumption` a `contextWindowCompression`. Server pak posílá `sessionResumptionUpdate` s tokenem. Bere se jen token označený `resumable`, jinak platí předchozí.
-   - Tokenem se navazuje po výpadku sítě, po zavření spojení pro nečinnost během pauzy, po `goAway`, po návratu z pozadí a po zásahu watchdogu. Nové spojení pak shrnutí nedostane. Zůstala-li poslední replika studenta bez odpovědi, tutor dostane pokyn odpovědět na ni (`LiveTutorPrompts.answerAfterResume`).
+   - Tokenem se navazuje po výpadku sítě, po zavření spojení pro nečinnost během pauzy, po `goAway`, po návratu z pozadí, po zásahu watchdogu a když spojení není do 10 s připravené (`setupTimeout`). Nové spojení pak shrnutí nedostane. Zůstala-li poslední replika studenta bez odpovědi, tutor dostane pokyn odpovědět na ni (`LiveTutorPrompts.answerAfterResume`).
    - Bez tokenu, se shrnutím jako dosud, začíná spojení obnovené proto, že model neodpovídá nebo že se zacyklil na řídicích tokenech. Na zaseknutý hovor nemá smysl navazovat. Podle spotřeby tokenů se spojení neobnovuje: kontext zkracuje server a z čísla v `usageMetadata` se jeho velikost poznat nedá.
    - Když server navázání odmítne, protože předchozí spojení ještě drží (kód 1008, „already connected to an existing client“, typicky po výpadku sítě), token se zahodí a nové spojení se shrnutím se naváže hned. Na uvolnění starého spojení se nečeká, v lekci 33 trvalo přes 18 s.
    - Když server spojení zavře s kódem dřív, než potvrdí nastavení, ubírá se postupně: nejdřív token, pak komprese, nakonec i žádost o token. Lekce pak běží jako bez souvislého hovoru a důvod je v logu („Souvislý hovor: server odmítl…“). Zavření bez kódu je síť a token zůstává.
@@ -202,6 +207,7 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 
 - [ ] Hlasová lekce: start, pauza a obnovení (i přes překlad slova), stop
 - [ ] Hlasová lekce: tutor odpoví hned po domluvení, pauza uprostřed věty a dokončení věty po obnovení, věta v češtině má v historii český přepis
+- [ ] Hlasová lekce: klepnutí na vlnu hned na začátku delší odpovědi, tutor zůstane potichu a na další větu normálně odpoví
 - [ ] Nahlášení problému v detailu lekce (tlačítkem i dlouhým stiskem repliky)
 - [ ] Hlasová lekce: věta se dvěma chybami (tutor je opraví postupně, vždy jednu), tutor se neutíná uprostřed věty
 - [ ] První spuštění po aktualizaci na schéma 6 (předtím si udělejte zálohu): historie lekcí, kartičky i profil zůstaly
@@ -210,6 +216,7 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 - [ ] Připravené téma: před hovorem jsou v nabídce tři témata (z minula, náhodné, ze zpráv), hovor začne vybraným, „Jiná zpráva“ dá jinou zprávu a o zprávě tutor netvrdí nic, co v ní není
 - [ ] Scroll přes text tutora v drilu i v hlasové lekci, česká slova nejdou označit
 - [ ] Detail lekce: opravu jde uložit do kartiček
+- [ ] Smazání lekce, ze které je kartička: lekce z historie zmizí, kartička zůstane
 - [ ] Opakování kartiček: odpověď hlasem, napsáním i „Nevím“ (pak jde jen „Znovu“), přehrání nahlas
 - [ ] Pokrok: „Co se zlepšuje“ (ukazatele s grafem posledních lekcí, u všech je víc líp) a „Na čem pracovat“ (chyby podle druhu, předtím → teď) se ukážou po první lekci s novým rozborem, detail lekce ukáže „Tvoje řeč: N % slov“
 - [ ] Vzhled: spodní lišta s Hovorem uprostřed se během hovoru schová, výběr druhu hovoru rozbalí vybraný řádek, během hovoru je nahoře velká vlna a klepnutím na ni se mluvící Tudor ztiší
@@ -219,7 +226,9 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 - [ ] Připomínky: zapnutí se zeptá na povolení, notifikace přijde v nastavený čas (může se o pár minut opozdit) i po restartu telefonu
 - [ ] Nastavení: přepínače, úroveň angličtiny, přidání a smazání faktu „O mně“
 - [ ] Záloha a import: po obnově jsou data vidět hned bez restartu aplikace, poškozený nebo cizí soubor se odmítne a data zůstanou
+- [ ] Automatická záloha (v telefonu musí být zapnutá): `adb shell bmgr backupnow com.tudor.aj_tudor` skončí `Success`. Obnovu ověří až nová instalace, předtím si udělejte ruční zálohu
 - [ ] Hlasová lekce na pomalé síti (mobilní data): tutor pozdraví, i když se spojení připraví později než za vteřinu
+- [ ] Hovor na Wi-Fi bez internetu a s vypnutými mobilními daty: nejpozději asi po minutě a půl skončí chybou, nezůstane na „Obnovování spojení...“
 - [ ] Hovor bez oprávnění k mikrofonu: ukáže se chyba mikrofonu a displej smí zhasnout
 - [ ] Rozbor lekce bez sítě (letadlový režim hned po hovoru), pak aplikaci ukončit a spustit znovu se sítí: rozbor se dokončí sám
 - [ ] Aplikaci ukončit hned po konci hovoru (rozbor ještě běží) a spustit znovu: v logu je „Opakuji rozbor lekce“ a lekce rozbor dostane
@@ -241,7 +250,7 @@ Historie úprav včetně hotových bodů a podrobností z rozborů lekcí je v [
 2. **Přechod na Flutter 3.50** (Dart 3.14). Material je v něm samostatný balíček `material_ui` a `package:flutter/material.dart`, který importuje asi 80 souborů, je zastaralý. Přepsat importy najednou s novým SDK, pak půjde `xml` 7.2 a zmizí `AppTheme._withAppFont`. Verzi Flutteru změnit i v CI.
 3. **Release build pro denní používání.** Log do souboru a řádky `[VAD]` a `[DEBUG]` jsou vázané na `kDebugMode`, proto na telefonu běží pomalejší ladicí verze. Log by šel zapínat nastavením a sdílet z detailu lekce.
 4. **CI** (`.github/workflows/ci.yml`): ověřit první běh na GitHubu.
-5. **Drobnosti:** cooldown modelů nepřežije restart aplikace. Adresa spojení s Gemini Live má klíč v parametru `key=` (v logu je maskovaný), dokumentace neříká, jestli server přijme hlavičku.
+5. **Drobnosti:** vlastní scénář, který student hned nepoužije, smaže plánování po další lekci (`ScenarioRepository.replaceScenarios`). Cooldown modelů nepřežije restart aplikace. Adresa spojení s Gemini Live má klíč v parametru `key=` (v logu je maskovaný), dokumentace neříká, jestli server přijme hlavičku.
 
 **Modely**
 

@@ -25,10 +25,10 @@ test/
 │   │   ├── skill_profile_test.dart                       # Profil dovedností: chyby na 100 slov, slova na chybu, historie pro graf, lepší/stejně/horší
 │   │   └── srs_scheduler_test.dart                       # SRS plánovač (intervaly, mastery, meze)
 │   └── repositories/
-│       ├── flashcard_repository_test.dart                # Kartičky: duplicity (i při současném uložení), SRS hodnocení, statistiky, heuristiky
+│       ├── flashcard_repository_test.dart                # Kartičky: duplicity (i při současném uložení), SRS hodnocení, návrat naučených kartiček, statistiky, heuristiky
 │       ├── profile_repository_test.dart                  # Paměť, slovní zásoba, chyby, fakta „O mně“, připravené téma
 │       ├── scenario_repository_test.dart                 # Scénáře (náhrada, vlastní scénář, použití)
-│       ├── session_repository_test.dart                  # Lekce, transkripty, chyby, nahlášené problémy, kaskádový delete
+│       ├── session_repository_test.dart                  # Lekce, transkripty, chyby, nahlášené problémy, smazání lekce (kartičky z ní zůstanou)
 │       └── topic_history_repository_test.dart            # Evidence témat: uložení, náhrada při opakovaném rozboru, smazání
 ├── features/                                             # Obrazovky podle záložek
 │   ├── call/                                             # Hovor
@@ -48,11 +48,13 @@ test/
 │   │   ├── drill_screen_test.dart                        # Gramatická cvičebna a interaktivní dril
 │   │   └── grammar_drill_controller_test.dart            # Controller drilu (výběr chyb, start, odeslání, reset)
 │   ├── flashcards/                                       # Kartičky
+│   │   ├── widgets/
+│   │   │   └── srs_rating_bar_test.dart                  # Termíny na tlačítkách hodnocení odpovídají plánovači
 │   │   ├── answer_recorder_test.dart                     # Mluvená odpověď na kartičku: příliš krátká nahrávka, nahrávka bez řeči
 │   │   ├── card_explanation_resolver_test.dart           # Vysvětlení výrazu na rubu (zástupné texty, příprava, selhání)
 │   │   ├── card_front_resolver_test.dart                 # Česká zadání karet a překlad starých zadání
 │   │   ├── flashcards_screen_test.dart                   # Cvičebna kartiček, otočení až po odpovědi, „Nevím“, SRS hodnocení, TTS, rub s vysvětlením
-│   │   ├── review_session_test.dart                      # Průběh opakování (pořadí, počítadla, odebrání karty)
+│   │   ├── review_session_test.dart                      # Průběh opakování (pořadí, počítadla, kartička vrácená „Znovu“, odebrání karty)
 │   │   ├── sentence_highlight_test.dart                  # Podtržení slov z kartičky v původní větě
 │   │   └── typed_answer_test.dart                        # Porovnání napsané odpovědi (normalizace, varianty, skóre)
 │   ├── navigation/                                       # Spodní lišta
@@ -83,11 +85,11 @@ test/
 │   │   ├── scenario_planner_agent_test.dart              # Plánování scénářů, integrace slabých kartiček, custom scénáře
 │   │   ├── topic_preparation_agent_test.dart             # Nabídka tří témat (z minula, náhodné, ze zpráv): čerstvost, výměna a výběr, zpráva se nenabídne dvakrát, střídání oblastí, jedna příprava naráz, fakta z historie
 │   │   ├── voice_director_agent_test.dart                # Režisér konverzace (cooldown, tipy, briefing pro reconnect, vpletená kartička)
-│   │   └── voice_tutor_agent_test.dart                   # Stavový automat tutora, ruční detekce řeči (activityStart/End), opravný přepis, reconnect a lhůta na odpověď, fronta pokynů, start/stop, nepovedený start (klíč, databáze, mikrofon), úvodní replika na pomalé síti, metriky lekce (reakční doba, repliky studenta), souvislý hovor, klepnutí během ukončování lekce, pauza, detekce opakování a krátkých odpovědí, kartičky splněné v hovoru (včetně jednoslovných přes rozhodčího), lekce s kartičkami
+│   │   └── voice_tutor_agent_test.dart                   # Stavový automat tutora, ruční detekce řeči (activityStart/End), opravný přepis, reconnect a lhůta na odpověď, fronta pokynů, start/stop, nepovedený start (klíč, databáze, mikrofon), úvodní replika na pomalé síti, metriky lekce (reakční doba, repliky studenta), souvislý hovor, ztišení tutora klepnutím, klepnutí během ukončování lekce, pauza, detekce opakování a krátkých odpovědí, kartičky splněné v hovoru (včetně jednoslovných přes rozhodčího), lekce s kartičkami
 │   ├── gemini/
 │   │   ├── flashcard_generation_service_test.dart        # Kartičky z chyb, migrace starých zadání, překlad
 │   │   ├── gemini_batch_client_test.dart                 # Tvar dotazu, záložní modely, krátká a dlouhá úloha, bez sítě, zaseknuté spojení, klienti podle úlohy
-│   │   ├── gemini_live_client_test.dart                  # Zprávy pro server i ze serveru, spotřeba tokenů na konci tahu, vynucený reconnect, další řeč až po potvrzení konce předchozí, souvislý hovor (token a komprese v nastavení spojení, navázání po výpadku, server ještě drží staré spojení, odmítnutí serverem, přetížený server)
+│   │   ├── gemini_live_client_test.dart                  # Zprávy pro server i ze serveru, ztišený tah tutora, vynucený reconnect, spojení, které se do 10 s nepřipraví, další řeč až po potvrzení konce předchozí, souvislý hovor (token a komprese v nastavení spojení, navázání po výpadku, server ještě drží staré spojení, odmítnutí serverem, přetížený server)
 │   │   ├── gemini_rest_core_test.dart                    # Třídění chyb, dekódování JSON, API klíč v hlavičce místo adresy
 │   │   ├── gemini_tts_service_test.dart                  # Gemini TTS, audio cache, zvuk z WAV odpovědi (bez hlavičky a C2PA)
 │   │   ├── live_protocol_test.dart                       # Čtení zpráv Gemini Live (pořadí událostí, chyby, neznámá pole), nastavení spojení
@@ -100,7 +102,7 @@ test/
 │   │   ├── system_prompt_builder_test.dart               # Sestavování promptů (tutor, režim Lekce, CEFR, drill, schémata, fakta, rozbor neradí méně opravovat, student nerozumí otázce, příprava témat a zprávy)
 │   │   └── task_prompts_test.dart                        # Krátké úlohové prompty (překlad, výslovnost, dril)
 │   ├── system/
-│   │   ├── backup_service_test.dart                      # Validace SQLite hlavičky, export zálohy přes SQLite Backup API i při otevřeném spojení, obnova ze zálohy (ověření souboru, původní data v .bak, otevřené spojení čte nová data)
+│   │   ├── backup_service_test.dart                      # Validace SQLite hlavičky, export zálohy přes SQLite Backup API i při otevřeném spojení, obnova ze zálohy (ověření souboru, původní data v .bak, otevřené spojení čte nová data), pravidla zálohy Androidu
 │   │   └── notification_service_test.dart                # Čas připomínky v místním pásmu a při změně času, přijímače v manifestu
 │   └── topics/
 │       ├── lesson_topics_test.dart                       # Parsování témat z rozboru lekce (limit, neznámé oblasti, duplicity)
