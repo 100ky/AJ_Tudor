@@ -156,7 +156,7 @@ class VoiceDirectorAgent extends Notifier<VoiceDirectorState> {
     state = state.copyWith(repeatTarget: sentence, clearTip: true);
   }
 
-  /// Sestaví bohatý přehled dosavadního hovoru pro bezešvý reconnect (při limitu 25k tokenů).
+  /// Sestaví bohatý přehled dosavadního hovoru pro nové spojení, které na předchozí nenavázalo.
   ///
   /// Zabraňuje amnézii tím, že novému spojení předá nejen posledních pár replik,
   /// ale i živý souhrn a veškerá fakta ustanovená v průběhu uplynulých 15–45 minut.

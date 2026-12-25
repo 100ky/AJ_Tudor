@@ -23,6 +23,12 @@ class GeminiLiveClient {
   /// Časovač pro plánovaný pokus o znovupřipojení.
   Timer? _reconnectTimer;
 
+  /// Za jak dlouho se spojení musí otevřít a server potvrdit nastavení.
+  static const Duration setupTimeout = Duration(seconds: 10);
+
+  /// Hlídá [setupTimeout] navazovaného spojení.
+  Timer? _setupTimer;
+
   /// API klíč pro autentizaci vůči Gemini.
   final String _apiKey;
 
@@ -44,6 +50,10 @@ class GeminiLiveClient {
 
   // Pocitadlo po sobe jdoucich ridicich tokenu (ochrana pred zaseknutim v loopu)
   int _consecutiveControlTokens = 0;
+
+  // Tutor odpovídá (přišel zvuk nebo text a konec tahu ještě ne) a student ho ztišil
+  bool _tutorTurnOpen = false;
+  bool _turnSilenced = false;
 
   // Další řeč studenta odejde až po potvrzení konce předchozí (viz LiveActivityGate)
   late final LiveActivityGate _activityGate = LiveActivityGate(
@@ -73,6 +83,9 @@ class GeminiLiveClient {
 
   /// Vyvoláno, když tutor dokončí svůj promluvový blok (turn complete).
   Function()? onTurnComplete;
+
+  /// Vyvoláno místo [onTurnComplete], když skončí tah ztišený přes [silenceCurrentTurn].
+  void Function()? onSilencedTurnComplete;
 
   /// Vyvoláno při jakékoliv chybě v komunikaci.
   Function(String)? onError;
@@ -123,6 +136,8 @@ class GeminiLiveClient {
   /// Bezpečně uzavře stávající kanál a zruší listener, aby nespouštěl onDone při úmyslném zavření.
   void _closeCurrentChannel() {
     _isSetupComplete = false;
+    _setupTimer?.cancel();
+    _endTutorTurn();
     // Rozpracovanou řeč nové spojení nezná (agent ji ukončí sám)
     _activityGate.reset();
     _channelSubscription?.cancel();
@@ -173,6 +188,7 @@ class GeminiLiveClient {
     
     final channel = _connectChannel(uri);
     _channel = channel;
+    _setupTimer = Timer(setupTimeout, _onSetupTimeout);
 
     // Naslouchání na příchozím streamu WebSocketu.
     _channelSubscription = channel.stream.listen(
@@ -225,17 +241,24 @@ class GeminiLiveClient {
       }
     }).catchError((e) {
       L.e('WebSocket se nepodařilo otevřít: $e');
-      if (!_isManualDisconnect) {
-        _attemptReconnect();
-      } else {
-        onError?.call('Nelze navázat spojení: $e');
-      }
+      // Pozdní chyba opuštěného spojení (vypršel čas, hovor skončil) nesmí zavřít to nové
+      if (_channel == channel) _attemptReconnect();
     });
+  }
+
+  /// Spojení se včas neotevřelo, nebo server nepotvrdil nastavení. Samo se nezavře
+  /// (mobilní síť bez odezvy) a hovor by na něj čekal bez konce.
+  void _onSetupTimeout() {
+    L.w('Spojení není ani po ${setupTimeout.inSeconds} s připravené, navážu ho znovu.');
+    _closeCurrentChannel();
+    onConnectionStatusChanged?.call(false);
+    _attemptReconnect();
   }
 
   /// Naplánuje další pokus o připojení s rostoucí prodlevou, vždy jen jeden naráz.
   void _attemptReconnect() {
     if (_isManualDisconnect) return;
+    _setupTimer?.cancel();
     if (_reconnectTimer != null && _reconnectTimer!.isActive) {
       L.d('Reconnect timer již běží, přeskakuji duplicitní plánování.');
       return;
@@ -261,6 +284,7 @@ class GeminiLiveClient {
   /// Naváže spojení znovu za [delay], aniž by se to počítalo mezi pokusy o připojení.
   void _reconnectSoon(Duration delay) {
     _isReconnecting = true;
+    _setupTimer?.cancel();
     _reconnectTimer?.cancel();
     _reconnectTimer = Timer(delay, () {
       if (!_isManualDisconnect) _connectAgain();
@@ -329,7 +353,25 @@ class GeminiLiveClient {
   bool sendActivityStart() => _sendActivity(start: true);
 
   /// Ohlásí konec řeči studenta: model začne odpovídat na to, co student řekl.
-  bool sendActivityEnd() => _sendActivity(start: false);
+  bool sendActivityEnd() {
+    _turnSilenced = false; // odpověď na tuhle řeč už má zaznít
+    return _sendActivity(start: false);
+  }
+
+  /// Ztiší tutora do konce jeho tahu: zbytek odpovědi se nepřehraje ani neukáže.
+  ///
+  /// Server o ztišení neví a odpověď posílá dál. Dřív proto tutor po klepnutí na vlnu
+  /// za chvilku zase promluvil a mikrofon studenta neposlouchal. Další odpověď už zazní;
+  /// když server tu současnou celou poslal, není co ztišit.
+  void silenceCurrentTurn() => _turnSilenced = _tutorTurnOpen;
+
+  /// Tah tutora skončil. Vrátí, jestli byl ztišený.
+  bool _endTutorTurn() {
+    final silenced = _turnSilenced;
+    _tutorTurnOpen = false;
+    _turnSilenced = false;
+    return silenced;
+  }
 
   bool get _canSendRealtime =>
       (_channel != null || _testSink != null) && !_isReconnecting && _isSetupComplete;
@@ -350,6 +392,7 @@ class GeminiLiveClient {
   /// Odešle text od uživatele (psaní na klávesnici, zahájení lekce), model na něj odpoví.
   void sendText(String text) {
     if (_channel == null) return;
+    _turnSilenced = false;
     _safeSend(jsonEncode(liveTextMessage(role: 'user', text: text, turnComplete: true)));
   }
 
@@ -365,6 +408,7 @@ class GeminiLiveClient {
     bool turnComplete = false,
   }) {
     if (_channel == null) return;
+    if (turnComplete) _turnSilenced = false;
     L.i('Odesílám mid-session ClientContent (role: $role, turnComplete: $turnComplete)');
     _safeSend(jsonEncode(liveTextMessage(role: role, text: text, turnComplete: turnComplete)));
   }
@@ -404,6 +448,7 @@ class GeminiLiveClient {
 
       case LiveSignal.setupComplete:
         L.i('✅ Gemini Live Setup úspěšně dokončen (setupComplete).');
+        _setupTimer?.cancel();
         _isSetupComplete = true;
         onSetupComplete?.call();
 
@@ -422,6 +467,7 @@ class GeminiLiveClient {
 
       case LiveSignal.interrupted:
         L.w('Detekováno přerušení ze strany serveru (uživatel skočil do řeči).');
+        _endTutorTurn();
         _playbackService.interrupt();
         onInterrupted?.call();
 
@@ -441,13 +487,19 @@ class GeminiLiveClient {
 
       case LiveTutorAudio(:final pcm):
         _consecutiveControlTokens = 0; // skutečný zvuk: model není zaseknutý
+        _tutorTurnOpen = true;
+        if (_turnSilenced) return;
         onAudioReceived?.call();
         // Při pauze hovoru se zvuk nepřehraje
         if (!muteOutput) _playbackService.playPcmData(pcm);
 
       case LiveSignal.turnComplete:
         L.i('TurnComplete signál přijat.');
-        onTurnComplete?.call();
+        if (_endTutorTurn()) {
+          onSilencedTurnComplete?.call();
+        } else {
+          onTurnComplete?.call();
+        }
 
       case LiveSignal.generationComplete:
         L.d('GenerationComplete signál přijat.');
@@ -464,8 +516,9 @@ class GeminiLiveClient {
   }
 
   void _onTutorText(String text) {
+    _tutorTurnOpen = true;
     final cleanText = _processTextAndDetectStuck(text);
-    if (cleanText.isNotEmpty) onTextReceived?.call(cleanText);
+    if (cleanText.isNotEmpty && !_turnSilenced) onTextReceived?.call(cleanText);
   }
 
   /// Filtruje ridici tokeny a detekuje pripadne zacykleni modelu.

@@ -1208,7 +1208,8 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
     client.onTextReceived = _onTextReceived;
     client.onUserTranscriptReceived = _onUserTranscriptReceived;
     client.onAudioReceived = _onAudioReceived;
-    client.onTurnComplete = () => _onTurnComplete(client);
+    client.onTurnComplete = _onTurnComplete;
+    client.onSilencedTurnComplete = _onSilencedTurnComplete;
     client.onInterrupted = _onInterrupted;
     client.onConnectionStatusChanged =
         (isConnected) => _onConnectionStatusChanged(isConnected, client);
@@ -1324,7 +1325,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
   TutorState _keepPaused(TutorState next) => _isPaused ? TutorState.paused : next;
 
   /// Konec promluvy tutora (turn complete).
-  void _onTurnComplete(GeminiLiveClient client) {
+  void _onTurnComplete() {
     _resetWatchdog();
     _stopAwaitingResponse();
     _resetSpeechDetectionUnlessSpeaking();
@@ -1395,17 +1396,29 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
       state = state.copyWith(currentTranscript: '', status: nextStatus);
     }
 
-    _checkLessonTime();
-
-    // Model domluvil – teď můžeme bezpečně předat skryté pokyny, aniž bychom ho utnuli
-    _flushPendingGuidance();
-
     // Pokud reprák ještě hraje, počkáme, až dozní v audio handleru nebo v časovači; jinak jsme rovnou listening
     _turnCompleteReceived = isStillPlaying;
     if (isStillPlaying) {
       _resetStuckTimer();
       _scheduleListeningAfterPlayback();
     }
+
+    _afterTutorTurn();
+  }
+
+  /// Skončil tah, který student ztišil klepnutím ([interruptPlayback]). Student už může
+  /// mluvit, proto se na stav hovoru ani na jeho rozpracovanou řeč nesahá.
+  void _onSilencedTurnComplete() {
+    _resetWatchdog();
+    _afterTutorTurn();
+  }
+
+  /// Předá, co čekalo na konec tahu tutora, a nechá režiséra posoudit hovor.
+  void _afterTutorTurn() {
+    _checkLessonTime();
+
+    // Model domluvil – teď můžeme bezpečně předat skryté pokyny, aniž bychom ho utnuli
+    _flushPendingGuidance();
 
     // Asynchronní analýza a režie hovoru na pozadí (VoiceDirectorAgent). V lekci vede hovor
     // tutor podle kartiček a rada k tématu by ho od nich odváděla.
@@ -1669,6 +1682,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
             liveClient.onUserTranscriptReceived = null;
             liveClient.onAudioReceived = null;
             liveClient.onTurnComplete = null;
+            liveClient.onSilencedTurnComplete = null;
             liveClient.onError = null;
             liveClient.onConnectionStatusChanged = null;
             liveClient.onInterrupted = null;
@@ -1911,6 +1925,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
 
     _timers.cancel(TutorTimer.playbackComplete);
     _timers.cancel(TutorTimer.stuck);
+    ref.read(geminiLiveClientProvider)?.silenceCurrentTurn();
     _audio.stopPlayback();
     _director.dismissTip();
 

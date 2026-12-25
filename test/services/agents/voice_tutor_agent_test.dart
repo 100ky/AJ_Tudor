@@ -467,6 +467,8 @@ void main() {
     agent.interruptPlayback();
 
     verify(() => mockAudio.stopPlayback()).called(1);
+    // Zbytek odpovědi, který server ještě pošle, už nesmí zaznít
+    verify(() => mockClient.silenceCurrentTurn()).called(1);
     expect(container.read(voiceTutorAgentProvider).status, TutorState.listening);
     expect(container.read(voiceTutorAgentProvider).messages.last.text, 'Hello there student, let me tell you...');
     expect(container.read(voiceTutorAgentProvider).messages.last.isUser, false);
@@ -1012,10 +1014,12 @@ void main() {
     Function(String)? tutorText;
     Function(bool)? connectionStatus;
     void Function()? turnComplete;
+    void Function()? silencedTurnComplete;
     void Function()? activityEndUnconfirmed;
 
     setUp(() {
       turnComplete = null;
+      silencedTurnComplete = null;
       userTranscript = null;
       tutorText = null;
       connectionStatus = null;
@@ -1042,6 +1046,8 @@ void main() {
           (invocation.positionalArguments[0] as Function(bool)?) ?? connectionStatus);
       when(() => mockClient.onTurnComplete = any()).thenAnswer((invocation) => turnComplete =
           (invocation.positionalArguments[0] as void Function()?) ?? turnComplete);
+      when(() => mockClient.onSilencedTurnComplete = any()).thenAnswer((invocation) => silencedTurnComplete =
+          (invocation.positionalArguments[0] as void Function()?) ?? silencedTurnComplete);
       when(() => mockClient.onActivityEndUnconfirmed = any()).thenAnswer((invocation) =>
           activityEndUnconfirmed =
               (invocation.positionalArguments[0] as void Function()?) ?? activityEndUnconfirmed);
@@ -1396,6 +1402,35 @@ void main() {
 
       // Přerušená odpověď tutora skončí, zatímco student mluví
       turnComplete!();
+      mic(quiet);
+      await tester.pump(const Duration(milliseconds: 2100));
+      verify(() => mockClient.sendActivityEnd()).called(1);
+
+      await agent.stopSession('test');
+    });
+
+    testWidgets('the end of a silenced tutor turn keeps the speech the student has started', (tester) async {
+      final agent = container.read(voiceTutorAgentProvider.notifier);
+      await agent.startSession();
+      tutorText!('Well, let me tell you a long story');
+      agent.injectMidSessionGuidance('Ask about the garden.');
+
+      // Student tutora ztišil a mluví 0,3 s, takže serveru se ještě nic neposlalo
+      agent.interruptPlayback();
+      speak(3);
+      silencedTurnComplete!();
+      // Pokyn, který čekal na konec tahu, odejde
+      verify(() => mockClient.sendClientContent(
+            role: 'user',
+            text: any(named: 'text', that: contains('Ask about the garden.')),
+            turnComplete: false,
+          )).called(1);
+
+      speak(4);
+      verify(() => mockClient.sendActivityStart()).called(1);
+      verify(() => mockClient.sendAudioChunk(loud)).called(7);
+      expect(container.read(voiceTutorAgentProvider).status, TutorState.listening);
+
       mic(quiet);
       await tester.pump(const Duration(milliseconds: 2100));
       verify(() => mockClient.sendActivityEnd()).called(1);

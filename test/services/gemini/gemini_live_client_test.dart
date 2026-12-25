@@ -23,6 +23,12 @@ class _FakeSink extends Fake implements WebSocketSink {
 
 /// Spojení se serverem bez sítě: test určuje, co server pošle a kdy spojení zavře.
 class _FakeChannel extends Fake implements WebSocketChannel {
+  /// S [opens] false se spojení samo neotevře (síť bez odezvy).
+  _FakeChannel({bool opens = true}) {
+    if (opens) _opened.complete();
+  }
+
+  final Completer<void> _opened = Completer<void>();
   final StreamController<dynamic> _incoming = StreamController<dynamic>();
   final _FakeSink _sink = _FakeSink();
   int? _closeCode;
@@ -35,7 +41,7 @@ class _FakeChannel extends Fake implements WebSocketChannel {
   WebSocketSink get sink => _sink;
 
   @override
-  Future<void> get ready => Future.value();
+  Future<void> get ready => _opened.future;
 
   @override
   int? get closeCode => _closeCode;
@@ -46,6 +52,8 @@ class _FakeChannel extends Fake implements WebSocketChannel {
   /// Nastavení spojení, které klient poslal jako první zprávu.
   Map<String, dynamic> get setup =>
       (jsonDecode(_sink.sent.first) as Map<String, dynamic>)['setup'] as Map<String, dynamic>;
+
+  void failsToOpen() => _opened.completeError(Exception('Connection timed out'));
 
   void serverSays(Map<String, dynamic> message) => _incoming.add(jsonEncode(message));
 
@@ -172,6 +180,69 @@ void main() {
 
       expect(events, ['audio']);
       verifyNever(() => playback.playPcmData(any()));
+    });
+
+    /// Kousek odpovědi tutora: přepis i zvuk.
+    void tutorSpeaks(String text) => server({
+          'serverContent': {
+            'outputTranscription': {'text': text},
+            'modelTurn': {
+              'parts': [
+                {
+                  'inlineData': {'mimeType': 'audio/pcm;rate=24000', 'data': pcm}
+                }
+              ]
+            },
+          },
+        });
+
+    void turnEnds() => server({
+          'serverContent': {'turnComplete': true}
+        });
+
+    test('a silenced tutor is neither played nor shown until the end of the turn', () {
+      client.onSilencedTurnComplete = () => events.add('silenced turnComplete');
+      tutorSpeaks('Let me tell you');
+      expect(events, ['tutor: Let me tell you', 'audio']);
+
+      // Student klepl na vlnu. Server o tom neví a zbytek odpovědi posílá dál
+      client.silenceCurrentTurn();
+      events.clear();
+      clearInteractions(playback);
+      tutorSpeaks(' a long story');
+      turnEnds();
+      expect(events, ['silenced turnComplete']);
+      verifyNever(() => playback.playPcmData(any()));
+
+      // Další odpověď už zní
+      tutorSpeaks('Sure');
+      turnEnds();
+      expect(events, ['silenced turnComplete', 'tutor: Sure', 'audio', 'turnComplete']);
+      verify(() => playback.playPcmData(any())).called(1);
+    });
+
+    test('a silenced turn interrupted by the student does not mute the next answer', () {
+      tutorSpeaks('Let me tell you');
+      client.silenceCurrentTurn();
+      server({
+        'serverContent': {'interrupted': true}
+      });
+      events.clear();
+
+      tutorSpeaks('Sure');
+      expect(events, ['tutor: Sure', 'audio']);
+    });
+
+    test('silencing the end of a turn already sent whole does not mute the next answer', () {
+      tutorSpeaks('Hello');
+      turnEnds();
+      // Konec odpovědi ještě hraje, server už ji ale celou poslal
+      client.silenceCurrentTurn();
+      events.clear();
+
+      tutorSpeaks('Sure');
+      turnEnds();
+      expect(events, ['tutor: Sure', 'audio', 'turnComplete']);
     });
 
     test('a broken part does not lose what came before it nor the next messages', () {
@@ -343,14 +414,24 @@ void main() {
   group('session continuity (trial)', () {
     late List<_FakeChannel> channels;
 
+    /// Kolik prvních spojení se neotevře.
+    late int hanging;
+
     setUp(() {
       channels = [];
+      hanging = 0;
       client = GeminiLiveClient('test-key', AudioPlaybackService(), connectChannel: (uri) {
-        final channel = _FakeChannel();
+        final channel = _FakeChannel(opens: channels.length >= hanging);
         channels.add(channel);
         return channel;
       });
     });
+
+    /// Test, který na konci zavěsí, aby nezůstaly běžet časovače spojení.
+    void testCall(String description, WidgetTesterCallback body) => testWidgets(description, (tester) async {
+          await body(tester);
+          client.disconnect();
+        });
 
     /// Zahájí lekci a počká, až odejde nastavení spojení.
     Future<void> startLesson(WidgetTester tester) async {
@@ -367,7 +448,7 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('without the switch the setup asks for nothing extra', (tester) async {
+    testCall('without the switch the setup asks for nothing extra', (tester) async {
       await startLesson(tester);
 
       expect(channels.single.setup, {
@@ -403,7 +484,7 @@ void main() {
       expect(client.resumedSession, isFalse);
     });
 
-    testWidgets('with the switch the setup asks for a token and for context compression', (tester) async {
+    testCall('with the switch the setup asks for a token and for context compression', (tester) async {
       client.sessionContinuity = true;
       await startLesson(tester);
 
@@ -418,7 +499,7 @@ void main() {
       expect(client.resumedSession, isFalse);
     });
 
-    testWidgets('a new connection resumes with the last token the server marked as resumable', (tester) async {
+    testCall('a new connection resumes with the last token the server marked as resumable', (tester) async {
       client.sessionContinuity = true;
       await startLesson(tester);
       await confirmSetupWithToken(tester, channels.single, 'token-1');
@@ -436,7 +517,7 @@ void main() {
       expect(client.resumedSession, isTrue);
     });
 
-    testWidgets('a network drop keeps the token for the next attempt', (tester) async {
+    testCall('a network drop keeps the token for the next attempt', (tester) async {
       client.sessionContinuity = true;
       await startLesson(tester);
       await confirmSetupWithToken(tester, channels.single, 'token-1');
@@ -450,7 +531,7 @@ void main() {
       expect(channels.last.setup['sessionResumption'], {'handle': 'token-1'});
     });
 
-    testWidgets('forgetting the session makes the next connection start fresh', (tester) async {
+    testCall('forgetting the session makes the next connection start fresh', (tester) async {
       client.sessionContinuity = true;
       await startLesson(tester);
       await confirmSetupWithToken(tester, channels.single, 'token-1');
@@ -464,7 +545,7 @@ void main() {
       expect(client.resumedSession, isFalse);
     });
 
-    testWidgets('a new lesson does not resume the previous one', (tester) async {
+    testCall('a new lesson does not resume the previous one', (tester) async {
       client.sessionContinuity = true;
       await startLesson(tester);
       await confirmSetupWithToken(tester, channels.single, 'token-1');
@@ -475,7 +556,7 @@ void main() {
       expect(channels.last.setup['sessionResumption'], <String, dynamic>{});
     });
 
-    testWidgets('a token the server refuses is dropped and the next attempt goes without it', (tester) async {
+    testCall('a token the server refuses is dropped and the next attempt goes without it', (tester) async {
       // S dřívějším modelem končilo navázání tokenem smyčkou zavření 1007
       client.sessionContinuity = true;
       await startLesson(tester);
@@ -495,7 +576,7 @@ void main() {
       expect(client.resumedSession, isFalse);
     });
 
-    testWidgets('when the server still holds the old connection, the next one goes without the token at once',
+    testCall('when the server still holds the old connection, the next one goes without the token at once',
         (tester) async {
       // Lekce 33: po výpadku Wi-Fi server mrtvé spojení držel ještě 18 s a čtyři
       // opakování s tokenem jen prodloužila ticho
@@ -521,7 +602,7 @@ void main() {
       expect(client.isConnected, isTrue);
     });
 
-    testWidgets('a refused setup first drops the compression, then the token request', (tester) async {
+    testCall('a refused setup first drops the compression, then the token request', (tester) async {
       client.sessionContinuity = true;
       await startLesson(tester);
 
@@ -541,7 +622,7 @@ void main() {
       expect(channels.last.setup.keys, isNot(contains('contextWindowCompression')));
     });
 
-    testWidgets('an overloaded server is not taken for a refused setup', (tester) async {
+    testCall('an overloaded server is not taken for a refused setup', (tester) async {
       // Lekce 43: kvůli přetížení hovor přišel o zkracování kontextu, i když ho server umí
       client.sessionContinuity = true;
       await startLesson(tester);
@@ -554,7 +635,7 @@ void main() {
       expect(channels.last.setup.keys, containsAll(['sessionResumption', 'contextWindowCompression']));
     });
 
-    testWidgets('an error message before the setup is confirmed does not end the lesson', (tester) async {
+    testCall('an error message before the setup is confirmed does not end the lesson', (tester) async {
       final errors = <String>[];
       client.onError = errors.add;
       client.sessionContinuity = true;
@@ -570,7 +651,7 @@ void main() {
       expect(channels.last.setup.keys, isNot(contains('contextWindowCompression')));
     });
 
-    testWidgets('text and audio are sent in the format of the Live API', (tester) async {
+    testCall('text and audio are sent in the format of the Live API', (tester) async {
       await startLesson(tester);
       channels.single.serverSays({'setupComplete': {}});
       await tester.pump();
@@ -603,7 +684,7 @@ void main() {
       ]);
     });
 
-    testWidgets('a lost connection is tried again five times, then the lesson learns about it', (tester) async {
+    testCall('a lost connection is tried again five times, then the lesson learns about it', (tester) async {
       final errors = <String>[];
       client.onError = errors.add;
       await startLesson(tester);
@@ -625,7 +706,86 @@ void main() {
       expect(errors, ['Nepodařilo se obnovit spojení po 5 pokusech.']);
     });
 
-    testWidgets('the confirmed setup is announced', (tester) async {
+    testCall('a connection that does not open in ten seconds is replaced by a new one', (tester) async {
+      hanging = 1;
+      final statuses = <bool>[];
+      client.onConnectionStatusChanged = statuses.add;
+      await startLesson(tester);
+
+      await tester.pump(const Duration(seconds: 9));
+      expect(statuses, isEmpty);
+      await tester.pump(const Duration(seconds: 1));
+      expect(statuses, [false]);
+      await tester.pump(const Duration(seconds: 2));
+      expect(channels, hasLength(2));
+      channels.last.serverSays({'setupComplete': {}});
+      await tester.pump();
+      expect(client.isConnected, isTrue);
+
+      // Opuštěné spojení ohlásí chybu, až když nové běží. Dřív by ho tím nahradilo dalším
+      channels.first.failsToOpen();
+      await tester.pump(const Duration(seconds: 30));
+      expect(channels, hasLength(2));
+      expect(client.isConnected, isTrue);
+    });
+
+    testCall('an open connection with a setup the server never confirms is replaced too', (tester) async {
+      await startLesson(tester);
+      expect(channels.single.setup, isNotEmpty);
+
+      await tester.pump(const Duration(seconds: 12));
+      expect(channels, hasLength(2));
+      expect(channels.last.setup, channels.first.setup);
+    });
+
+    testCall('when no connection opens, the lesson learns about it in a minute and a half', (tester) async {
+      hanging = 6;
+      final errors = <String>[];
+      client.onError = errors.add;
+      await startLesson(tester);
+
+      // Šest spojení po 10 s a mezi nimi prodlevy 2, 4, 6, 8 a 10 s
+      await tester.pump(const Duration(seconds: 89));
+      expect(channels, hasLength(6));
+      expect(errors, isEmpty);
+      await tester.pump(const Duration(seconds: 1));
+      expect(errors, ['Nepodařilo se obnovit spojení po 5 pokusech.']);
+    });
+
+    testCall('a silenced turn the server never ends does not mute the answer to something new', (tester) async {
+      final heard = <String>[];
+      client.onTextReceived = heard.add;
+      await startLesson(tester);
+      channels.single.serverSays({'setupComplete': {}});
+
+      Future<void> tutorSays(String text) async {
+        channels.single.serverSays({
+          'serverContent': {
+            'outputTranscription': {'text': text}
+          }
+        });
+        await tester.pump();
+      }
+
+      final somethingNew = <String, void Function()>{
+        'řeč studenta': () => client.sendActivityEnd(),
+        'napsaný text': () => client.sendText('Hello'),
+        'změna tématu': () => client.sendClientContent(role: 'user', text: 'New topic', turnComplete: true),
+      };
+      for (final MapEntry(key: name, value: send) in somethingNew.entries) {
+        heard.clear();
+        await tutorSays('A long story');
+        client.silenceCurrentTurn();
+        // Skrytý pokyn odpověď nevyvolá, tutor zůstává ztišený
+        client.sendClientContent(role: 'user', text: 'Hidden note');
+        await tutorSays(' and the rest of it');
+        send();
+        await tutorSays('Sure');
+        expect(heard, ['A long story', 'Sure'], reason: name);
+      }
+    });
+
+    testCall('the confirmed setup is announced', (tester) async {
       var announced = 0;
       client.onSetupComplete = () => announced++;
       await startLesson(tester);
@@ -637,8 +797,6 @@ void main() {
       expect(announced, 1);
       expect(client.isConnected, isTrue);
     });
-
-    tearDown(() => client.disconnect());
   });
 
   test('a forced reconnect reports the drop', () {
