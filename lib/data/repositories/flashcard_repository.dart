@@ -292,18 +292,9 @@ class FlashcardRepository {
     if (backText != null && text.toLowerCase() == backText.trim().toLowerCase()) return true;
     if (sourceSentence != null && text.toLowerCase() == sourceSentence.trim().toLowerCase()) return true;
 
-    // Detekce nesouladu délky mezi celou větou na líci a pouhou frází na rubu:
-    // Pokud má backText nejvýše 3 slova, ale frontText má 5 a více slov
-    // (např. "Nemůžu běhat protože mě bolí noha" vs "can't run"), jedná se o nekompletní kartičku.
-    // Označíme ji, aby se frontText automaticky srovnal s backText ("can't run" -> "Nemůžu běhat").
-    if (backText != null) {
-      final backWords = backText.trim().split(RegExp(r'\s+')).length;
-      final frontWords = text.split(RegExp(r'\s+')).length;
-      if (backWords <= 3 && frontWords >= 5) {
-        return true;
-      }
-    }
-
+    // České zadání delší než anglické řešení je v pořádku („byl / byla / bylo“ → „was“). Dřív
+    // se podle délky taky opravovalo a z „létal jsem / už jsem létal“ → „have flown“ zbylo
+    // „bez určení kdy“ ze závorky ve vysvětlení.
     return false;
   }
 

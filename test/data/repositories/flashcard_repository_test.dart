@@ -417,5 +417,14 @@ void main() {
       expect(FlashcardRepository.isLegacyOrEnglishFront('jeden měsíc', backText: 'one month'), false);
       expect(FlashcardRepository.isLegacyOrEnglishFront('těšit se na', backText: 'look forward to'), false);
     });
+
+    test('isLegacyOrEnglishFront leaves a Czech prompt longer than the answer alone', () {
+      // Kartičky 109 a 157: údržba zadání přepisovala při každém startu, u druhé ho pokazila
+      expect(FlashcardRepository.isLegacyOrEnglishFront('byl / byla / bylo', backText: 'was'), false);
+      expect(
+        FlashcardRepository.isLegacyOrEnglishFront('létal jsem / už jsem létal', backText: 'have flown'),
+        false,
+      );
+    });
   });
 }
