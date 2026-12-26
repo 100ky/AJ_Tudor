@@ -2,6 +2,19 @@
 
 Deník změn od nejnovější. Návod a otevřené body jsou v [`README.md`](../README.md), sem patří, co se měnilo a proč. Starší oddíly popisují stav v době zápisu a můžou zmiňovat kód, který už neexistuje.
 
+## Hovor: text studenta přibývá během řeči, nemizí a jde přeložit (26. 12. 2026)
+
+Nahlášené potíže: text studenta vypadá jinak než text tutora, nejde označit, objeví se až celý najednou a při pauze uprostřed věty zmizí. Příčiny jsme hledali v logu 11 lekcí z telefonu. Průběžný přepis je vyzkoušený proti skutečnému serveru se syntetickým hlasem (7 krátkých spojení). Na telefonu je nainstalovaná od 26. 12. i s úpravou kartiček z dalšího oddílu, v hovoru tam ještě neběžela. Testů je 826.
+
+- **Text studenta přibývá, už když mluví.** Hlasový model přepis studenta posílá až po konci jeho řeči (v logu 351 z 351), proto má průběžný přepis vlastní spojení s modelem `gemini-transcribe-live-1` (`LiveCaptionClient`). Ve zkoušce přišlo první slovo za 0,7–1,3 s a další po půl vteřině, i česká věta uprostřed anglické. Na šum, klepání a výdech model neposlal nic. Na bezplatné úrovni nemá limit počtu požadavků. Zvuk studenta se kvůli němu posílá dvakrát, během řeči zhruba o 43 kB/s víc.
+- **Text, který student jednou viděl, už nezmizí.** Příčiny byly tři:
+  - Při odmlce nebo pauze uprostřed věty nebylo z rozmluvené repliky vidět nic, celá se ukázala až po konci řeči.
+  - Krátký živý přepis se ukázal a opravný ho za chvíli smazal. V lekci 47 tak hned po pauze zmizelo „sujeito“. Teď se ukáže, až když ho opravný přepis potvrdí.
+  - Když student po odmlce pokračoval a dal pauzu, replika se předčasně uzavřela a další přepis v bublině přepsal její začátek.
+- **Stejný vzhled pro oba.** Tutor i student mají v hovoru, drilu i historii jednu bublinu (`MessageBubble`) a jeden text (`InteractiveTutorText`): stejné písmo, řádkování i mezery mezi slovy. Liší se jen stranou a odstínem. Rozmluvený text roste rovnou v bublině, ve které zůstane. Dřív měl vlastní vzhled a na konci řeči poskočil.
+- **Slova studenta jdou označit a přeložit** jako slova tutora. Na kartičku se uloží bez věty, protože v ní může být chyba.
+- **Přesunutá tlačítka.** Přehrání zprávy je v hovoru a drilu vedle bubliny tutora. V historii má vlajku „Nahlásit problém“ každá replika, protože podržení anglického slova ho teď označí. Zprávu studenta v hovoru zkopíruje podržení mimo anglická slova.
+
 ## Kartičky: jiná správná odpověď, věta na líci a přepisovaná zadání (26. 12. 2026)
 
 Nahlášené potíže: slova na kartičkách jsou vytržená z kontextu a odpověď „computer“ místo „PC“ vyjde jako chyba. Příčiny jsme hledali v databázi z telefonu (153 kartiček, 152 z nich na řadě). Líc, rub a odpověď bez připojení jsou vyzkoušené v emulátoru. Posudek odpovědí ověřily jen testy s napodobeným serverem a na telefonu úprava ještě neběžela. Testů je 794.

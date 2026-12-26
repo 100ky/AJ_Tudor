@@ -34,13 +34,13 @@ test/
 │   ├── call/                                             # Hovor
 │   │   ├── widgets/
 │   │   │   └── fluid_voice_wave_test.dart                # Vykreslování audio křivky (waveform, plynulé animace)
-│   │   └── call_screen_test.dart                         # Hlasový tutor (výběr druhu hovoru včetně Lekce, nabídka témat, smazání vlastního scénáře, průběh lekce, transkript, posouvání chatu, volání, audio)
+│   │   └── call_screen_test.dart                         # Hlasový tutor (výběr druhu hovoru včetně Lekce, nabídka témat, smazání vlastního scénáře, průběh lekce, transkript, rostoucí text studenta, posouvání chatu, volání, audio)
 │   ├── chat/                                             # Bubliny a překlad slov
-│   │   ├── chat_bubble_test.dart                         # Konverzační bublina (uživatel vs tutor, clipboard, přehrání zprávy tutora)
-│   │   ├── interactive_tutor_text_test.dart              # Klepnutí, výběr fráze podržením, scroll přes text, čeština
+│   │   ├── chat_bubble_test.dart                         # Bublina v hovoru a drilu: stejný text obou stran, na konci řeči nic neposkočí, zkopírování, přehrání zprávy tutora
+│   │   ├── interactive_tutor_text_test.dart              # Klepnutí, výběr fráze podržením, scroll přes text, čeština, stejné mezery, označení v rostoucím textu
 │   │   ├── phrase_selection_test.dart                    # Fráze v okně překladu: celá slova, klepnutý výskyt, rozšíření do stran
 │   │   ├── tutor_text_tokens_test.dart                   # Dělení textu na slova, tučný text, které slovo je česky
-│   │   ├── word_translation_controller_test.dart         # Okno překladu: chyba a opakování, uložení, přesun a vrácení kartičky
+│   │   ├── word_translation_controller_test.dart         # Okno překladu: chyba a opakování, uložení (slovo studenta bez věty), přesun a vrácení kartičky
 │   │   └── word_translation_sheet_test.dart              # Okno překladu: zobrazení, rozšíření fráze, uložení, pozastavení a obnovení hovoru
 │   ├── drill/                                            # Dril
 │   │   ├── widgets/
@@ -63,7 +63,8 @@ test/
 │   ├── progress/                                         # Pokrok
 │   │   ├── history/                                      # Historie lekcí
 │   │   │   ├── lesson_history_tab_test.dart              # Historie lekcí v Pokroku po dnech, detail lekce, mazání podržením i z detailu
-│   │   │   └── session_detail_controller_test.dart       # Chat nad lekcí (kontext posledních 10 replik), nahlášení problému, mazání lekce
+│   │   │   ├── session_detail_controller_test.dart       # Chat nad lekcí (kontext posledních 10 replik), nahlášení problému, mazání lekce
+│   │   │   └── transcript_bubble_test.dart               # Replika v historii: stejný text obou stran, nahlášení problému vlajkou i podržením
 │   │   └── progress_screen_test.dart                     # Přehled pokroku, co se zlepšuje (víc je líp), na čem pracovat, rozbalovací podrobnosti, souhrn
 │   └── settings/                                         # Profil
 │       └── settings_screen_test.dart                     # Nastavení API klíče, připomínky a povolení notifikací (vzhled je jen tmavý), čitelné popisky na úzkém displeji
@@ -78,7 +79,7 @@ test/
 │   │   │   ├── pre_roll_buffer_test.dart                 # Úvod řeči před activityStart (limit bajtů, vyprázdnění)
 │   │   │   ├── session_metrics_test.dart                 # Metriky lekce: reakční doba tutora od konce řeči, počet replik studenta, délka otázek tutora
 │   │   │   ├── speech_activity_detector_test.dart        # Detekce řeči (prahy, hystereze, adaptace na šum, délka hlasu)
-│   │   │   ├── student_utterance_test.dart               # Replika studenta (opravný vs. živý přepis, znovuotevření, limit zvuku)
+│   │   │   ├── student_utterance_test.dart               # Replika studenta (průběžný, živý a opravný přepis, co se smí ukázat, znovuotevření, limit zvuku)
 │   │   │   ├── topic_question_test.dart                  # Délka otázek tutora k tématu: co je otázka, kdy přijde připomenutí, úroveň B2 bez omezení
 │   │   │   ├── tutor_text_analysis_test.dart             # Čištění přepisu, počet slov, opakování tutora (až od 2 shod), věta k zopakování po opravě
 │   │   │   └── tutor_timers_test.dart                    # Časovače tutora (spuštění, zrušení, cancelAll)
@@ -86,7 +87,7 @@ test/
 │   │   ├── scenario_planner_agent_test.dart              # Plánování scénářů, integrace slabých kartiček, vlastní scénáře (přežijí další plánování)
 │   │   ├── topic_preparation_agent_test.dart             # Nabídka tří témat (z minula, náhodné, ze zpráv): čerstvost, výměna a výběr, zpráva se nenabídne dvakrát, střídání oblastí, jedna příprava naráz, fakta z historie
 │   │   ├── voice_director_agent_test.dart                # Režisér konverzace (cooldown, tipy, briefing pro reconnect, vpletená kartička)
-│   │   └── voice_tutor_agent_test.dart                   # Stavový automat tutora, ruční detekce řeči (activityStart/End), opravný přepis, reconnect a lhůta na odpověď, fronta pokynů, start/stop, nepovedený start (klíč, databáze, mikrofon), kdy se spotřebuje scénář, úvodní replika na pomalé síti, metriky lekce (reakční doba, repliky studenta), souvislý hovor, ztišení tutora klepnutím, klepnutí během ukončování lekce, pauza, detekce opakování a krátkých odpovědí, kartičky splněné v hovoru (včetně jednoslovných přes rozhodčího), lekce s kartičkami
+│   │   └── voice_tutor_agent_test.dart                   # Stavový automat tutora, ruční detekce řeči (activityStart/End), průběžný text studenta (pauza, odmlka, výpadek, konec hovoru), opravný přepis, reconnect a lhůta na odpověď, fronta pokynů, start/stop, nepovedený start (klíč, databáze, mikrofon), kdy se spotřebuje scénář, úvodní replika na pomalé síti, metriky lekce (reakční doba, repliky studenta), souvislý hovor, ztišení tutora klepnutím, klepnutí během ukončování lekce, pauza, detekce opakování a krátkých odpovědí, kartičky splněné v hovoru (včetně jednoslovných přes rozhodčího), lekce s kartičkami
 │   ├── gemini/
 │   │   ├── card_answer_judge_test.dart                   # Posudek odpovědi na kartičku (tvar dotazu, chyby, bez klíče)
 │   │   ├── flashcard_generation_service_test.dart        # Kartičky z chyb, migrace starých zadání, překlad
@@ -94,6 +95,7 @@ test/
 │   │   ├── gemini_live_client_test.dart                  # Zprávy pro server i ze serveru, ztišený tah tutora, vynucený reconnect, spojení, které se do 10 s nepřipraví, další řeč až po potvrzení konce předchozí, souvislý hovor (token a komprese v nastavení spojení, navázání po výpadku, server ještě drží staré spojení, odmítnutí serverem, přetížený server)
 │   │   ├── gemini_rest_core_test.dart                    # Třídění chyb, dekódování JSON, API klíč v hlavičce místo adresy
 │   │   ├── gemini_tts_service_test.dart                  # Gemini TTS, audio cache, zvuk z WAV odpovědi (bez hlavičky a C2PA)
+│   │   ├── live_caption_client_test.dart                 # Průběžný přepis řeči studenta: úseky, text před připojením, výpadek uprostřed řeči, nezdary za sebou, hezitační zvuky
 │   │   ├── live_protocol_test.dart                       # Čtení zpráv Gemini Live (pořadí událostí, chyby, neznámá pole), nastavení spojení
 │   │   ├── model_waterfall_test.dart                     # Střídání modelů: další model po chybě, bez sítě, odmítnutý klíč, rostoucí cooldown, denní a minutový limit
 │   │   ├── pronunciation_service_test.dart               # Analýza výslovnosti, záložní modely (po přetížení všech se zkusí znovu všechny)

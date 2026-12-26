@@ -8,7 +8,7 @@
 
 - 🎙️ **Real-time hlasová konverzace (A2A)**: Obousměrný WebSocket přenos surového PCM audia přímo do modelu Gemini Live (výchozí `gemini-4-live`, ve zkoušce začal odpovídat do půl sekundy).
 - 🤖 **Multi-agentní systém**:
-  - **Voice Tutor Agent**: Řídí živý hlasový dialog, místní detekci řeči (VAD), která serveru ohlašuje začátek a konec řeči studenta, opravný přepis replik studenta a ochranu proti repetici.
+  - **Voice Tutor Agent**: Řídí živý hlasový dialog, místní detekci řeči (VAD), která serveru ohlašuje začátek a konec řeči studenta, průběžný a opravný přepis replik studenta a ochranu proti repetici.
   - **Memory Manager Agent**: Po skončení lekce asynchronně analyzuje transkript pomocí *Structured Outputs (JSON)*, sleduje chyby, slovní zásobu a aplikuje Ebbinghausovu křivku zapomínání.
 - 📝 **Inteligentní telemetrie chyb & Memory Pruning**: Po skončení hovoru `MemoryManagerAgent` přes *Structured Outputs (JSON)* provede detailní rozbor chyb, extrahuje nová slovíčka, odnaučuje zvládnuté jevy a automaticky vytváří kartičky (Smart Flashcards) k procvičení.
 - 🗂️ **Smart Flashcards s opakováním (SRS)**: Kartička se otočí až po pokusu o odpověď (hlasem s hodnocením výslovnosti, napsáním, nebo „Nevím“), takže ji nejde ohodnotit bez zkoušení. Na líci je české zadání a věta z hovoru s mezerou, na rubu se uzná i správná odpověď jinými slovy („computer“ místo „PC“).
@@ -53,12 +53,12 @@ lib/
 │   │   └── history/       # Historie lekcí a detail lekce (SessionDetailController)
 │   ├── settings/          # Profil: nastavení (API klíč, hlas, modely, záloha) a ProfileSettingsController
 │   ├── navigation/        # Hlavní obrazovka se spodní lištou (Hovor uprostřed) a provider aktivní záložky
-│   └── chat/              # Společné pro Hovor, Dril a historii: bubliny a překlad slov (WordTranslationController)
+│   └── chat/              # Společné pro Hovor, Dril a historii: bublina a text zprávy (stejné pro tutora i studenta) a překlad slov (WordTranslationController)
 └── services/              # Aplikační logika – každá služba má svůj provider ve stejném souboru/složce
     ├── agents/            # VoiceTutor, VoiceDirector, MemoryManager, ScenarioPlanner, TopicPreparation
     │   └── voice_tutor/   # Části hlasového tutora: detekce řeči (VAD), časovače, metriky, analýza přepisu, kartičky v hovoru
     ├── audio/             # Nahrávání mikrofonu (record) a přehrávání (flutter_pcm_sound)
-    ├── gemini/            # Gemini Live (spojení GeminiLiveClient, zprávy live_protocol.dart), společné REST jádro, střídání modelů (ModelWaterfall) a služby (batch, TTS, výslovnost, překlad, opravný přepis, tvorba kartiček a posudek odpovědí)
+    ├── gemini/            # Gemini Live (hovor GeminiLiveClient, průběžný přepis studenta LiveCaptionClient, zprávy live_protocol.dart), společné REST jádro, střídání modelů (ModelWaterfall) a služby (batch, TTS, výslovnost, překlad, opravný přepis, tvorba kartiček a posudek odpovědí)
     ├── prompt/            # Všechny prompty: SystemPromptBuilder (agenti), LiveTutorPrompts (pokyny během hovoru), TaskPrompts (krátké úlohy)
     ├── system/            # Wakelock, záloha databáze, denní připomínky (místní notifikace)
     └── topics/            # Evidence témat: katalog oblastí (TopicCatalog), plánovač s odstupy (TopicPlanner), zpětné doplnění ze souhrnů; nabídka témat před hovorem (TopicSelection) a zprávy z RSS (NewsFeedService)
@@ -136,8 +136,13 @@ Co se zálohuje, určují v `android/app/src/main/res/xml/` soubory `backup_rule
    }
    ```
 3. **Výstup z AI**: Model v reálném čase vrací 24 000 Hz PCM audio chunky a STT textový přepis. Když student tutora ztiší klepnutím na vlnu, server o tom neví a odpověď posílá dál. Aplikace proto její zbytek zahodí (`silenceCurrentTurn`).
-4. **Ruční detekce řeči**: Serverová detekce řeči je vypnutá (`automaticActivityDetection.disabled`). Začátek a konec řeči studenta určuje místní detekce (`SpeechActivityDetector`) a aplikace je serveru ohlašuje zprávami `activityStart` a `activityEnd`. Replika se začne nahrávat po 200 ms souvislého hlasu, krátký ruch (klepnutí, nádech, dozvuk reproduktoru) ji tedy ani nezačne. Serveru se pošle (`activityStart` a dosud nahraný zvuk) až od 0,7 s hlasu. Kratší replika („yes“, ale i zakašlání nebo „hm“) se během ticha po ní ověří opravným přepisem. Tudorovi se pošle, jen když v ní je řeč, jinak se zahodí, takže na ruch nereaguje a živý přepis z něj neudělá „¿Qué?“. Zvuk se posílá jen mezi `activityStart` a `activityEnd`, zhruba půl sekundy úvodu před zjištěnou řečí doplní `PreRollBuffer`. Konec řeči nastane po tichu „trpělivost učitele + 0,5 s“ a model pak hned odpoví. Pauza rozpracovanou řeč neukončí, po obnovení může student větu dokončit. Server oba signály potvrzuje zprávou `voiceActivity`. Začátek další řeči i s jejím zvukem odejde až po potvrzení konce té předchozí, nejpozději po 3 s, protože dřív poslaný `activityStart` server zahodí a na řeč už neodpoví. Když server konec řeči do 3 s nepotvrdí, tah se ztratil a spojení se obnoví hned. Jinak se obnoví, když model do 11 s od první nezodpovězené repliky neodpoví, a tutor pak na poslední repliku hned odpoví. Další replika studenta („Haló?“) lhůtu nevynuluje, jen modelu dá na odpověď aspoň 5 s. Uprostřed řeči studenta se spojení neobnoví.
-5. **Opravný přepis**: Živý přepis Gemini Live občas zapíše řeč studenta jiným jazykem („¿Qué?“). Zvuk každé repliky (`StudentUtterance`) se proto po jejím konci přepíše znovu přes `SpeechTranscriptionService` s pokynem, že student mluví česky nebo anglicky. Výsledek nahradí text v bublině a do databáze se uloží až ten. Na jeden model čeká nejvýš 9 s, aby se při zaseknutí stihl zkusit další, celý přepis má 20 s. Když přepis selže, uloží se živý přepis. Když opravný přepis v nahrávce řeč neslyší, krátký živý přepis (nejvýš dvě slova, typicky „¿Qué?“ na ruch) se zahodí i z bubliny. Konec lekce na rozpracované přepisy počká nejvýš 8 s.
+4. **Ruční detekce řeči**: Serverová detekce řeči je vypnutá (`automaticActivityDetection.disabled`). Začátek a konec řeči studenta určuje místní detekce (`SpeechActivityDetector`) a aplikace je serveru ohlašuje zprávami `activityStart` a `activityEnd`. Replika se začne nahrávat po 200 ms souvislého hlasu, krátký ruch (klepnutí, nádech, dozvuk reproduktoru) ji tedy ani nezačne. Serveru se pošle (`activityStart` a dosud nahraný zvuk) až od 0,7 s hlasu. Kratší replika („yes“, ale i zakašlání nebo „hm“) se během ticha po ní ověří opravným přepisem. Tudorovi se pošle, jen když v ní je řeč, jinak se zahodí, takže na ruch nereaguje. Zvuk se posílá jen mezi `activityStart` a `activityEnd`, zhruba půl sekundy úvodu před zjištěnou řečí doplní `PreRollBuffer`. Konec řeči nastane po tichu „trpělivost učitele + 0,5 s“ a model pak hned odpoví. Pauza rozpracovanou řeč neukončí, po obnovení může student větu dokončit. Server oba signály potvrzuje zprávou `voiceActivity`. Začátek další řeči i s jejím zvukem odejde až po potvrzení konce té předchozí, nejpozději po 3 s, protože dřív poslaný `activityStart` server zahodí a na řeč už neodpoví. Když server konec řeči do 3 s nepotvrdí, tah se ztratil a spojení se obnoví hned. Jinak se obnoví, když model do 11 s od první nezodpovězené repliky neodpoví, a tutor pak na poslední repliku hned odpoví. Další replika studenta („Haló?“) lhůtu nevynuluje, jen modelu dá na odpověď aspoň 5 s. Uprostřed řeči studenta se spojení neobnoví.
+5. **Přepis řeči studenta**: Replika (`StudentUtterance`) má tři přepisy, které se postupně nahradí:
+   - **Průběžný** přibývá, už když student mluví. Hlasový model přepis studenta pošle až po konci jeho řeči, proto má průběžný přepis vlastní spojení s modelem `gemini-transcribe-live-1` (`LiveCaptionClient`) a dostává stejný zvuk jako tutor. Text se ukáže od 0,7 s hlasu, kdy je jisté, že jde o řeč. Hovor na něm nezávisí: když spojení nejde navázat, text se ukáže až po konci řeči. Spojení vydrží nejdéle 10 minut, další se naváže samo.
+   - **Živý** posílá hlasový model a občas ho zapíše jiným jazykem („¿Qué?“). Použije se, jen když průběžný chybí.
+   - **Opravný** platí nejvíc a ukládá se do databáze. Zvuk celé repliky se po jejím konci přepíše znovu přes `SpeechTranscriptionService` s pokynem, že student mluví česky nebo anglicky. Na jeden model čeká nejvýš 9 s, aby se při zaseknutí stihl zkusit další, celý přepis má 20 s. Když selže, uloží se průběžný nebo živý. Konec lekce na rozpracované přepisy počká nejvýš 8 s.
+
+   Text, který student jednou viděl, už nezmizí, ani při pauze uprostřed věty nebo po výpadku spojení. Krátký živý přepis (nejvýš dvě slova) se proto ukáže, až když ho opravný potvrdí: na ruch si ho hlasový model vymýšlí. Průběžný přepis na ruch neposílá nic.
 6. **Skryté pokyny**: Rady režiséra (`VoiceDirectorAgent`) a další pokyny během hovoru jdou jako `clientContent`. Taková zpráva podle dokumentace Live API přeruší odpověď, kterou model právě generuje, proto pokyny čekají ve frontě a odešlou se až po `turnComplete` tutora. Hned se posílá jen „Změnit téma“, kde je přerušení záměr. Když otázka tutora přesáhne 15 slov, dostane stejnou cestou připomenutí, ať se ptá kratšími (`topic_question.dart`). Neplatí to v lekci s kartičkami a na úrovni B2.
 7. **Souvislý hovor (výchozí stav zapnuto od 17. 11.)**: přepínač v Nastavení, platí od příští lekce. Logiku drží `LiveSessionContinuity` (`services/gemini/live_session_continuity.dart`).
    - Spojení pošle v `setup` pole `sessionResumption` a `contextWindowCompression`. Server pak posílá `sessionResumptionUpdate` s tokenem. Bere se jen token označený `resumable`, jinak platí předchozí.
@@ -198,7 +203,7 @@ adb exec-out run-as com.tudor.aj_tudor cat app_flutter/logs/latest.log > latest.
 
 Každé spuštění aplikace začne nový `latest.log`, předchozí běh zůstane v `previous.log`.
 
-Každá hlasová lekce má navíc vlastní log `logs/sessions/session_<id>.log`, který restarty aplikace přežije (drží se posledních 30 lekcí). Problém, který se v lekci projevil, jde popsat v detailu lekce tlačítkem „Nahlásit problém“, nebo dlouhým stiskem repliky, u které se projevil. Popis se uloží do tabulky `session_issues`. Postup rozboru je v `CLAUDE.md`.
+Každá hlasová lekce má navíc vlastní log `logs/sessions/session_<id>.log`, který restarty aplikace přežije (drží se posledních 30 lekcí). Problém, který se v lekci projevil, jde popsat v detailu lekce tlačítkem „Nahlásit problém“, nebo vlajkou u repliky, u které se projevil (jde to i dlouhým stiskem mimo anglická slova). Popis se uloží do tabulky `session_issues`. Postup rozboru je v `CLAUDE.md`.
 
 API klíč se do logu nedostane: logger v každém řádku nahradí hodnotu parametru `key=` i samotný klíč (`AIza…`) hvězdičkami.
 
@@ -206,15 +211,16 @@ API klíč se do logu nedostane: logger v každém řádku nahradí hodnotu para
 Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné volání Gemini. Po větších změnách projděte na telefonu:
 
 - [ ] Hlasová lekce: start, pauza a obnovení (i přes překlad slova), stop
-- [ ] Hlasová lekce: tutor odpoví hned po domluvení, pauza uprostřed věty a dokončení věty po obnovení, věta v češtině má v historii český přepis
+- [ ] Hlasová lekce: tutor odpoví hned po domluvení, věta v češtině má v historii český přepis
+- [ ] Text studenta v hovoru: přibývá, už když student mluví. Při pauze uprostřed věty zůstane a po obnovení pokračuje ve stejné bublině, delší odmlka ho nesmaže
 - [ ] Hlasová lekce: klepnutí na vlnu hned na začátku delší odpovědi, tutor zůstane potichu a na další větu normálně odpoví
-- [ ] Nahlášení problému v detailu lekce (tlačítkem i dlouhým stiskem repliky)
+- [ ] Nahlášení problému v detailu lekce (tlačítkem i vlajkou u repliky)
 - [ ] Hlasová lekce: věta se dvěma chybami (tutor je opraví postupně, vždy jednu), tutor se neutíná uprostřed věty
 - [ ] První spuštění po aktualizaci na schéma 6 (předtím si udělejte zálohu): historie lekcí, kartičky i profil zůstaly
-- [ ] Překlad slova (klepnutí) a fráze (podržení a tažení), rozšíření fráze o sousední slovo, uložení do kartiček tlačítkem. U slova, které kartičku už má, je „Tuhle kartičku už máš“
+- [ ] Překlad slova (klepnutí) a fráze (podržení a tažení) v textu tutora i studenta, rozšíření fráze o sousední slovo, uložení do kartiček tlačítkem. Slovo z repliky studenta se uloží bez věty. U slova, které kartičku už má, je „Tuhle kartičku už máš“
 - [ ] Hovor s puštěným rádiem v místnosti: tutor odpoví i bez úplného ticha a na rádio nereaguje, v logu lekce je řádek s 📻
 - [ ] Připravené téma: před hovorem jsou v nabídce tři témata (z minula, náhodné, ze zpráv), hovor začne vybraným, „Jiná zpráva“ dá jinou zprávu a o zprávě tutor netvrdí nic, co v ní není
-- [ ] Scroll přes text tutora v drilu i v hlasové lekci, česká slova nejdou označit
+- [ ] Scroll přes text zpráv v drilu i v hlasové lekci, česká slova nejdou označit
 - [ ] Detail lekce: opravu jde uložit do kartiček
 - [ ] Smazání lekce, ze které je kartička: lekce z historie zmizí, kartička zůstane
 - [ ] Opakování kartiček: odpověď hlasem, napsáním i „Nevím“ (pak jde jen „Znovu“), přehrání nahlas
