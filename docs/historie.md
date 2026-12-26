@@ -11,6 +11,7 @@ Nahlášené potíže: slova na kartičkách jsou vytržená z kontextu a odpov�
 - **Údržba už nemění správná zadání.** Zadání o pěti a víc slovech s nejvýš třemi slovy na rubu brala aplikace jako zastaralé. Z „létal jsem / už jsem létal“ tak zbylo „bez určení kdy“ a „byl / byla / bylo“ dávala přeložit při každém spuštění, pokaždé za jeden z 20 denních požadavků na 3.8 Flash.
 - **Rozbor lekce má dát výraz do vzorové věty pohromadě,** jinak se z ní mezera udělat nedá. Účinek na model není změřený.
 - **Verze z 25. 12. běží na telefonu od 26. 12.** Převod databáze na schéma 6 proběhl v pořádku: 44 lekcí, 1 788 replik, 162 chyb a 153 kartiček.
+- **Kartičky v telefonu jsou nové.** Místo 153 jich je 90. Vycházejí ze stejných chyb, mají přesné zadání, výraz o nejvýš čtyřech slovech a větu, ve které je celý. Do 3. 1. jich každý den přibude deset, dřív jich čekalo 152 naráz. U 24 kartiček zůstal postup učení. Všech 162 chyb má příznak `in_flashcard`, takže se vyřazené kartičky samy nevrátí.
 
 ## Záloha, kartičky, mazání lekcí, vlastní scénáře a dvě chyby v hovoru (25. 12. 2026)
 
