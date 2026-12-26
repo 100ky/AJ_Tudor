@@ -3,8 +3,8 @@ import '../../../core/app_theme.dart';
 import '../../../core/widgets/glass_container.dart';
 import '../../../data/database/app_database.dart';
 import '../../../services/gemini/pronunciation_service.dart';
+import '../card_answer.dart';
 import '../sentence_highlight.dart';
-import '../typed_answer.dart';
 import 'pronunciation_result.dart';
 
 /// Rub kartičky: správné řešení, odpověď studenta, vysvětlení a původní věta.
@@ -14,7 +14,9 @@ class FlashcardBack extends StatelessWidget {
   /// Vysvětlení výrazu (z CardExplanationResolver); null = blok se nezobrazí.
   final String? explanation;
   final PronunciationAnalysis? lastPronunciation;
-  final TypedAnswer? typedAnswer;
+
+  /// Napsaná odpověď, nebo mluvená odpověď správná jinými slovy.
+  final CardAnswer? answer;
   final bool isPlayingTts;
   final VoidCallback onPlayAudio;
   final VoidCallback onDelete;
@@ -25,7 +27,7 @@ class FlashcardBack extends StatelessWidget {
     required this.card,
     this.explanation,
     required this.lastPronunciation,
-    this.typedAnswer,
+    this.answer,
     required this.isPlayingTts,
     required this.onPlayAudio,
     required this.onDelete,
@@ -37,7 +39,7 @@ class FlashcardBack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lastPronunciation = this.lastPronunciation;
-    final typedAnswer = this.typedAnswer;
+    final answer = this.answer;
     final explanation = this.explanation;
     final hasSource = card.sourceSentence != null && card.sourceSentence!.trim().isNotEmpty;
 
@@ -104,9 +106,9 @@ class FlashcardBack extends StatelessWidget {
                               ),
                             ],
                           ],
-                          if (typedAnswer != null) ...[
+                          if (answer != null) ...[
                             const SizedBox(height: 18),
-                            _typedAnswer(typedAnswer),
+                            _studentAnswer(answer),
                           ],
                           if (explanation != null && explanation.isNotEmpty) ...[
                             const SizedBox(height: 18),
@@ -140,17 +142,22 @@ class FlashcardBack extends StatelessWidget {
     );
   }
 
-  /// Napsaná odpověď a slovně, jak moc se shoduje se správným řešením.
-  Widget _typedAnswer(TypedAnswer answer) {
-    final percent = (answer.score * 100).round();
+  /// Odpověď studenta a slovně, jak dopadla.
+  Widget _studentAnswer(CardAnswer answer) {
+    final color = switch (answer.result) {
+      AnswerResult.exact || AnswerResult.correct => AppTheme.success,
+      AnswerResult.almost => AppTheme.warning,
+      AnswerResult.wrong => AppTheme.error,
+      AnswerResult.judging || AnswerResult.unverified => AppTheme.textSecondary,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Tvoje odpověď', style: _label),
         const SizedBox(height: 3),
         Text(
-          '${answerScoreLabel(percent)} · shoda $percent %',
-          style: AppTheme.font(fontSize: 14, fontWeight: FontWeight.w600, color: answerScoreColor(percent)),
+          answer.label,
+          style: AppTheme.font(fontSize: 14, fontWeight: FontWeight.w600, color: color),
         ),
         const SizedBox(height: 2),
         Text(answer.text, style: AppTheme.font(fontSize: 16, color: AppTheme.textSecondary, height: 1.4)),

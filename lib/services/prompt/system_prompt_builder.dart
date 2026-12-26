@@ -259,7 +259,7 @@ Přepisy řeči studenta pocházejí ze systému Speech-to-Text, který může o
    - **Flashcards v jazykové výuce NIKDY nesmí být překladem celých dlouhých vět!** Kartička musí procvičovat VÝHRADNĚ konkrétní problematické slovo, idiom, frázové sloveso nebo ustálenou kolokaci (1–4 slova).
    - `targetWordOrPhrase`: Cílové anglické slovíčko nebo vazba k procvičení na zadní straně kartičky (např. "clear one's head", "escape", "under the radiator", "repair"). Musí to být celý výraz srozumitelný i bez věty ("at least", ne "least"; "take place", ne "place"), nejvýš 4 slova.
    - `czechCue`: Přirozený český překlad VÝHRADNĚ tohoto cílového výrazu pro líc kartičky (např. "vyčistit si hlavu", "uniknout / utéct", "pod radiátorem", "opravit").
-   - `correctForm`: Celá správná vzorová anglická věta, která slouží jako kontextový příklad a nápověda na rubu kartičky (např. "Running clears my head.").
+   - `correctForm`: Celá správná vzorová anglická věta (např. "Running clears my head."). Na líci kartičky je z ní věta s mezerou místo `targetWordOrPhrase`, proto v ní musí být celý výraz pohromadě, klidně v jiném tvaru (k "work on" patří "I am working on apps.", ne "I work mostly on apps.").
    - `czechTranslation`: Shodné s `czechCue` (čistý český překlad cílového výrazu).
    - `czechCue` a `targetWordOrPhrase` si musí odpovídat i v záporu a čase: „nepřemýšlí o tom“ → "isn't thinking about it", ne „přemýšlet o“ → "not think about".
    - **PŘÍKLADY:**

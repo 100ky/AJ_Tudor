@@ -51,12 +51,13 @@ test/
 │   │   ├── widgets/
 │   │   │   └── srs_rating_bar_test.dart                  # Termíny na tlačítkách hodnocení odpovídají plánovači
 │   │   ├── answer_recorder_test.dart                     # Mluvená odpověď na kartičku: příliš krátká nahrávka, nahrávka bez řeči
+│   │   ├── card_answer_test.dart                         # Odpověď na kartičku: shoda s rubem, výsledek a doporučené hodnocení podle posudku i bez něj
 │   │   ├── card_explanation_resolver_test.dart           # Vysvětlení výrazu na rubu (zástupné texty, příprava, selhání)
 │   │   ├── card_front_resolver_test.dart                 # Česká zadání karet a překlad starých zadání
-│   │   ├── flashcards_screen_test.dart                   # Cvičebna kartiček, otočení až po odpovědi, „Nevím“, SRS hodnocení, TTS, rub s vysvětlením
+│   │   ├── flashcards_controller_test.dart               # Mluvená odpověď jinými slovy (správná se uzná, jinak platí výslovnost)
+│   │   ├── flashcards_screen_test.dart                   # Cvičebna kartiček, otočení až po odpovědi, „Nevím“, SRS hodnocení, TTS, věta s mezerou na líci, posudek synonyma, rub s vysvětlením
 │   │   ├── review_session_test.dart                      # Průběh opakování (pořadí, počítadla, kartička vrácená „Znovu“, odebrání karty)
-│   │   ├── sentence_highlight_test.dart                  # Podtržení slov z kartičky v původní větě
-│   │   └── typed_answer_test.dart                        # Porovnání napsané odpovědi (normalizace, varianty, skóre)
+│   │   └── sentence_highlight_test.dart                  # Podtržení slov z kartičky v původní větě, věta s mezerou na líc
 │   ├── navigation/                                       # Spodní lišta
 │   │   └── main_screen_test.dart                         # Hlavní obrazovka se spodní lištou (5 záložek, Hovor uprostřed), API klíč warning, téma až po načtení klíče
 │   ├── progress/                                         # Pokrok
@@ -87,6 +88,7 @@ test/
 │   │   ├── voice_director_agent_test.dart                # Režisér konverzace (cooldown, tipy, briefing pro reconnect, vpletená kartička)
 │   │   └── voice_tutor_agent_test.dart                   # Stavový automat tutora, ruční detekce řeči (activityStart/End), opravný přepis, reconnect a lhůta na odpověď, fronta pokynů, start/stop, nepovedený start (klíč, databáze, mikrofon), kdy se spotřebuje scénář, úvodní replika na pomalé síti, metriky lekce (reakční doba, repliky studenta), souvislý hovor, ztišení tutora klepnutím, klepnutí během ukončování lekce, pauza, detekce opakování a krátkých odpovědí, kartičky splněné v hovoru (včetně jednoslovných přes rozhodčího), lekce s kartičkami
 │   ├── gemini/
+│   │   ├── card_answer_judge_test.dart                   # Posudek odpovědi na kartičku (tvar dotazu, chyby, bez klíče)
 │   │   ├── flashcard_generation_service_test.dart        # Kartičky z chyb, migrace starých zadání, překlad
 │   │   ├── gemini_batch_client_test.dart                 # Tvar dotazu, záložní modely, krátká a dlouhá úloha, bez sítě, zaseknuté spojení, klienti podle úlohy
 │   │   ├── gemini_live_client_test.dart                  # Zprávy pro server i ze serveru, ztišený tah tutora, vynucený reconnect, spojení, které se do 10 s nepřipraví, další řeč až po potvrzení konce předchozí, souvislý hovor (token a komprese v nastavení spojení, navázání po výpadku, server ještě drží staré spojení, odmítnutí serverem, přetížený server)

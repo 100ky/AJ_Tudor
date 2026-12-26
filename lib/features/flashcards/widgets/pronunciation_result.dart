@@ -3,18 +3,10 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/app_theme.dart';
 import '../../../services/gemini/pronunciation_service.dart';
 
-/// Barva skóre odpovědi v procentech (zelená / oranžová / červená).
-Color answerScoreColor(int percent) => percent >= 85
+/// Barva skóre výslovnosti v procentech (zelená / oranžová / červená).
+Color _scoreColor(int percent) => percent >= 85
     ? AppTheme.success
     : (percent >= 65 ? AppTheme.warning : AppTheme.error);
-
-/// Slovní hodnocení odpovědi podle shody se správným řešením.
-String answerScoreLabel(int percent) {
-  if (percent >= 95) return 'Přesně';
-  if (percent >= 65) return 'Skoro správně';
-  if (percent >= 40) return 'Částečně správně';
-  return 'Jinak, než mělo být';
-}
 
 /// Celkové skóre výslovnosti (zelená / oranžová / červená).
 class PronunciationBadge extends StatelessWidget {
@@ -25,7 +17,7 @@ class PronunciationBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final score = (analysis.overallScore * 100).round();
-    final scoreColor = answerScoreColor(score);
+    final scoreColor = _scoreColor(score);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

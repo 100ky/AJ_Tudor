@@ -11,11 +11,12 @@ import '../../services/gemini/gemini_batch_client.dart';
 import '../../services/gemini/gemini_providers.dart';
 import '../../services/gemini/pronunciation_service.dart';
 import 'answer_recorder.dart';
+import 'card_answer.dart';
 import 'card_explanation_resolver.dart';
 import 'card_front_resolver.dart';
 import 'flashcards_controller.dart';
 import 'review_session.dart';
-import 'typed_answer.dart';
+import 'sentence_highlight.dart';
 import '../navigation/navigation_provider.dart';
 import 'widgets/all_flashcards_sheet.dart';
 import 'widgets/answer_input_bar.dart';
@@ -56,13 +57,13 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen>
   double _recordingVolume = 0.0;
   PronunciationAnalysis? _lastPronunciation;
 
-  // Písemná odpověď nebo „Nevím“ místo mluvené odpovědi
-  TypedAnswer? _typedAnswer;
+  // Napsaná odpověď (nebo mluvená správná jinými slovy než na rubu), případně „Nevím“
+  CardAnswer? _answer;
   bool _gaveUp = false;
   bool _showFlipHint = false;
 
   /// Student se pokusil odpovědět; teprve pak jde kartičku otočit a ohodnotit.
-  bool get _hasAnswered => _lastPronunciation != null || _typedAnswer != null || _gaveUp;
+  bool get _hasAnswered => _lastPronunciation != null || _answer != null || _gaveUp;
 
   @override
   void initState() {
@@ -140,7 +141,7 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen>
 
   void _clearAnswerState() {
     _lastPronunciation = null;
-    _typedAnswer = null;
+    _answer = null;
     _gaveUp = false;
     _showFlipHint = false;
     _recorder.clear();
@@ -148,10 +149,15 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen>
     _isEvaluatingSpeech = false;
   }
 
-  void _submitTypedAnswer(Flashcard card, String text) {
+  Future<void> _submitTypedAnswer(Flashcard card, String text) async {
     FocusScope.of(context).unfocus();
-    setState(() => _typedAnswer = TypedAnswer.evaluate(text, card.backText));
+    final answer = CardAnswer.evaluate(text, card.backText);
+    setState(() => _answer = answer);
     _flipCard();
+
+    // Kartička se otočí hned, posudek jiných slov doplní, až přijde
+    final judged = await _controller.judge(answer, card: card, prompt: _frontResolver.resolve(card));
+    if (mounted && identical(_answer, answer)) setState(() => _answer = judged);
   }
 
   void _giveUp() {
@@ -225,6 +231,10 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen>
     }
   }
 
+  void _showMessage(String text, {Color? color}) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), backgroundColor: color));
+  }
+
   // Rozběhnuté zapnutí mikrofonu; zastavení na něj počká (dvojí rychlé klepnutí)
   Future<void>? _recordingStarted;
 
@@ -248,12 +258,7 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen>
     } catch (e) {
       if (mounted) {
         setState(() => _isRecording = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Nelze spustit mikrofon: $e'),
-            backgroundColor: AppTheme.error,
-          ),
-        );
+        _showMessage('Nelze spustit mikrofon: $e', color: AppTheme.error);
       }
     }
   }
@@ -274,21 +279,16 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen>
 
       if (_recorder.isTooShort || !_recorder.heardSpeech) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(_recorder.isTooShort
-                  ? 'Nahrávka byla příliš krátká, zkus to znovu.'
-                  : 'V nahrávce není slyšet řeč, zkus to znovu a mluv blíž k telefonu.'),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
+          _showMessage(_recorder.isTooShort
+              ? 'Nahrávka byla příliš krátká, zkus to znovu.'
+              : 'V nahrávce není slyšet řeč, zkus to znovu a mluv blíž k telefonu.');
         }
         return;
       }
 
       setState(() => _isEvaluatingSpeech = true);
 
-      final result = await _controller.evaluateAnswer(
+      final (:pronunciation, :otherWords) = await _controller.evaluateSpeech(
         audio: _recorder.bytes,
         card: card,
         prompt: _frontResolver.resolve(card),
@@ -297,10 +297,13 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen>
       if (mounted) {
         setState(() {
           _isEvaluatingSpeech = false;
-          _lastPronunciation = result;
+          _lastPronunciation = pronunciation;
+          _answer = otherWords;
         });
 
-        if (result != null) {
+        if (otherWords != null) {
+          _flipCard();
+        } else if (pronunciation != null) {
           HapticFeedback.heavyImpact();
           // Automaticky po 1.8 sekundy otočíme kartičku s 3D animací, aby student viděl správné řešení a poslech
           Future.delayed(const Duration(milliseconds: 1800), () {
@@ -309,14 +312,10 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen>
             }
           });
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                  'Výslovnost se teď nepodařilo vyhodnotit (Gemini je přetížené nebo chybí připojení). '
-                  'Zkus to za chvíli znovu, nebo odpověz napsáním.'),
-              backgroundColor: AppTheme.warning,
-              behavior: SnackBarBehavior.floating,
-            ),
+          _showMessage(
+            'Výslovnost se teď nepodařilo vyhodnotit (Gemini je přetížené nebo chybí připojení). '
+            'Zkus to za chvíli znovu, nebo odpověz napsáním.',
+            color: AppTheme.warning,
           );
         }
       }
@@ -326,12 +325,7 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen>
           _isRecording = false;
           _isEvaluatingSpeech = false;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Chyba při nahrávání: $e'),
-            backgroundColor: AppTheme.error,
-          ),
-        );
+        _showMessage('Chyba při nahrávání: $e', color: AppTheme.error);
       }
     }
   }
@@ -345,13 +339,7 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen>
     if (mounted) {
       setState(() => _isPlayingTts = false);
       if (!success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Nepodařilo se přehrát výslovnost. Zkontrolujte připojení.'),
-            backgroundColor: AppTheme.warning,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        _showMessage('Nepodařilo se přehrát výslovnost. Zkontrolujte připojení.', color: AppTheme.warning);
       }
     }
   }
@@ -519,7 +507,7 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen>
                               card: currentCard,
                               explanation: _explanationResolver.resolve(currentCard),
                               lastPronunciation: _lastPronunciation,
-                              typedAnswer: _typedAnswer,
+                              answer: _answer,
                               isPlayingTts: _isPlayingTts,
                               onPlayAudio: () => _playAudio(currentCard.backText),
                               onDelete: () => _deleteCurrentCard(currentCard),
@@ -539,7 +527,7 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen>
           if (_isBackVisible) ...[
             SrsRatingBar(
               card: currentCard,
-              answerScore: _lastPronunciation?.overallScore ?? _typedAnswer?.score,
+              answerScore: _lastPronunciation?.overallScore ?? _answer?.score,
               againOnly: _gaveUp,
               onRate: (rating) => _answerCard(currentCard, rating),
             ),
@@ -581,6 +569,7 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen>
     _explanationResolver.resolve(card);
     return FlashcardFront(
       frontText: frontText,
+      sentence: sentenceWithGap(card.sourceSentence, card.backText),
       isTranslating: frontText == CardFrontResolver.translatingPlaceholder,
       lastPronunciation: _lastPronunciation,
       isEvaluatingSpeech: _isEvaluatingSpeech,

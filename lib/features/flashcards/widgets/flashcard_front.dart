@@ -10,6 +10,9 @@ import 'pronunciation_result.dart';
 class FlashcardFront extends StatelessWidget {
   /// České zadání (nebo text o probíhajícím překladu, pokud [isTranslating]).
   final String frontText;
+
+  /// Věta s mezerou, do které výraz patří; null, když ji kartička nemá.
+  final String? sentence;
   final bool isTranslating;
   final PronunciationAnalysis? lastPronunciation;
   final bool isEvaluatingSpeech;
@@ -21,6 +24,7 @@ class FlashcardFront extends StatelessWidget {
   const FlashcardFront({
     super.key,
     required this.frontText,
+    this.sentence,
     required this.isTranslating,
     required this.lastPronunciation,
     required this.isEvaluatingSpeech,
@@ -33,6 +37,7 @@ class FlashcardFront extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lastPronunciation = this.lastPronunciation;
+    final sentence = this.sentence;
 
     return GlassContainer(
       padding: const EdgeInsets.all(24),
@@ -77,16 +82,28 @@ class FlashcardFront extends StatelessWidget {
                                 ),
                               ],
                             )
-                          : Text(
-                              frontText,
-                              textAlign: TextAlign.center,
-                              style: AppTheme.font(
-                                fontSize: 25,
-                                fontWeight: FontWeight.w600,
-                                color: AppTheme.textPrimary,
-                                height: 1.3,
-                                letterSpacing: -0.3,
-                              ),
+                          : Column(
+                              children: [
+                                Text(
+                                  frontText,
+                                  textAlign: TextAlign.center,
+                                  style: AppTheme.font(
+                                    fontSize: 25,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.textPrimary,
+                                    height: 1.3,
+                                    letterSpacing: -0.3,
+                                  ),
+                                ),
+                                if (sentence != null) ...[
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    sentence,
+                                    textAlign: TextAlign.center,
+                                    style: AppTheme.font(fontSize: 17, color: AppTheme.textSecondary, height: 1.5),
+                                  ),
+                                ],
+                              ],
                             ),
                     ),
 

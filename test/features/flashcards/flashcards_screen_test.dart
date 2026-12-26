@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,12 +12,14 @@ import 'package:aj_tudor/data/repositories/session_repository.dart';
 import 'package:aj_tudor/features/flashcards/flashcards_screen.dart';
 import 'package:aj_tudor/core/config_providers.dart';
 import 'package:aj_tudor/data/data_providers.dart';
+import 'package:aj_tudor/services/gemini/card_answer_judge.dart';
 import 'package:aj_tudor/services/gemini/gemini_providers.dart';
 import 'package:aj_tudor/services/gemini/gemini_batch_client.dart';
 import 'package:aj_tudor/services/gemini/gemini_tts_service.dart';
 
 class MockGeminiTtsService extends Mock implements GeminiTtsService {}
 class MockGeminiBatchClient extends Mock implements GeminiBatchClient {}
+class MockCardAnswerJudge extends Mock implements CardAnswerJudge {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -26,6 +29,15 @@ void main() {
   late SharedPreferences prefs;
   late MockGeminiTtsService mockTts;
   late MockGeminiBatchClient mockBatchClient;
+  late MockCardAnswerJudge mockJudge;
+
+  When<Future<CardAnswerVerdict?>> onJudge() => when(() => mockJudge.judge(
+        czech: any(named: 'czech'),
+        english: any(named: 'english'),
+        answer: any(named: 'answer'),
+        sentence: any(named: 'sentence'),
+        explanation: any(named: 'explanation'),
+      ));
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -34,6 +46,8 @@ void main() {
     prefs = await SharedPreferences.getInstance();
     mockTts = MockGeminiTtsService();
     mockBatchClient = MockGeminiBatchClient();
+    mockJudge = MockCardAnswerJudge();
+    onJudge().thenAnswer((_) async => null);
 
     when(() => mockTts.speak(any())).thenAnswer((_) async => true);
     when(() => mockBatchClient.sendMessage(any())).thenAnswer((_) async => 'Český překlad');
@@ -75,6 +89,7 @@ void main() {
         sessionRepositoryProvider.overrideWithValue(repo),
         geminiTtsServiceProvider.overrideWithValue(mockTts),
         geminiBatchClientProvider.overrideWithValue(mockBatchClient),
+        cardAnswerJudgeProvider.overrideWithValue(mockJudge),
       ],
       child: MaterialApp(
         theme: AppTheme.darkTheme,
@@ -151,8 +166,8 @@ void main() {
       expect(find.text('Správné řešení'), findsOneWidget);
       expect(find.text('I am really very hungry.'), findsOneWidget);
       expect(find.text('I am very hungry'), findsOneWidget);
-      expect(find.text('Skoro správně · shoda 70 %'), findsOneWidget);
-      // 70 % shody doporučí „Dobré“
+      expect(find.text('Skoro stejně jako na kartičce'), findsOneWidget);
+      // Bez posudku rozhodne podobnost, 70 % doporučí „Dobré“
       expect(find.text('Zvýrazněná volba odpovídá tvé odpovědi.'), findsOneWidget);
 
       // SRS rating buttons
@@ -160,6 +175,89 @@ void main() {
       expect(find.text('Těžké'), findsOneWidget);
       expect(find.text('Dobré'), findsOneWidget);
       expect(find.text('Snadné'), findsOneWidget);
+
+      await drainTimers(tester);
+    });
+
+    Future<void> addCard({required String front, required String back, String? sentence, int hoursAgo = 1}) {
+      final now = DateTime.now();
+      return db.into(db.flashcards).insert(
+            FlashcardsCompanion.insert(
+              frontText: front,
+              backText: back,
+              explanation: 'Vysvětlení.',
+              sourceSentence: Value(sentence),
+              nextReviewAt: now.subtract(Duration(hours: hoursAgo)),
+              createdAt: now.subtract(const Duration(days: 1)),
+            ),
+          );
+    }
+
+    testWidgets('front shows where the expression belongs and does not reveal it',
+        (WidgetTester tester) async {
+      configureViewport(tester);
+      await addCard(front: 'pracovat na', back: 'work on', sentence: 'Today I am working on apps.');
+
+      await tester.pumpWidget(buildTestWidget());
+      await tester.pumpAndSettle();
+
+      expect(find.text('pracovat na'), findsOneWidget);
+      expect(find.text('Today I am _____ apps.'), findsOneWidget);
+
+      await drainTimers(tester);
+    });
+
+    testWidgets('a typed synonym is confirmed as correct instead of a mistake',
+        (WidgetTester tester) async {
+      configureViewport(tester);
+      await addCard(front: 'počítač', back: 'PC', sentence: 'They copy the data to a PC.');
+      final verdict = Completer<CardAnswerVerdict?>();
+      onJudge().thenAnswer((_) => verdict.future);
+
+      await tester.pumpWidget(buildTestWidget());
+      await tester.pumpAndSettle();
+      await typeAnswer(tester, 'computer');
+
+      // Rub se ukáže hned, posudek dorazí později a do té doby se nic nedoporučuje
+      expect(find.text('PC'), findsOneWidget);
+      expect(find.text('Zjišťuji, jestli to jde říct i takhle…'), findsOneWidget);
+      expect(find.text('Zvýrazněná volba odpovídá tvé odpovědi.'), findsNothing);
+
+      verdict.complete(CardAnswerVerdict.correct);
+      await tester.pumpAndSettle();
+      expect(find.text('Taky správně'), findsOneWidget);
+      expect(find.text('computer'), findsOneWidget);
+      expect(find.text('Zvýrazněná volba odpovídá tvé odpovědi.'), findsOneWidget);
+      verify(() => mockJudge.judge(
+            czech: 'počítač',
+            english: 'PC',
+            answer: 'computer',
+            sentence: 'They copy the data to a _____.',
+            explanation: 'Vysvětlení.',
+          )).called(1);
+
+      await drainTimers(tester);
+    });
+
+    testWidgets('a verdict that comes after the rating does not touch the next card',
+        (WidgetTester tester) async {
+      configureViewport(tester);
+      await addCard(front: 'počítač', back: 'PC', hoursAgo: 2);
+      await addCard(front: 'uniknout', back: 'escape');
+      final verdict = Completer<CardAnswerVerdict?>();
+      onJudge().thenAnswer((_) => verdict.future);
+
+      await tester.pumpWidget(buildTestWidget());
+      await tester.pumpAndSettle();
+      await typeAnswer(tester, 'computer');
+      await tester.tap(find.text('Dobré'));
+      await tester.pumpAndSettle();
+      expect(find.text('uniknout'), findsOneWidget);
+
+      verdict.complete(CardAnswerVerdict.correct);
+      await tester.pumpAndSettle();
+      expect(find.text('uniknout'), findsOneWidget);
+      expect(find.text('Nevím – ukázat řešení'), findsOneWidget, reason: 'na kartičku se ještě neodpovědělo');
 
       await drainTimers(tester);
     });

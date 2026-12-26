@@ -45,6 +45,48 @@ Vrať VÝHRADNĚ validní JSON pole objektů bez formátování a bez dalšího 
 Věty k překladu:
 ${jsonEncode(cards)}''';
 
+  // ── Posudek odpovědi na kartičku ────────────────────────────────────────
+
+  /// Otázka pro rozhodovací model (`CardAnswerJudge`), jak dobrá je odpověď na kartičku.
+  static const String cardAnswerInstructions =
+      'A Czech student of English answers a flashcard: a Czech prompt, sometimes with an English '
+      'sentence that has a gap. The card stores one solution, but other answers can be just as '
+      'correct. Judge the answer by its meaning and by the gap, not by how similar it looks to '
+      'the stored solution.';
+
+  /// Kdy je odpověď správně, i když zní jinak než řešení na kartičce.
+  static const String cardAnswerCorrect =
+      'Correct, natural English for the Czech prompt, even in other words or in another form that '
+      'fits: "enter into a computer" for "enter into a PC", "I am watching" for "I watch", '
+      '"working on" for "work on".';
+
+  /// Kdy student výraz zná, ale udělal v něm chybu.
+  static const String cardAnswerAlmost =
+      'The right expression with a mistake: a typo, a wrong or missing preposition or article, '
+      'a wrong tense, number or verb form.';
+
+  /// Kdy je odpověď špatně.
+  static const String cardAnswerWrong =
+      'A different meaning, not English, or something nobody would say for the Czech prompt.';
+
+  /// Podklady k posudku odpovědi [answer] na zadání [czech] s řešením [english].
+  ///
+  /// [sentence] je věta s mezerou z líce kartičky, [explanation] české vysvětlení z rubu.
+  static String cardAnswerInput({
+    required String czech,
+    required String english,
+    required String answer,
+    String? sentence,
+    String? explanation,
+  }) =>
+      [
+        'Czech prompt: $czech',
+        if (sentence != null && sentence.isNotEmpty) 'Sentence with the gap: $sentence',
+        'Solution on the card: $english',
+        if (explanation != null && explanation.isNotEmpty) 'What the card practises: $explanation',
+        'Answer of the student: ${answer.trim()}',
+      ].join('\n');
+
   // ── Bleskový překlad slova v chatu ──────────────────────────────────────
 
   /// Systémová instrukce bleskového překladače slov.
