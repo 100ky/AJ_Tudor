@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/app_theme.dart';
 import '../../data/data_providers.dart';
 import '../../data/database/app_database.dart';
+import '../../data/models/chat_message.dart';
 import '../../services/agents/scenario_planner_agent.dart';
 import '../../services/agents/topic_preparation_agent.dart';
 import '../../services/agents/voice_director_agent.dart';
@@ -15,7 +16,6 @@ import '../chat/chat_bubble.dart';
 import 'widgets/follow_end_scroll.dart';
 import 'widgets/free_talk_tab.dart';
 import 'widgets/lesson_tab.dart';
-import 'widgets/live_transcript.dart';
 import 'widgets/scenarios_tab.dart';
 import 'widgets/session_setup_view.dart';
 import 'widgets/topic_offers_tab.dart';
@@ -278,9 +278,9 @@ class _CallScreenState extends ConsumerState<CallScreen>
                 ? audioController.playbackVolumeStream
                 : null;
 
-    final messages = tutorState.messages;
-    final hasMessages =
-        messages.isNotEmpty || tutorState.currentTranscript.isNotEmpty;
+    final hasMessages = tutorState.messages.isNotEmpty ||
+        tutorState.currentTranscript.isNotEmpty ||
+        tutorState.studentTranscript.isNotEmpty;
     final tip = directorState.currentTip;
     final repeatTarget = directorState.repeatTarget;
     final cardCue = directorState.activeCardCueCz;
@@ -437,8 +437,11 @@ class _CallScreenState extends ConsumerState<CallScreen>
 
   Widget _buildConversation(VoiceTutorState tutorState, bool isActive) {
     final messages = tutorState.messages;
-    final itemCount =
-        messages.length + (tutorState.currentTranscript.isNotEmpty ? 1 : 0);
+    // Co právě vzniká: řeč tutora a řeč studenta (ta je za ní, když student tutorovi skočil do řeči)
+    final live = [
+      if (tutorState.currentTranscript.isNotEmpty) ChatMessage(tutorState.currentTranscript, isUser: false),
+      if (tutorState.studentTranscript.isNotEmpty) ChatMessage(tutorState.studentTranscript, isUser: true),
+    ];
     final isPaused = tutorState.status == TutorState.paused;
 
     return ShaderMask(
@@ -459,28 +462,25 @@ class _CallScreenState extends ConsumerState<CallScreen>
         builder: (context, controller) => ListView.builder(
           controller: controller,
           padding: EdgeInsets.fromLTRB(16, isActive ? 12 : 24, 16, 16),
-          itemCount: itemCount,
+          itemCount: messages.length + live.length,
           itemBuilder: (context, index) {
-            // Live transkript na konci listu
-            if (index == messages.length) {
-              return LiveTranscript(
-                transcript: tutorState.currentTranscript,
-                cursor: _cursorController,
-              );
-            }
-
-            final msg = messages[index];
+            final isLive = index >= messages.length;
 
             // Dynamická opacity pro vizuální hloubku (při pauze plně čitelné)
             final distanceFromEnd = messages.length - index;
-            final double opacity = isPaused
+            final double opacity = isPaused || isLive
                 ? 1.0
                 : (1.0 - (distanceFromEnd * 0.06)).clamp(0.55, 1.0);
 
+            // Vznikající i hotová zpráva mají na stejném místě stejnou bublinu, takže po
+            // domluvení jen zmizí kurzor. Při pauze nebliká.
             return AnimatedOpacity(
               duration: const Duration(milliseconds: 400),
               opacity: opacity,
-              child: ChatBubble(message: msg),
+              child: ChatBubble(
+                message: isLive ? live[index - messages.length] : messages[index],
+                cursor: !isLive ? null : (isPaused ? kAlwaysCompleteAnimation : _cursorController),
+              ),
             );
           },
         ),

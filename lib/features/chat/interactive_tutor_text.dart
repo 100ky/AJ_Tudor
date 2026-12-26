@@ -1,7 +1,7 @@
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../../core/app_theme.dart';
 import 'phrase_selection.dart';
 import 'tutor_text_selection_recognizer.dart';
@@ -27,7 +27,7 @@ class _TextLineGeometry {
   void add(_WordGeometry g) => words.add(g);
 }
 
-/// Interaktivní textový widget pro zprávy tutora.
+/// Text zprávy v chatu, stejný pro tutora i studenta: v hovoru, v drilu i v historii lekcí.
 ///
 /// Umožňuje:
 /// 1. Klepnutí na anglické slovo pro okamžitý překlad do češtiny.
@@ -38,18 +38,21 @@ class _TextLineGeometry {
 /// Slova českých vět jsou obyčejný text (viz [tokenizeTutorText]).
 class InteractiveTutorText extends StatefulWidget {
   final String text;
-  final TextStyle? style;
-  final TextStyle? strongStyle;
-  final TextStyle? emStyle;
+
+  /// Zprávu řekl student, takže v ní můžou být chyby (na kartičku se její věta neuloží).
+  final bool byStudent;
+
+  /// Blikání kurzoru za textem (0.0–1.0), dokud zpráva ještě vzniká. Hotová ho nemá.
+  final Animation<double>? cursor;
+
   final bool autoOpenTranslationSheet;
   final void Function(String selectedText, String fullSentence)? onSelection;
 
   const InteractiveTutorText({
     super.key,
     required this.text,
-    this.style,
-    this.strongStyle,
-    this.emStyle,
+    this.byStudent = false,
+    this.cursor,
     this.autoOpenTranslationSheet = true,
     this.onSelection,
   });
@@ -74,10 +77,11 @@ class _InteractiveTutorTextState extends State<InteractiveTutorText> {
   @override
   void didUpdateWidget(covariant InteractiveTutorText oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.text != widget.text) {
-      _parseTokens();
-      _clearSelection();
-    }
+    if (oldWidget.text == widget.text) return;
+    final selected = _selectedWords();
+    _parseTokens();
+    // Rozepsaná zpráva přibývá za označením, to zůstane. Změnil-li se text pod ním, zruší se.
+    if (!listEquals(selected, _selectedWords())) _clearSelection();
   }
 
   void _clearSelection() {
@@ -91,11 +95,27 @@ class _InteractiveTutorTextState extends State<InteractiveTutorText> {
 
   void _parseTokens() {
     _tokens = tokenizeTutorText(widget.text);
-    _wordKeys
-      ..clear()
-      ..addEntries(_tokens
-          .where((t) => t.isSelectableWord)
-          .map((t) => MapEntry(t.wordIndex, GlobalKey())));
+    final words = {for (final t in _tokens) if (t.isSelectableWord) t.wordIndex};
+    _wordKeys.removeWhere((index, _) => !words.contains(index));
+    for (final index in words) {
+      _wordKeys.putIfAbsent(index, GlobalKey.new);
+    }
+  }
+
+  /// Rozsah označených slov (první a poslední pořadí); null, když nic označené není.
+  (int, int)? get _selectedRange {
+    final (start, end) = (_selectedStartIndex, _selectedEndIndex);
+    return start == null || end == null ? null : (math.min(start, end), math.max(start, end));
+  }
+
+  /// Označená slova bez interpunkce.
+  List<String> _selectedWords() {
+    final range = _selectedRange;
+    if (range == null) return const [];
+    return [
+      for (final token in _tokens)
+        if (token.isSelectableWord && token.wordIndex >= range.$1 && token.wordIndex <= range.$2) token.cleanWord,
+    ];
   }
 
   /// Obdélník slova [index] v globálních souřadnicích (null, pokud ještě není vykreslené).
@@ -226,19 +246,11 @@ class _InteractiveTutorTextState extends State<InteractiveTutorText> {
   }
 
   void _finishSelection() {
-    if (_selectedStartIndex == null || _selectedEndIndex == null) return;
+    final range = _selectedRange;
+    if (range == null) return;
+    final start = range.$1;
 
-    final start = math.min(_selectedStartIndex!, _selectedEndIndex!);
-    final end = math.max(_selectedStartIndex!, _selectedEndIndex!);
-
-    // Získáme vybraná slova
-    final selectedCleanWords = <String>[];
-    for (final token in _tokens) {
-      if (token.isSelectableWord && token.wordIndex >= start && token.wordIndex <= end) {
-        selectedCleanWords.add(token.cleanWord);
-      }
-    }
-
+    final selectedCleanWords = _selectedWords();
     if (selectedCleanWords.isEmpty) {
       _clearSelection();
       return;
@@ -255,6 +267,7 @@ class _InteractiveTutorTextState extends State<InteractiveTutorText> {
         context,
         englishText: selectedPhrase,
         contextSentence: widget.text,
+        byStudent: widget.byStudent,
         wordPosition: _tokens
             .takeWhile((token) => token.wordIndex != start)
             .where((token) => PhraseSelection.isWord(token.rawText))
@@ -264,35 +277,17 @@ class _InteractiveTutorTextState extends State<InteractiveTutorText> {
     }
   }
 
+  /// O kolik políčko slova přesahuje jeho text na každou stranu. Dvě sousední políčka tak
+  /// mezi slovy nechají přesně běžnou mezeru a klepnout jde i do ní.
+  static const double _wordInset = 2;
+
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final defaultTextColor = AppTheme.textColor(context);
-
-    final baseStyle = widget.style ??
-        GoogleFonts.hankenGrotesk(
-          fontSize: 15,
-          color: defaultTextColor,
-          height: 1.5,
-        );
-
-    final strongStyle = widget.strongStyle ??
-        baseStyle.copyWith(
-          fontWeight: FontWeight.w700,
-          color: isDark ? AppTheme.primaryLight : AppTheme.primaryDark,
-        );
-
-    final emStyle = widget.emStyle ??
-        baseStyle.copyWith(
-          fontStyle: FontStyle.italic,
-        );
-
-    final activeRange = (_selectedStartIndex != null && _selectedEndIndex != null)
-        ? (
-            math.min(_selectedStartIndex!, _selectedEndIndex!),
-            math.max(_selectedStartIndex!, _selectedEndIndex!),
-          )
-        : null;
+    final baseStyle = AppTheme.font(fontSize: 16, color: AppTheme.textPrimary, height: 1.35);
+    final strongStyle = baseStyle.copyWith(fontWeight: FontWeight.w700, color: AppTheme.primaryLight);
+    final emStyle = baseStyle.copyWith(fontStyle: FontStyle.italic);
+    TextStyle styleOf(TutorTextToken token) =>
+        token.isBold ? strongStyle : (token.isItalic ? emStyle : baseStyle);
 
     return RawGestureDetector(
       gestures: {
@@ -340,95 +335,63 @@ class _InteractiveTutorTextState extends State<InteractiveTutorText> {
       },
       behavior: HitTestBehavior.translucent,
       child: Wrap(
-        alignment: WrapAlignment.start,
         crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 0,
-        runSpacing: 3,
         children: [
           for (final token in _tokens)
-            if (token.rawText == '\n')
+            if (token.rawText.contains('\n'))
               const SizedBox(width: double.infinity, height: 4)
-            else if (!token.isSelectableWord)
-              Text(
-                token.rawText,
-                style: token.isBold
-                    ? strongStyle
-                    : (token.isItalic ? emStyle : baseStyle),
-              )
-            else
-              _buildSelectableWord(
-                token: token,
-                baseStyle: token.isBold
-                    ? strongStyle
-                    : (token.isItalic ? emStyle : baseStyle),
-                isSelected: activeRange != null &&
-                    token.wordIndex >= activeRange.$1 &&
-                    token.wordIndex <= activeRange.$2,
-                isDark: isDark,
-              ),
+            else if (token.rawText.trim().isNotEmpty)
+              token.isSelectableWord ? _buildSelectableWord(token, styleOf(token)) : _buildPlainWord(token, styleOf(token)),
+          if (widget.cursor case final cursor?) _buildCursor(cursor),
         ],
       ),
     );
   }
 
-  Widget _buildSelectableWord({
-    required TutorTextToken token,
-    required TextStyle baseStyle,
-    required bool isSelected,
-    required bool isDark,
-  }) {
-    final key = _wordKeys[token.wordIndex];
+  Widget _buildPlainWord(TutorTextToken token, TextStyle style) => Padding(
+        padding: const EdgeInsets.all(_wordInset),
+        child: Text(token.rawText, style: style),
+      );
 
-    return Container(
-      key: key,
-      margin: const EdgeInsets.symmetric(horizontal: 0.5),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () => _onWordTapped(token.wordIndex),
-          borderRadius: BorderRadius.circular(6),
-          splashColor: AppTheme.primary.withValues(alpha: 0.25),
-          highlightColor: AppTheme.primary.withValues(alpha: 0.15),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOut,
-            padding: const EdgeInsets.symmetric(horizontal: 2.5, vertical: 1.5),
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? (isDark
-                      ? AppTheme.primary.withValues(alpha: 0.35)
-                      : AppTheme.primary.withValues(alpha: 0.18))
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: isSelected
-                    ? (isDark ? AppTheme.primaryLight : AppTheme.primary)
-                    : Colors.transparent,
-                width: 1.2,
-              ),
-              boxShadow: isSelected
-                  ? [
-                      BoxShadow(
-                        color: AppTheme.primary.withValues(alpha: 0.25),
-                        blurRadius: 6,
-                        spreadRadius: 1,
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Text(
-              token.rawText,
-              style: isSelected
-                  ? baseStyle.copyWith(
-                      color: isDark ? Colors.white : AppTheme.primaryDark,
-                      fontWeight: FontWeight.w600,
-                    )
-                  : baseStyle,
-            ),
-          ),
-        ),
+  Widget _buildSelectableWord(TutorTextToken token, TextStyle style) {
+    final range = _selectedRange;
+    final index = token.wordIndex;
+    final isSelected = range != null && index >= range.$1 && index <= range.$2;
+    // Označená fráze je jeden souvislý pruh, zaoblený jen na krajích
+    const corner = Radius.circular(6);
+    final radius = BorderRadius.horizontal(
+      left: isSelected && index > range.$1 ? Radius.zero : corner,
+      right: isSelected && index < range.$2 ? Radius.zero : corner,
+    );
+
+    return Material(
+      key: _wordKeys[index],
+      color: isSelected ? AppTheme.primary.withValues(alpha: 0.45) : Colors.transparent,
+      borderRadius: radius,
+      child: InkWell(
+        onTap: () => _onWordTapped(index),
+        borderRadius: radius,
+        splashColor: AppTheme.primary.withValues(alpha: 0.25),
+        highlightColor: AppTheme.primary.withValues(alpha: 0.15),
+        child: _buildPlainWord(token, style),
       ),
     );
   }
-}
 
+  /// Kurzor nezabírá žádnou šířku, aby kvůli němu nepřibyl řádek a na konci zprávy nic neposkočilo.
+  Widget _buildCursor(Animation<double> cursor) => SizedBox(
+        width: 0,
+        height: 18,
+        child: OverflowBox(
+          maxWidth: 2,
+          alignment: Alignment.centerLeft,
+          child: AnimatedBuilder(
+            animation: cursor,
+            builder: (context, _) => ColoredBox(
+              color: AppTheme.textPrimary.withValues(alpha: cursor.value),
+              child: const SizedBox(width: 2, height: 18),
+            ),
+          ),
+        ),
+      );
+}

@@ -1,45 +1,35 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../../data/models/chat_message.dart';
-import '../../services/gemini/gemini_tts_service.dart';
 import '../../core/app_theme.dart';
+import '../../data/models/chat_message.dart';
 import 'interactive_tutor_text.dart';
+import 'message_bubble.dart';
+import 'play_message_button.dart';
 
-/// Bublina zprávy v drilu a v hlasovém hovoru.
+/// Zpráva v drilu a v hlasovém hovoru.
 ///
-/// - Zpráva studenta: dlouhé stisknutí ji zkopíruje do schránky.
-/// - Zpráva tutora: klepnutí na slovo otevře překlad ([InteractiveTutorText]) a tlačítko
-///   s reproduktorem ji přečte nahlas (Gemini TTS).
-class ChatBubble extends ConsumerStatefulWidget {
+/// - Klepnutí na anglické slovo otevře překlad ([InteractiveTutorText]).
+/// - Zpráva tutora má vedle sebe tlačítko, které ji přečte nahlas.
+/// - Zprávu studenta zkopíruje dlouhé stisknutí mimo anglická slova.
+class ChatBubble extends StatelessWidget {
   final ChatMessage message;
 
-  const ChatBubble({super.key, required this.message});
+  /// Blikání kurzoru, dokud zpráva vzniká (tutor nebo student právě mluví). Text přirůstá
+  /// v bublině, ve které zůstane, takže na konci nic neposkočí.
+  final Animation<double>? cursor;
 
-  @override
-  ConsumerState<ChatBubble> createState() => _ChatBubbleState();
-}
+  const ChatBubble({super.key, required this.message, this.cursor});
 
-class _ChatBubbleState extends ConsumerState<ChatBubble> {
-  /// Největší šířka bubliny v poměru k šířce obrazovky.
-  static const double _maxWidthFraction = 0.85;
-
-  bool _isPlayingTts = false;
-
-  void _copyToClipboard(BuildContext context, String text) {
+  void _copyToClipboard(BuildContext context) {
     HapticFeedback.lightImpact();
-    Clipboard.setData(ClipboardData(text: text));
+    Clipboard.setData(ClipboardData(text: message.text));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
           children: [
             const Icon(Icons.check_circle_rounded, color: Colors.white, size: 16),
             const SizedBox(width: 8),
-            Text(
-              'Zpráva zkopírována do schránky',
-              style: GoogleFonts.hankenGrotesk(fontSize: 13),
-            ),
+            Text('Zpráva zkopírována do schránky', style: AppTheme.font(fontSize: 13)),
           ],
         ),
         duration: const Duration(seconds: 2),
@@ -48,143 +38,39 @@ class _ChatBubbleState extends ConsumerState<ChatBubble> {
     );
   }
 
-  Future<void> _playTts(String textToSpeak) async {
-    HapticFeedback.selectionClick();
-    setState(() => _isPlayingTts = true);
-
-    final tts = ref.read(geminiTtsServiceProvider);
-    final success = await tts.speak(textToSpeak);
-
-    if (mounted) {
-      setState(() => _isPlayingTts = false);
-      if (!success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Nepodařilo se přehrát výslovnost. Zkontrolujte připojení.'),
-            backgroundColor: AppTheme.warning,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final msg = widget.message;
-    final isUser = msg.isUser;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final screenWidth = MediaQuery.of(context).size.width;
-    final maxBubbleWidth = screenWidth * _maxWidthFraction;
-
-    final tutorBgColor = AppTheme.glassColor(context);
-    final tutorTextColor = AppTheme.textColor(context);
-    final tutorStrongColor =
-        isDark ? AppTheme.primaryLight : AppTheme.primaryDark;
+    final isUser = message.isUser;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14.0),
-      child: Align(
-        alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisAlignment:
-              isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
-          children: [
-            Flexible(
-              child: Container(
-                constraints: BoxConstraints(maxWidth: maxBubbleWidth),
-                decoration: BoxDecoration(
-                  color: isUser ? AppTheme.surfaceHigh : tutorBgColor,
-                  borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(isUser ? 18 : 6),
-                    topRight: Radius.circular(isUser ? 6 : 18),
-                    bottomLeft: const Radius.circular(18),
-                    bottomRight: const Radius.circular(18),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Hlavní text zprávy
-                    GestureDetector(
-                      onLongPress: isUser ? () => _copyToClipboard(context, msg.text) : null,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        child: isUser
-                            ? Text(
-                                msg.text,
-                                style: GoogleFonts.hankenGrotesk(
-                                  fontSize: 15,
-                                  color: Colors.white,
-                                  height: 1.45,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              )
-                            : InteractiveTutorText(
-                                text: msg.text,
-                                style: GoogleFonts.hankenGrotesk(
-                                  fontSize: 15,
-                                  color: tutorTextColor,
-                                  height: 1.45,
-                                ),
-                                strongStyle: GoogleFonts.hankenGrotesk(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: tutorStrongColor,
-                                ),
-                                emStyle: GoogleFonts.hankenGrotesk(
-                                  fontSize: 15,
-                                  fontStyle: FontStyle.italic,
-                                  color: tutorTextColor,
-                                ),
-                              ),
-                      ),
-                    ),
-
-                    // Tlačítko poslechu pro zprávy tutora
-                    if (!isUser) ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            IconButton(
-                              icon: _isPlayingTts
-                                  ? const SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 1.8,
-                                        color: AppTheme.textSecondary,
-                                      ),
-                                    )
-                                  : const Icon(
-                                      Icons.volume_up_rounded,
-                                      size: 17,
-                                      color: AppTheme.textSecondary,
-                                    ),
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(),
-                              tooltip: 'Přehrát zprávu',
-                              onPressed: _isPlayingTts
-                                  ? null
-                                  : () => _playTts(msg.text),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        mainAxisAlignment: isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Flexible(
+            child: MessageBubble(
+              byStudent: isUser,
+              onLongPress: isUser ? () => _copyToClipboard(context) : null,
+              // Nová slova bublinu plynule rozšíří, řádek u pravého okraje by jinak poskakoval
+              child: AnimatedSize(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
+                alignment: Alignment.topLeft,
+                child: InteractiveTutorText(text: message.text, byStudent: isUser, cursor: cursor),
               ),
             ),
-          ],
-        ),
+          ),
+          // Dokud tutor mluví, tlačítko vidět není, ale místo drží: text se na konci nezalomí jinak
+          if (!isUser)
+            Visibility(
+              visible: cursor == null,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: PlayMessageButton(message.text),
+            ),
+        ],
       ),
     );
   }

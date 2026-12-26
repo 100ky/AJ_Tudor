@@ -589,6 +589,35 @@ void main() {
         await drainTimers(tester);
       });
 
+      testWidgets('the words of the student grow in the bubble where the finished message stays', (tester) async {
+        final agent = await startCall(tester);
+        final messages = agent.state.messages;
+
+        agent.state = agent.state.copyWith(studentTranscript: 'Yesterday I');
+        await settle(tester);
+        expect(find.text('Yesterday'), findsOneWidget);
+        expect(chatPosition(tester).extentAfter, lessThan(1));
+
+        agent.state = agent.state.copyWith(studentTranscript: 'Yesterday I visited my grandmother');
+        await settle(tester);
+        final growing = tester.getRect(find.text('grandmother'));
+
+        // Pauza uprostřed věty: text zůstává
+        agent.state = agent.state.copyWith(status: TutorState.paused);
+        await settle(tester);
+        expect(tester.getRect(find.text('grandmother')), growing);
+
+        agent.state = agent.state.copyWith(
+          status: TutorState.thinking,
+          studentTranscript: '',
+          messages: [...messages, ChatMessage('Yesterday I visited my grandmother', isUser: true)],
+        );
+        await settle(tester);
+        expect(tester.getRect(find.text('grandmother')), growing);
+
+        await drainTimers(tester);
+      });
+
       testWidgets('stays at the end when a message is corrected or a tip takes part of the screen', (tester) async {
         final agent = await startCall(tester);
 
@@ -662,7 +691,7 @@ void main() {
       expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
 
       expect(find.byType(ChatBubble), findsNWidgets(2));
-      expect(find.text('Good morning Tudor!'), findsOneWidget);
+      expect(find.text('Tudor!'), findsOneWidget);
       expect(find.text('morning!'), findsOneWidget);
 
       await drainTimers(tester);

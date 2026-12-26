@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/app_theme.dart';
 import '../../../data/database/app_database.dart';
-import '../../../services/gemini/gemini_tts_service.dart';
 import '../../chat/interactive_tutor_text.dart';
+import '../../chat/message_bubble.dart';
+import '../../chat/play_message_button.dart';
 
-/// Jedna replika přepisu lekce, u studenta případně s opravou chyby
-/// a tlačítkem pro přidání do kartiček. Dlouhý stisk nahlásí problém u repliky.
-class TranscriptBubble extends ConsumerStatefulWidget {
+/// Jedna replika přepisu lekce, u studenta případně s opravou chyby a tlačítkem pro přidání
+/// do kartiček. Problém u repliky nahlásí vlajka nebo dlouhý stisk mimo anglická slova
+/// (podržené slovo se označí k překladu).
+class TranscriptBubble extends StatelessWidget {
   final Transcript transcript;
 
   /// Chyba, kterou tutor v této replice opravil (párováno podle `userSaid`).
@@ -17,8 +17,8 @@ class TranscriptBubble extends ConsumerStatefulWidget {
   /// Volá se po klepnutí na „Přidat do kartiček“.
   final VoidCallback onAddToFlashcards;
 
-  /// Volá se po dlouhém stisku bubliny (nahlášení problému u této repliky).
-  final VoidCallback? onLongPress;
+  /// Nahlášení problému u této repliky.
+  final VoidCallback onReportIssue;
 
   /// Problémy nahlášené u této repliky.
   final List<SessionIssue> issues;
@@ -28,43 +28,16 @@ class TranscriptBubble extends ConsumerStatefulWidget {
     required this.transcript,
     required this.error,
     required this.onAddToFlashcards,
-    this.onLongPress,
+    required this.onReportIssue,
     this.issues = const [],
   });
 
   @override
-  ConsumerState<TranscriptBubble> createState() => _TranscriptBubbleState();
-}
-
-class _TranscriptBubbleState extends ConsumerState<TranscriptBubble> {
-  bool _isPlayingTts = false;
-
-  Future<void> _playTts() async {
-    if (_isPlayingTts) return;
-    HapticFeedback.selectionClick();
-    setState(() => _isPlayingTts = true);
-    try {
-      final success = await ref.read(geminiTtsServiceProvider).speak(widget.transcript.content);
-      if (mounted && !success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Nepodařilo se přehrát výslovnost. Zkontrolujte připojení.'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isPlayingTts = false);
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final transcript = widget.transcript;
-    final error = widget.error;
+    final error = this.error;
     final isUser = transcript.speaker == 'user';
     final hasCard = transcript.inFlashcard || (error != null && error.inFlashcard);
-    final maxWidth = MediaQuery.of(context).size.width * 0.78;
+    final maxWidth = MessageBubble.maxWidth(context);
 
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
@@ -72,112 +45,34 @@ class _TranscriptBubbleState extends ConsumerState<TranscriptBubble> {
         crossAxisAlignment:
             isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
         children: [
-          GestureDetector(
-            onLongPress: widget.onLongPress,
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 4, top: 12),
-              padding: const EdgeInsets.all(14),
-              constraints: BoxConstraints(maxWidth: maxWidth),
-              decoration: BoxDecoration(
-                color: isUser ? AppTheme.surfaceHigh : AppTheme.surface,
-                borderRadius: BorderRadius.only(
-                  topLeft: const Radius.circular(20),
-                  topRight: const Radius.circular(20),
-                  bottomLeft: Radius.circular(isUser ? 20 : 4),
-                  bottomRight: Radius.circular(isUser ? 4 : 20),
+          const SizedBox(height: 12),
+          MessageBubble(
+            byStudent: isUser,
+            onLongPress: onReportIssue,
+            actions: [
+              if (!isUser) PlayMessageButton(transcript.content),
+              MessageAction(
+                tooltip: 'Nahlásit problém',
+                icon: Icons.flag_outlined,
+                onPressed: onReportIssue,
+              ),
+              if (isUser && hasCard) ...[
+                const Icon(Icons.style_rounded, size: 12, color: AppTheme.textSecondary),
+                const SizedBox(width: 4),
+                Text(
+                  'V kartičkách',
+                  style: AppTheme.font(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textSecondary,
+                  ),
                 ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (isUser)
-                    Text(
-                      transcript.content,
-                      style: AppTheme.font(
-                        color: AppTheme.textPrimary,
-                        fontSize: 14.5,
-                        height: 1.45,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    )
-                  else
-                    InteractiveTutorText(
-                      text: transcript.content,
-                      style: AppTheme.font(
-                        color: AppTheme.textPrimary,
-                        fontSize: 14.5,
-                        height: 1.45,
-                      ),
-                    ),
-                  if (!isUser) ...[
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: 'Přehrát zprávu',
-                          onPressed: _isPlayingTts ? null : _playTts,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                          icon: _isPlayingTts
-                              ? const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 1.8,
-                                    color: AppTheme.textSecondary,
-                                  ),
-                                )
-                              : const Icon(
-                                  Icons.volume_up_rounded,
-                                  size: 16,
-                                  color: AppTheme.textSecondary,
-                                ),
-                        ),
-                        if (widget.onLongPress != null) ...[
-                          const SizedBox(width: 12),
-                          IconButton(
-                            tooltip: 'Nahlásit problém',
-                            onPressed: widget.onLongPress,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                            icon: const Icon(
-                              Icons.flag_outlined,
-                              size: 16,
-                              color: AppTheme.textTertiary,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
-                  if (isUser && hasCard) ...[
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.style_rounded,
-                          size: 12,
-                          color: Colors.white70,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'V kartičkách',
-                          style: AppTheme.font(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white70,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
+              ],
+            ],
+            child: InteractiveTutorText(text: transcript.content, byStudent: isUser),
           ),
-          for (final issue in widget.issues) _issueNote(context, issue, maxWidth),
+          const SizedBox(height: 4),
+          for (final issue in issues) _issueNote(context, issue, maxWidth),
           if (error != null)
             Container(
               margin: const EdgeInsets.only(bottom: 8),
@@ -292,7 +187,7 @@ class _TranscriptBubbleState extends ConsumerState<TranscriptBubble> {
 
   Widget _addButton() {
     return InkWell(
-      onTap: widget.onAddToFlashcards,
+      onTap: onAddToFlashcards,
       borderRadius: BorderRadius.circular(8),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),

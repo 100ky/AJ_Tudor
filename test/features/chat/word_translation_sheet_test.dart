@@ -447,6 +447,19 @@ void main() {
       expect(testVoiceAgent.calls, ['pause']);
     });
 
+    testWidgets("knows when the word comes from the student's own message", (tester) async {
+      await openSheet(tester);
+      expect(tester.widget<WordTranslationSheet>(find.byType(WordTranslationSheet)).byStudent, isFalse);
+      await closeSheet(tester);
+
+      await tester.pumpWidget(
+        buildTestWidget(child: const InteractiveTutorText(text: 'I was visit my friends.', byStudent: true)),
+      );
+      await tester.tap(find.text('visit'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<WordTranslationSheet>(find.byType(WordTranslationSheet)).byStudent, isTrue);
+    });
+
     testWidgets('expands from the tapped occurrence of a repeated word', (tester) async {
       when(() => mockTranslationService.translate(
             text: any(named: 'text'),

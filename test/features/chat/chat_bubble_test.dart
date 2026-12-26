@@ -21,46 +21,33 @@ void main() {
     when(() => mockTts.speak(any())).thenAnswer((_) async => true);
   });
 
-  Widget buildTestWidget({required String text, required bool isUser}) {
+  Widget buildTestWidget({required String text, required bool isUser, Animation<double>? cursor}) {
     return ProviderScope(
       overrides: [geminiTtsServiceProvider.overrideWithValue(mockTts)],
       child: MaterialApp(
         theme: AppTheme.darkTheme,
-        home: Scaffold(body: ChatBubble(message: ChatMessage(text, isUser: isUser))),
+        home: Scaffold(
+          body: Column(children: [ChatBubble(message: ChatMessage(text, isUser: isUser), cursor: cursor)]),
+        ),
       ),
     );
   }
 
   group('ChatBubble Tests', () {
-    testWidgets('renders user message on right as plain text',
-        (WidgetTester tester) async {
-      await tester.pumpWidget(
-        buildTestWidget(text: 'Hello, tutor!', isUser: true),
-      );
+    testWidgets('the student and the tutor have the same text, only on the other side', (tester) async {
+      Future<(TextStyle?, Size, Rect)> look({required bool isUser}) async {
+        await tester.pumpWidget(buildTestWidget(text: 'Hello again! Jak se máš?', isUser: isUser));
+        final word = tester.widget<Text>(find.text('again!'));
+        return (word.style, tester.getSize(find.byType(InteractiveTutorText)), tester.getRect(find.byType(InteractiveTutorText)));
+      }
 
-      // Verify text
-      expect(find.text('Hello, tutor!'), findsOneWidget);
+      final student = await look(isUser: true);
+      final tutor = await look(isUser: false);
 
-      // Verify alignment
-      final align = tester.widget<Align>(find.byType(Align).first);
-      expect(align.alignment, Alignment.centerRight);
-
-      // Verify user bubble uses plain Text, not InteractiveTutorText
-      expect(find.byType(InteractiveTutorText), findsNothing);
-    });
-
-    testWidgets('renders tutor message on left with InteractiveTutorText',
-        (WidgetTester tester) async {
-      await tester.pumpWidget(
-        buildTestWidget(text: 'Hello! **How** are you doing today?', isUser: false),
-      );
-
-      // Verify InteractiveTutorText is used for tutor messages
-      expect(find.byType(InteractiveTutorText), findsOneWidget);
-
-      // Verify alignment
-      final align = tester.widget<Align>(find.byType(Align).first);
-      expect(align.alignment, Alignment.centerLeft);
+      expect(student.$1, tutor.$1);
+      expect(student.$2, tutor.$2);
+      final screen = tester.getSize(find.byType(Scaffold)).width;
+      expect(tutor.$3.left, screen - student.$3.right);
     });
 
     testWidgets('tutor message can be played aloud, user message cannot', (WidgetTester tester) async {
@@ -74,9 +61,38 @@ void main() {
       expect(find.byTooltip('Přehrát zprávu'), findsNothing);
     });
 
-    testWidgets('long press on user message copies text and shows SnackBar',
+    testWidgets('a finished message stays where it grew, the tutor one gets its play button', (tester) async {
+      const text = 'So what did you do in Brno last weekend? ' 'It must have been fun to see your friends again after so long.';
+      for (final isUser in [false, true]) {
+        await tester.pumpWidget(buildTestWidget(text: text, isUser: isUser, cursor: kAlwaysCompleteAnimation));
+        final growing = tester.getRect(find.text('long.'));
+        if (!isUser) {
+          await tester.tap(find.byTooltip('Přehrát zprávu'), warnIfMissed: false);
+          verifyNever(() => mockTts.speak(any()));
+        }
+
+        await tester.pumpWidget(buildTestWidget(text: text, isUser: isUser));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(find.text('long.')), growing);
+      }
+    });
+
+    testWidgets('new words widen the student bubble smoothly', (tester) async {
+      await tester.pumpWidget(buildTestWidget(text: 'I like', isUser: true, cursor: kAlwaysCompleteAnimation));
+      final before = tester.getRect(find.text('I')).left;
+
+      await tester.pumpWidget(buildTestWidget(text: 'I like playing', isUser: true, cursor: kAlwaysCompleteAnimation));
+      await tester.pump(const Duration(milliseconds: 60));
+      final during = tester.getRect(find.text('I')).left;
+      await tester.pump(const Duration(milliseconds: 200));
+      final after = tester.getRect(find.text('I')).left;
+
+      expect(during, lessThan(before));
+      expect(after, lessThan(during));
+    });
+
+    testWidgets('long press on the student message copies it, on an English word it selects the word',
         (WidgetTester tester) async {
-      // Mock clipboard
       String? clipboardData;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(SystemChannels.platform, (MethodCall methodCall) async {
@@ -88,14 +104,19 @@ void main() {
       });
 
       await tester.pumpWidget(
-        buildTestWidget(text: 'Copy this message', isUser: true),
+        buildTestWidget(text: 'I visited my friends. Jak se řekne tchyně?', isUser: true),
       );
 
-      // Long press
-      await tester.longPress(find.text('Copy this message'));
+      final onWord = await tester.startGesture(tester.getCenter(find.text('friends.')));
+      await tester.pump(const Duration(seconds: 1));
+      expect(clipboardData, isNull);
+      await onWord.cancel();
       await tester.pumpAndSettle();
 
-      expect(clipboardData, 'Copy this message');
+      await tester.longPress(find.text('tchyně?'));
+      await tester.pumpAndSettle();
+
+      expect(clipboardData, 'I visited my friends. Jak se řekne tchyně?');
       expect(find.text('Zpráva zkopírována do schránky'), findsOneWidget);
       expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
     });
@@ -108,7 +129,8 @@ void main() {
       await tester.pumpWidget(buildTestWidget(text: 'long message ' * 40, isUser: true));
 
       final bubble = find.descendant(of: find.byType(ChatBubble), matching: find.byType(Container)).first;
-      expect(tester.getSize(bubble).width, 680);
+      // Bublina obejme nejdelší řádek, do plné šířky mu může chybět nejvýš jedno slovo
+      expect(tester.getSize(bubble).width, inInclusiveRange(600, 680));
     });
   });
 }

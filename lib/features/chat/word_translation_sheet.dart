@@ -19,8 +19,11 @@ import 'word_translation_controller.dart';
 class WordTranslationSheet extends ConsumerWidget {
   final String englishText;
 
-  /// Zpráva tutora, ze které text pochází.
+  /// Zpráva, ze které text pochází.
   final String? contextSentence;
+
+  /// Zprávu řekl student (viz [WordTranslationRequest]).
+  final bool byStudent;
 
   /// Kolikáté slovo zprávy je v označeném textu první (viz [PhraseSelection.isWord]).
   final int wordPosition;
@@ -29,6 +32,7 @@ class WordTranslationSheet extends ConsumerWidget {
     super.key,
     required this.englishText,
     this.contextSentence,
+    this.byStudent = false,
     this.wordPosition = 0,
   });
 
@@ -37,6 +41,7 @@ class WordTranslationSheet extends ConsumerWidget {
     BuildContext context, {
     required String englishText,
     String? contextSentence,
+    bool byStudent = false,
     int wordPosition = 0,
     VoidCallback? onDismissed,
   }) async {
@@ -59,6 +64,7 @@ class WordTranslationSheet extends ConsumerWidget {
         builder: (_) => WordTranslationSheet(
           englishText: englishText,
           contextSentence: contextSentence,
+          byStudent: byStudent,
           wordPosition: wordPosition,
         ),
       );
@@ -73,7 +79,7 @@ class WordTranslationSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = wordTranslationProvider(
-      (text: englishText, sentence: contextSentence, position: wordPosition),
+      (text: englishText, sentence: contextSentence, byStudent: byStudent, position: wordPosition),
     );
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);

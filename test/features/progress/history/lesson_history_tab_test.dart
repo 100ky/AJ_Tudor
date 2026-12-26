@@ -146,7 +146,7 @@ void main() {
 
       // Detail bottom sheet is opened
       expect(find.text('V restauraci'), findsWidgets);
-      expect(find.text('I would like a cup of coffee, please.'), findsOneWidget);
+      expect(find.text('coffee,'), findsOneWidget);
 
       await drainTimers(tester);
     });

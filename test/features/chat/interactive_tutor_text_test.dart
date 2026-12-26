@@ -91,6 +91,47 @@ void main() {
       expect(selected, 'look forward to');
     });
 
+    testWidgets('the gaps between words are the same in Czech and English', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: InteractiveTutorText(text: 'We cooked. A jak se to řekne?')),
+        ),
+      );
+
+      double gap(String left, String right) =>
+          tester.getRect(find.text(right)).left - tester.getRect(find.text(left)).right;
+      expect(gap('We', 'cooked.'), gap('jak', 'se'));
+      expect(gap('cooked.', 'A'), gap('jak', 'se'));
+      expect(tester.getRect(find.text('We')).height, tester.getRect(find.text('jak')).height);
+    });
+
+    testWidgets('a growing message keeps the selected word, a changed word is not selected any more',
+        (tester) async {
+      String? selected;
+      Future<void> show(String text) => tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: InteractiveTutorText(
+                  text: text,
+                  cursor: kAlwaysCompleteAnimation,
+                  autoOpenTranslationSheet: false,
+                  onSelection: (phrase, fullSentence) => selected = phrase,
+                ),
+              ),
+            ),
+          );
+
+      await show('I look');
+      await tester.tap(find.text('look'));
+      await show('I look forward to meeting you');
+      await tester.tap(find.text('meeting'));
+      expect(selected, 'look forward to meeting');
+
+      await show('I looked forward to meeting you');
+      await tester.tap(find.text('you'));
+      expect(selected, 'you');
+    });
+
     testWidgets('holding a word and dragging selects a phrase', (tester) async {
       String? selected;
 
@@ -164,7 +205,7 @@ void main() {
             body: ListView(
               controller: controller,
               children: [
-                for (var i = 0; i < 20; i++)
+                for (var i = 0; i < 40; i++)
                   InteractiveTutorText(
                     text: 'Line $i with quite a few English words to read.',
                     autoOpenTranslationSheet: false,

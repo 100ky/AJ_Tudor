@@ -97,8 +97,8 @@ void main() {
       completer.complete('Vysvětlení: Minulý čas prostý vyjadřuje ukončený děj v minulosti.\n1. Včera jsem šel do kina.');
       await tester.pumpAndSettle();
 
-      // Verify AI response message is displayed via InteractiveTutorText
-      expect(find.byType(InteractiveTutorText), findsOneWidget);
+      // Zadání studenta i odpověď tutora mají stejný text s překladem
+      expect(find.byType(InteractiveTutorText), findsNWidgets(2));
       expect(find.text('Vysvětlení:'), findsOneWidget);
       expect(find.byType(ChatBubble), findsNWidgets(2)); // User kickoff + Tutor response
     });
@@ -127,12 +127,15 @@ void main() {
       await tester.pump();
 
       // User message is now in the list
-      expect(find.text('Yesterday I went to the cinema'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate((w) => w is ChatBubble && w.message.text == 'Yesterday I went to the cinema'),
+        findsOneWidget,
+      );
 
       await tester.pumpAndSettle();
 
       // AI evaluation is displayed with words parsed by InteractiveTutorText
-      expect(find.byType(InteractiveTutorText), findsOneWidget);
+      expect(find.byType(InteractiveTutorText), findsNWidgets(2));
       expect(find.text('Výborně!'), findsOneWidget);
       expect(find.text('správně!'), findsOneWidget);
     });

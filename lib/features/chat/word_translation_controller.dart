@@ -6,9 +6,9 @@ import '../../core/utils/logger.dart';
 import '../../services/gemini/translation_service.dart';
 import 'phrase_selection.dart';
 
-/// Co se překládá: označený text, zpráva, ze které pochází (null = jen text sám),
-/// a kolikáté slovo zprávy je v něm první.
-typedef WordTranslationRequest = ({String text, String? sentence, int position});
+/// Co se překládá: označený text, zpráva, ze které pochází (null = jen text sám), jestli ji
+/// řekl student, a kolikáté slovo zprávy je v textu první.
+typedef WordTranslationRequest = ({String text, String? sentence, bool byStudent, int position});
 
 /// Stav překladového okna. Překlad patří vždy k frázi [phrase]: dokud není hotový nebo když
 /// se nepovedl, je [translation] null a uložit na kartičku není co.
@@ -42,7 +42,7 @@ class WordTranslationController extends Notifier<WordTranslationState> {
 
   WordTranslationController(this._request);
 
-  /// Text, podle kterého se překládá a který se uloží ke kartičce.
+  /// Text, podle kterého se překládá.
   String get _sentence {
     final sentence = _request.sentence;
     return sentence == null || sentence.trim().isEmpty ? _request.text : sentence;
@@ -99,7 +99,8 @@ class WordTranslationController extends Notifier<WordTranslationState> {
     final result = await _service.saveToFlashcards(
       englishText: phrase.text,
       czechText: translation,
-      contextSentence: _sentence,
+      // Kartička ukazuje svou větu s mezerou. Věta studenta může mít chyby a učil by se je.
+      contextSentence: _request.byStudent ? null : _sentence,
     );
     if (_isCurrent(phrase) && result.isSuccess) {
       state = WordTranslationState.translated(phrase, translation, card: result.valueOrNull);

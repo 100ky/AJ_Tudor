@@ -337,7 +337,7 @@ class _SessionDetailSheetState extends ConsumerState<SessionDetailSheet> {
                           transcript: t,
                           error: error,
                           onAddToFlashcards: () => _addToFlashcards(t, error!),
-                          onLongPress: () => showReportIssueDialog(
+                          onReportIssue: () => showReportIssueDialog(
                               context, ref, widget.session,
                               transcript: t),
                           issues: issues

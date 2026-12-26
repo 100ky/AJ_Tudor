@@ -37,8 +37,8 @@ void main() {
   }
 
   /// Otevře okno pro [text] a počká na první překlad.
-  Future<(WordTranslationController, WordTranslationState Function())> open(String text) async {
-    final provider = wordTranslationProvider((text: text, sentence: sentence, position: 0));
+  Future<(WordTranslationController, WordTranslationState Function())> open(String text, {bool byStudent = false}) async {
+    final provider = wordTranslationProvider((text: text, sentence: sentence, byStudent: byStudent, position: 0));
     final subscription = container.listen(provider, (_, _) {});
     await pumpEventQueue();
     return (container.read(provider.notifier), subscription.read);
@@ -69,6 +69,18 @@ void main() {
     await controller.saveCard();
     expect(state().card, (id: 1, isNew: true));
     verifySaved('fast', 'rychlý');
+  });
+
+  test("a word from the student's own message is translated in context, but saved without the sentence", () async {
+    answer('fast', const Result.success('rychlý'));
+
+    final (controller, state) = await open('fast', byStudent: true);
+    verify(() => service.translate(text: 'fast', contextSentence: sentence)).called(1);
+
+    // Kartička ukazuje svou větu s mezerou a ve větě studenta můžou být chyby
+    await controller.saveCard();
+    expect(state().card, isNotNull);
+    verify(() => service.saveToFlashcards(englishText: 'fast', czechText: 'rychlý', contextSentence: null)).called(1);
   });
 
   test('shows why the translation failed and tries again', () async {
@@ -204,7 +216,7 @@ void main() {
     when(() => service.translate(text: 'fast', contextSentence: any(named: 'contextSentence')))
         .thenAnswer((_) => completer.future);
 
-    final provider = wordTranslationProvider((text: 'fast', sentence: sentence, position: 0));
+    final provider = wordTranslationProvider((text: 'fast', sentence: sentence, byStudent: false, position: 0));
     final subscription = container.listen(provider, (_, _) {});
     expect(subscription.read().isLoading, isTrue);
 
