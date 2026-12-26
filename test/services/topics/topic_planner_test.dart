@@ -132,6 +132,43 @@ void main() {
       );
     });
 
+    test('for a topic from the past recent lessons come first, then the newest of the older ones', () {
+      // Téma navazuje na to, co student v lekci řekl; na rozhovor před dvěma měsíci by si nevzpomněl
+      final records = [
+        record(1, 'cestovani', 70),
+        record(2, 'penize', 35),
+        record(3, 'priroda', 40),
+        record(4, 'sport', 13),
+        record(5, 'zvirata', 20),
+      ];
+
+      for (var seed = 0; seed < 5; seed++) {
+        final offers = TopicPlanner.plan(records, now: now, discussedOnly: true, random: Random(seed)).offers;
+        expect(offers.take(2).map((o) => o.area.id), unorderedEquals(['sport', 'zvirata']));
+        expect(offers.last.area.id, 'penize');
+      }
+    });
+
+    test('an offer knows the last lesson about its area and what was discussed in it', () {
+      TopicRecord titled(int session, String title, int daysAgo) => TopicRecord(
+            sessionId: session,
+            areaId: 'filmy',
+            title: title,
+            discussedAt: now.subtract(Duration(days: daysAgo)),
+          );
+      final records = [
+        titled(36, 'Pán prstenů', 35),
+        titled(42, 'Sledování Odyssey', 22),
+        titled(42, 'Odysseus a jeho plány', 22),
+      ];
+
+      final offer = TopicPlanner.plan(records, now: now, discussedOnly: true).offers.single;
+
+      expect(offer.lastSessionId, 42);
+      expect(offer.lastTitles, ['Sledování Odyssey', 'Odysseus a jeho plány']);
+      expect(TopicPlanner.plan(const [], now: now).offers.first.lastSessionId, isNull);
+    });
+
     test('records of an unknown area are ignored', () {
       final plan = TopicPlanner.plan([record(1, 'zmizela', 0)], now: now, random: Random(4));
       expect(plan.resting, isEmpty);

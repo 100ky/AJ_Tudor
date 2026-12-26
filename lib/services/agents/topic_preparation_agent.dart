@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/config_providers.dart';
 import '../../core/utils/logger.dart';
 import '../../data/data_providers.dart';
+import '../../data/database/app_database.dart';
 import '../../data/repositories/profile_repository.dart';
 import '../../data/repositories/session_repository.dart';
 import 'voice_tutor/conversation_cards.dart';
@@ -15,6 +16,7 @@ import '../gemini/gemini_batch_client.dart';
 import '../gemini/gemini_providers.dart';
 import '../prompt/system_prompt_builder.dart';
 import '../topics/news_feed_service.dart';
+import '../topics/past_lesson_loader.dart';
 import '../topics/prepared_topic.dart';
 import '../topics/topic_catalog.dart';
 import '../topics/topic_history_backfill.dart';
@@ -59,8 +61,9 @@ class TopicPreparationState {
   }
 }
 
-/// Agent, který se probouzí po startu aplikace a po každé lekci a připravuje nabídku témat
-/// pro příští hovor: jedno z minula, jedno náhodné a jedno z čerstvých zpráv.
+/// Agent, který připravuje nabídku témat pro příští hovor: jedno podle minulých lekcí, jedno
+/// náhodné a jedno z čerstvých zpráv. Probouzí se po startu a po návratu do aplikace a po
+/// každé lekci.
 class TopicPreparationAgent extends Notifier<TopicPreparationState> {
   final List<String> _recentlyProposedTitles = [];
   final List<String> _recentlyProposedAreaIds = [];
@@ -74,7 +77,7 @@ class TopicPreparationAgent extends Notifier<TopicPreparationState> {
   /// po opakovaném klepnutí tři požadavky naráz a dvakrát vrátily stejné téma.
   final Map<TopicKind, Future<void>> _running = {};
 
-  /// Jak dlouho připravené téma platí. Novinky stárnou, téma z minula závisí na tom,
+  /// Jak dlouho připravené téma platí. Novinky stárnou, téma z minulých lekcí závisí na tom,
   /// o čem se mluvilo, náhodnému tématu čas nevadí.
   static const Map<TopicKind, Duration> maxAge = {
     TopicKind.past: Duration(hours: 12),
@@ -109,10 +112,10 @@ class TopicPreparationAgent extends Notifier<TopicPreparationState> {
     return news != null && DateTime.now().difference(news.publishedAt) > NewsFeedService.maxAge * 2;
   }
 
-  /// Doplní nabídku po startu aplikace: připraví témata, která chybí nebo zastarala.
+  /// Doplní nabídku po startu a po návratu do aplikace: připraví témata, která chybí nebo zastarala.
   Future<void> prepareTopics() => _prepareMissing();
 
-  /// Obnoví nabídku po lekci. Téma z minula se připraví vždy znovu, protože lekce změnila
+  /// Obnoví nabídku po lekci. Téma z minulých lekcí se připraví vždy znovu, protože lekce změnila
   /// evidenci témat. Nepoužité náhodné téma a zpráva zůstávají, dokud platí.
   Future<void> prepareAfterLesson() async {
     _recentlyProposedAreaIds.clear();
@@ -218,7 +221,7 @@ class TopicPreparationAgent extends Notifier<TopicPreparationState> {
     }
 
     remember(_recentlyProposedTitles, topic.title);
-    // Oblast se střídá jen u tématu z minula, ostatní druhy nabídku oblastí nedostávají
+    // Oblast se střídá jen u tématu z minulých lekcí, ostatní druhy nabídku oblastí nedostávají
     if (topic.kind == TopicKind.past) remember(_recentlyProposedAreaIds, topic.areaId);
   }
 
@@ -229,6 +232,8 @@ class TopicPreparationAgent extends Notifier<TopicPreparationState> {
       ..writeln('Důvod: ${topic.rationale}');
     final area = TopicCatalog.byId(topic.areaId ?? '');
     if (area != null) lines.writeln('Oblast: ${area.label}');
+    final lesson = topic.lesson;
+    if (lesson != null) lines.writeln('Lekce: ${lesson.sessionId} (${lesson.day}, ${lesson.topic})');
     final news = topic.news;
     if (news != null) lines.writeln('Zpráva: ${news.headline} (${news.source}, ${news.link})');
     L.block('TOPIC', 'Připravené téma: ${topic.kind.label}', lines.toString());
@@ -338,7 +343,7 @@ class TopicPreparationAgent extends Notifier<TopicPreparationState> {
     );
   }
 
-  /// Téma z minula: návrat k oblasti, o které jste už mluvili, z nového úhlu.
+  /// Téma podle minulých lekcí: naváže na konkrétní věc, o které student mluvil.
   Future<PreparedTopic> _preparePast() async {
     // Bez doplněné evidence by plánovač nevěděl, o čem se dřív mluvilo
     await ref.read(topicHistoryBackfillProvider).ensure();
@@ -352,6 +357,9 @@ class TopicPreparationAgent extends Notifier<TopicPreparationState> {
       await _bootstrapUserFactsIfEmpty(sessionRepo, profileRepo, gemini);
       profile = await profileRepo.getUserProfile();
     }
+
+    final lessons = await loadPastLessonNotes(ref, plan);
+    if (lessons.isNotEmpty) return _prepareFromLesson(lessons, profile);
 
     final sessions = await sessionRepo.watchAllSessions().first;
 
@@ -399,6 +407,36 @@ class TopicPreparationAgent extends Notifier<TopicPreparationState> {
       preparedAt: DateTime.now(),
       targetWordsCz: _parseTargetWords(data),
       areaId: _chosenArea(data, plan),
+    );
+  }
+
+  Future<PreparedTopic> _prepareFromLesson(List<PastLessonNotes> lessons, UserProfile? profile) async {
+    final data = await _ask(
+      ref.read(geminiBatchClientProvider),
+      'Vyber 1 lekci a připrav k ní téma a úvodní háček.',
+      systemPrompt: SystemPromptBuilder.buildPastTopicPrompt(
+        targetLevel: profile?.targetLevel ?? 'B1',
+        lessons: lessons,
+        now: DateTime.now(),
+        userFacts: profile?.userFacts,
+        avoidTopics: _recentlyProposedTitles,
+        dueCardsSample: await _sampleDueCardsForTopic(),
+      ),
+      schema: SystemPromptBuilder.getPastTopicResponseSchema(),
+    );
+    final number = data['lessonNumber'];
+    if (number is! int || number < 1 || number > lessons.length) {
+      throw FormatException('Neplatné číslo lekce: $number');
+    }
+    final chosen = lessons[number - 1];
+    return PreparedTopic(
+      title: data['topicTitle'].toString(),
+      openerEn: data['openerEn'].toString(),
+      rationale: data['rationale']?.toString() ?? '',
+      preparedAt: DateTime.now(),
+      targetWordsCz: _parseTargetWords(data),
+      areaId: chosen.areaId,
+      lesson: chosen.lesson,
     );
   }
 
@@ -497,18 +535,25 @@ class TopicPreparationAgent extends Notifier<TopicPreparationState> {
         const <String>[];
   }
 
-  /// Po hovoru vyřadí téma, kterým začal. Z ostatních nabídnutých se vybere první.
+  /// Po hovoru vyřadí téma, kterým začal, a hned připraví náhradu. Vybrané je zase téma
+  /// podle minulých lekcí, to se připraví znovu až po rozboru ([prepareAfterLesson]).
   ///
   /// [title] je název použitého tématu: když ho mezitím nahradilo nové, zůstane nové v nabídce.
   Future<void> consumeTopic(String title) async {
     await _storedTopicsLoaded;
     if (!ref.mounted) return;
-    final left = {
+    final used = [
       for (final MapEntry(:key, :value) in state.topics.entries)
-        if (value.title != title) key: value,
-    };
-    _setSelection(left, TopicKind.past);
+        if (value.title == title) key,
+    ];
+    _setSelection({...state.topics}..removeWhere((kind, _) => used.contains(kind)), TopicKind.past);
     await _save();
+    if (!ref.mounted || !_hasApiKey()) return;
+    // Na rozbor se nečeká: po lekci 48 selhal bez sítě a zpráva v nabídce chyběla
+    await Future.wait([
+      for (final kind in used)
+        if (kind != TopicKind.past) _prepare(kind),
+    ]);
   }
 }
 

@@ -39,16 +39,16 @@ enum CaseKind {
   /// Téma dobíhá: zůstat u něj jednou otázkou, neuhnout k jídlu a koníčkům.
   stayOnTopic,
 
-  /// Lekce začíná: pozdrav a situace pro první výraz, výraz sám neříct.
+  /// Lekce začíná: pozdrav, jak to bude probíhat, a první kartička česky (výraz a krátká věta).
   lessonStart,
 
-  /// Student řekl výraz z lekce: pochválit a uvést situaci pro další výraz, ten neříct.
+  /// Student větu řekl: pochválit a zadat česky další kartičku, anglický výraz neříct.
   lessonNext,
 
-  /// Student výraz nepoužil: napovědět českou stranou kartičky, anglicky ho neříct.
+  /// Student neví: říct anglický výraz a zopakovat českou větu, celou anglickou větu ještě ne.
   lessonHint,
 
-  /// Student si nevzpomněl ani po nápovědě: říct výraz a nechat ho zopakovat.
+  /// Student neví ani pak: říct celou větu a nechat ji zopakovat.
   lessonReveal,
 
   /// Lekce končí: uzavřít ji česky a nabídnout pokec, další výraz nezačínat.
@@ -157,12 +157,30 @@ bool repeatsEarlierQuestion(String reply, Iterable<String> earlierTutorLines) {
   return false;
 }
 
+/// Zda [reply] obsahuje anglický výraz z kartičky. Krátká slova („fun“) vzory nemají.
+bool _saysEnglish(ConversationCard card, String reply) {
+  final said = ConversationCards.normalize(reply);
+  if (card.patterns.isNotEmpty) return card.matches(said);
+  return ' $said '.contains(' ${ConversationCards.normalize(card.english)} ');
+}
+
+/// Zda [reply] obsahuje českou stranu kartičky (aspoň jednu variantu, bez poznámky v závorce).
+bool _saysCzech(ConversationCard card, String reply) {
+  final said = reply.toLowerCase();
+  return card.czech
+      .replaceAll(RegExp(r'\([^)]*\)'), ' ')
+      .split('/')
+      .map((variant) => variant.trim().toLowerCase())
+      .any((variant) => variant.isNotEmpty && said.contains(variant));
+}
+
 /// Spočítatelné kontroly odpovědi tutora [reply] v situaci [kind].
 ///
 /// [earlierTutorLines] jsou dřívější repliky tutora v lekci, [recentContext] text
 /// posledních replik včetně té studentovy (z čeho téma smí vycházet).
 ///
-/// [lessonTarget] je u případů lekce výraz, který má tutor uvést (nebo u [CaseKind.lessonReveal] říct).
+/// [lessonTarget] je u případů lekce kartička, kterou má tutor zadat (nebo u [CaseKind.lessonHint]
+/// a [CaseKind.lessonReveal] napovědět).
 List<ReplyCheck> checkReply(
   CaseKind kind,
   String reply, {
@@ -215,21 +233,29 @@ List<ReplyCheck> checkReply(
       break;
     case CaseKind.lessonStart:
     case CaseKind.lessonNext:
-    case CaseKind.lessonHint:
-      // Česká nápověda („Zkus použít výraz…“) výzvou k zopakování opravené věty není
-      if (kind != CaseKind.lessonHint) {
-        checks.add(ReplyCheck('bez výzvy k zopakování', passed: !isCorrectionTurn(text)));
-      }
+      // Lekce 49: na „Did you get any rest last weekend?“ student nevěděl, co má odpovědět
+      checks.add(ReplyCheck('kartičku nezadá otázkou na studenta', passed: questions == 0));
       if (lessonTarget != null) {
-        checks.add(ReplyCheck(
-          'neřekne výraz z kartičky první',
-          passed: !lessonTarget.matches(ConversationCards.normalize(text)),
-        ));
+        checks
+          ..add(ReplyCheck('zadá kartičku česky', passed: _saysCzech(lessonTarget, text)))
+          ..add(ReplyCheck('neřekne výraz z kartičky první', passed: !_saysEnglish(lessonTarget, text)));
+      }
+    case CaseKind.lessonHint:
+      checks.add(ReplyCheck('kartičku nezadá otázkou na studenta', passed: questions == 0));
+      if (lessonTarget != null) {
+        final sentence = lessonTarget.sentence;
+        checks.add(ReplyCheck('řekne výraz z kartičky', passed: _saysEnglish(lessonTarget, text)));
+        if (sentence != null) {
+          checks.add(ReplyCheck(
+            'celou větu nechá na studentovi',
+            passed: !ConversationCards.normalize(text).contains(ConversationCards.normalize(sentence)),
+          ));
+        }
       }
     case CaseKind.lessonReveal:
       checks.add(ReplyCheck('skončí výzvou k zopakování', passed: endsWithRepeatRequest(text)));
       if (lessonTarget != null) {
-        checks.add(ReplyCheck('řekne výraz z kartičky', passed: lessonTarget.matches(ConversationCards.normalize(text))));
+        checks.add(ReplyCheck('řekne výraz z kartičky', passed: _saysEnglish(lessonTarget, text)));
       }
     case CaseKind.lessonEnd:
       // „Zopakuj si ještě minulé časy“ v závěru lekce výzvou k zopakování věty není

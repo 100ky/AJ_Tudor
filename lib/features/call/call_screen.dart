@@ -7,7 +7,6 @@ import '../../data/data_providers.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/chat_message.dart';
 import '../../services/agents/scenario_planner_agent.dart';
-import '../../services/agents/topic_preparation_agent.dart';
 import '../../services/agents/voice_director_agent.dart';
 import '../../services/agents/voice_tutor_agent.dart';
 import '../../services/audio/audio_session_controller.dart';
@@ -388,7 +387,7 @@ class _CallScreenState extends ConsumerState<CallScreen>
       }
       return 'Scénář';
     }
-    return ref.watch(topicPreparationAgentProvider).topic?.title ?? 'Připravené téma';
+    return state.topicTitle.isEmpty ? 'Hovor' : state.topicTitle;
   }
 
   // ── Prázdný stav před zahájením konverzace (Výběr tématu a scénářů) ───────
@@ -425,7 +424,7 @@ class _CallScreenState extends ConsumerState<CallScreen>
     }
 
     final dueCards = ref.watch(dueFlashcardsProvider).value ?? const <Flashcard>[];
-    final lessonCardsCount = conversationCardsFromDue(dueCards).cards.take(VoiceTutorAgent.lessonCardCount).length;
+    final lessonCardsCount = conversationCardsFromDue(dueCards).lessonCards.take(VoiceTutorAgent.lessonCardCount).length;
 
     return SessionSetupView(
       activeMode: activeMode,

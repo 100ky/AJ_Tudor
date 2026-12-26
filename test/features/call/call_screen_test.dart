@@ -357,9 +357,9 @@ void main() {
         fakeTutorAgent: fakeAgent,
         dueCards: [
           card(7, 'vzít si volno', 'take a sick day'),
-          card(11, 'jednou týdně', 'once a week'),
-          // Krátké běžné slovo hovor neověří, v lekci není
-          card(8, 'alespoň', 'least'),
+          card(2, 'zábavný', 'fun'),
+          // Celou větu lekce neprojde
+          card(8, 'Čím začneme?', 'To start things off, what is your first sentence?'),
         ],
       ));
       await tester.pump(const Duration(milliseconds: 300));
@@ -371,8 +371,10 @@ void main() {
       await tester.pump();
       expect(fakeAgent.state.lessonMode, isTrue);
       expect(find.text('Projdeme 2 výrazy z tvých kartiček'), findsOneWidget);
+      expect(find.textContaining('Tutor ti ke každému řekne krátkou větu česky'), findsOneWidget);
       expect(find.text('vzít si volno'), findsOneWidget);
-      expect(find.text('alespoň'), findsNothing);
+      expect(find.text('zábavný'), findsOneWidget);
+      expect(find.text('Čím začneme?'), findsNothing);
 
       await tester.tap(find.text('Připravené téma'));
       await tester.pump(const Duration(milliseconds: 300));
@@ -410,6 +412,29 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Lekce: 1/2 výrazů'), findsOneWidget);
+
+      await drainTimers(tester);
+    });
+
+    testWidgets('the header shows the topic the call started with, not the one chosen for the next call',
+        (WidgetTester tester) async {
+      configureViewport(tester);
+      final fakeAgent = FakeVoiceTutorAgent(VoiceTutorState(status: TutorState.listening, topicTitle: 'Tygr z Indie'));
+      final next = PreparedTopic(
+        title: 'Pěstování bylinek',
+        openerEn: 'How are your herbs doing?',
+        rationale: '',
+        preparedAt: DateTime(2026, 11, 1),
+      );
+
+      await tester.pumpWidget(buildTestWidget(
+        fakeTutorAgent: fakeAgent,
+        topicState: TopicPreparationState(selection: TopicSelection(topics: {TopicKind.past: next})),
+      ));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Tygr z Indie'), findsOneWidget);
+      expect(find.text('Pěstování bylinek'), findsNothing);
 
       await drainTimers(tester);
     });
@@ -490,6 +515,12 @@ void main() {
               rationale: '',
               preparedAt: now,
               areaId: 'zvirata',
+              lesson: PastLesson(
+                sessionId: 42,
+                startedAt: DateTime(2026, 12, 4, 21),
+                topic: 'Králík Dobas a jeho zvyky',
+                summary: '',
+              ),
             ),
             TopicKind.news: PreparedTopic(
               kind: TopicKind.news,
@@ -512,7 +543,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Z minula · Zvířata a mazlíčci'), findsOneWidget);
+      expect(find.text('Z minulých lekcí · 4. 12.'), findsOneWidget);
       expect(find.text('Ze zpráv · BBC News, dnes'), findsOneWidget);
       // Náhodné téma se nepřipravilo: je vidět proč a jde zkusit znovu
       expect(find.text('Náhodné'), findsOneWidget);

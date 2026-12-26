@@ -69,9 +69,10 @@ class SessionDetailController {
 
   /// Vytvoří kartičky z dosud nezpracovaných chyb této lekce.
   Future<Result<int>> generateCards(int sessionId) {
-    return _ref
-        .read(flashcardGenerationServiceProvider)
-        .generateFlashcardsFromErrors(sessionId: sessionId, limit: 15);
+    return _ref.read(flashcardGenerationServiceProvider).generateFlashcardsFromErrors(
+          sessionId: sessionId,
+          geminiClient: _ref.read(geminiBackgroundClientProvider),
+        );
   }
 
   /// Spustí (opakovanou) analýzu lekce agentem paměti. Vrátí, zda se rozbor uložil.

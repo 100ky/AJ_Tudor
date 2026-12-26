@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -207,6 +208,8 @@ void main() {
 
       await notifier.consumeTopic('Zpráva 1');
       expect(container.read(topicPreparationAgentProvider).topic?.title, 'Z minula 1');
+      // Náhrada je hned, na rozbor lekce se nečeká: po lekci 48 selhal a zpráva chyběla
+      expect(container.read(topicPreparationAgentProvider).topics[TopicKind.news]?.title, 'Zpráva 2');
       await notifier.prepareAfterLesson();
 
       final topics = container.read(topicPreparationAgentProvider).topics;
@@ -449,53 +452,77 @@ void main() {
       expect(await profileRepo.getPreparedTopic(), isNull);
     });
 
-    test('the past topic goes back to areas discussed before, not to new ones', () async {
-      // Dřív generátor dostal jen profil a přepisy minulých lekcí a točil se kolem práce a IT
-      await profileRepo.updateUserMemory('Notes');
-      final history = TopicHistoryRepository(db);
-      final yesterday = (await repo.startNewSession()).getOrThrow();
-      await history.replaceForSession(yesterday, DateTime.now().subtract(const Duration(hours: 20)), const [
-        LessonTopic(areaId: 'technologie', title: 'Stremio doplněk'),
-      ]);
-      final lastWeek = (await repo.startNewSession()).getOrThrow();
-      await history.replaceForSession(lastWeek, DateTime.now().subtract(const Duration(days: 9)), const [
-        LessonTopic(areaId: 'cestovani', title: 'Výlet do Toulovcových Maštalí'),
-      ]);
+    /// Lekce před [daysAgo] dny s tématem [title] z oblasti [areaId].
+    Future<int> addLesson(String areaId, String title, {required int daysAgo, List<String> said = const []}) async {
+      final id = (await repo.startNewSession()).getOrThrow();
+      final startedAt = DateTime.now().subtract(Duration(days: daysAgo));
+      await (db.update(db.sessions)..where((s) => s.id.equals(id)))
+          .write(SessionsCompanion(startedAt: Value(startedAt), topicSummary: Value('Souhrn: $title')));
+      for (final line in said) {
+        await repo.addTranscript(sessionId: id, speaker: 'user', content: line);
+      }
+      await TopicHistoryRepository(db)
+          .replaceForSession(id, startedAt, [LessonTopic(areaId: areaId, title: title)]);
+      return id;
+    }
 
+    test('the past topic builds on what the student said in a lesson he can still remember', () async {
+      // Model dřív dostal jen oblasti a z nich vznikala obecná témata („Domácí práce a úklid“),
+      // která student od náhodných nepoznal
+      await profileRepo.updateUserMemory('Notes');
+      await addLesson('technologie', 'Stremio doplněk', daysAgo: 1);
+      final trip = await addLesson(
+        'cestovani',
+        'Výlet do Toulovcových Maštalí',
+        daysAgo: 9,
+        said: ['Yes.', 'We walked ten kilometers in the forest.'],
+      );
       late String prompt;
       answerWith(mockGemini, (systemPrompt) {
         prompt = systemPrompt;
-        return {'topicTitle': 'Další výlet', 'openerEn': 'Where next?', 'rationale': 'Návrat.', 'areaId': 'cestovani'};
+        return {'lessonNumber': 1, 'topicTitle': 'Maštale podruhé?', 'openerEn': 'Last week you told me…'};
       });
 
       await container.read(topicPreparationAgentProvider.notifier).refreshTopic(TopicKind.past);
 
-      expect(prompt, contains('VYBER TÉMA Z JEDNÉ Z TĚCHTO OBLASTÍ'));
-      expect(prompt, contains('Cestování a dovolená: k zopakování, naposledy před 9 dny (Výlet do Toulovcových Maštalí)'));
-      expect(prompt, isNot(contains('NOVÁ oblast, ještě')));
-      expect(prompt, contains('NEDÁVNO PROBRANÉ OBLASTI (teď je nenabízej): Technologie a internet'));
-      expect(prompt, isNot(contains('REÁLNÁ HISTORIE NEDÁVNÝCH ROZHOVORŮ')));
-      expect(container.read(topicPreparationAgentProvider).topic?.areaId, 'cestovani');
-      expect(await profileRepo.getPreparedTopic(), contains('"areaId":"cestovani"'));
+      expect(prompt, contains('(před 9 dny), mluvili jste o: Výlet do Toulovcových Maštalí'));
+      expect(prompt, contains('Souhrn celé lekce: Souhrn: Výlet do Toulovcových Maštalí'));
+      expect(prompt, contains('- We walked ten kilometers in the forest.'));
+      expect(prompt, isNot(contains('- Yes.')));
+      // O včerejším tématu se mluvilo příliš nedávno
+      expect(prompt, isNot(contains('Stremio')));
+      final topic = container.read(topicPreparationAgentProvider).topic!;
+      expect(topic.areaId, 'cestovani');
+      expect(topic.lesson?.sessionId, trip);
+      expect(topic.caption(DateTime.now()), 'Z minulých lekcí · ${topic.lesson!.day}');
+      expect(TopicSelection.decode(await profileRepo.getPreparedTopic()).selected?.lesson?.sessionId, trip);
+    });
+
+    test('a lesson number outside the list is refused', () async {
+      await profileRepo.updateUserMemory('Notes');
+      await addLesson('cestovani', 'Skotsko', daysAgo: 9);
+      answerWith(mockGemini, (_) => {'lessonNumber': 5, 'topicTitle': 'Vymyšlené', 'openerEn': 'Opener?'});
+
+      await container.read(topicPreparationAgentProvider.notifier).refreshTopic(TopicKind.past);
+
+      final state = container.read(topicPreparationAgentProvider);
+      expect(state.topics[TopicKind.past], isNull);
+      expect(state.errors[TopicKind.past], 'Nové téma se nepodařilo připravit.');
     });
 
     test('another past topic comes from another area and starts over when all were offered', () async {
       await profileRepo.updateUserMemory('Notes');
-      for (final (area, title) in const [('cestovani', 'Skotsko'), ('sport', 'Lukostřelba')]) {
-        final id = (await repo.startNewSession()).getOrThrow();
-        await TopicHistoryRepository(db).replaceForSession(
-          id,
-          DateTime.now().subtract(const Duration(days: 9)),
-          [LessonTopic(areaId: area, title: title)],
-        );
-      }
+      await addLesson('cestovani', 'Skotsko', daysAgo: 9);
+      await addLesson('sport', 'Lukostřelba', daysAgo: 9);
       final prompts = <String>[];
       answerWith(mockGemini, (prompt) {
         prompts.add(prompt);
+        // V první nabídce jsou obě lekce v náhodném pořadí, vybere se Skotsko
+        final number = RegExp(r'(\d)\. Lekce z .+ Skotsko').firstMatch(prompt)?.group(1) ?? '1';
         return {
+          'lessonNumber': int.parse(number),
           'topicTitle': 'Téma ${prompts.length}',
           'openerEn': 'Opener?',
-          'areaId': prompts.length.isOdd ? 'cestovani' : 'sport',
         };
       });
 
@@ -505,11 +532,11 @@ void main() {
       await notifier.refreshTopic(TopicKind.past);
 
       expect(prompts, hasLength(3));
-      expect(prompts[1], isNot(contains('Cestování a dovolená: k zopakování')));
-      expect(prompts[1], contains('Sport a pohyb: k zopakování'));
+      expect(prompts[1], isNot(contains('Skotsko')));
+      expect(prompts[1], contains('mluvili jste o: Lukostřelba'));
       // Obě oblasti už se nabízely: znovu od začátku, jen ne hned ta poslední
-      expect(prompts[2], contains('Cestování a dovolená: k zopakování'));
-      expect(prompts[2], isNot(contains('Sport a pohyb: k zopakování')));
+      expect(prompts[2], contains('mluvili jste o: Skotsko'));
+      expect(prompts[2], isNot(contains('Lukostřelba')));
     });
   });
 }

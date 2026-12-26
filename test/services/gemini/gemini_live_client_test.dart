@@ -706,6 +706,27 @@ void main() {
       expect(errors, ['Nepodařilo se obnovit spojení po 5 pokusech.']);
     });
 
+    testCall('after all the attempts failed a forced reconnect still resumes the conversation', (tester) async {
+      client.sessionContinuity = true;
+      await startLesson(tester);
+      await confirmSetupWithToken(tester, channels.single, 'token-1');
+
+      // Aplikace je na pozadí bez sítě, klient to vzdá
+      for (var failed = 0; failed <= 5; failed++) {
+        channels.last.serverCloses();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 10));
+      }
+      expect(channels, hasLength(6));
+      expect(client.isConnected, isFalse);
+
+      // Student se vrátil do aplikace
+      client.forceReconnect();
+      await tester.pump();
+      expect(channels, hasLength(7));
+      expect(channels.last.setup['sessionResumption'], {'handle': 'token-1'});
+    });
+
     testCall('a connection that does not open in ten seconds is replaced by a new one', (tester) async {
       hanging = 1;
       final statuses = <bool>[];

@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import '../../../core/app_theme.dart';
 import '../../../core/widgets/glass_container.dart';
 import '../../../data/database/app_database.dart';
+import '../../../data/models/sentence_highlight.dart';
 import '../../../services/gemini/pronunciation_service.dart';
 import '../card_answer.dart';
-import '../sentence_highlight.dart';
 import 'pronunciation_result.dart';
 
 /// Rub kartičky: správné řešení, odpověď studenta, vysvětlení a původní věta.

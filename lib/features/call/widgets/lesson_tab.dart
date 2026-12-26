@@ -19,7 +19,7 @@ class LessonTab extends ConsumerWidget {
       ref.watch(allErrorLogsProvider).value ?? const [],
     );
     final cards = due.whenData(
-      (list) => conversationCardsFromDue(list).cards.take(VoiceTutorAgent.lessonCardCount).toList(),
+      (list) => conversationCardsFromDue(list).lessonCards.take(VoiceTutorAgent.lessonCardCount).toList(),
     );
     final muted = AppTheme.font(fontSize: 14, color: AppTheme.textSecondary, height: 1.45);
 
@@ -58,8 +58,8 @@ class _LessonPlan extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          'Tutor ti u každého výrazu připraví situaci a ty ho použiješ ve větě. Když si nevzpomeneš, '
-          'napoví ti česky. Nejvýš ${VoiceTutorAgent.lessonMinutes} minut, pak můžete pokračovat pokecem.',
+          'Tutor ti ke každému řekne krátkou větu česky a ty ji řekneš anglicky. Když nevíš, napoví ti. '
+          'Nejvýš ${VoiceTutorAgent.lessonMinutes} minut, pak můžete pokračovat pokecem.',
           style: AppTheme.font(fontSize: 14, color: AppTheme.textSecondary, height: 1.45),
         ),
         if (goal != null) ...[

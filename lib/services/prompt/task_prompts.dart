@@ -25,10 +25,13 @@ Nepřekládej celou větu, neopakuj zadání, nepiš úvod ani markdown. Vrať j
     required String userSaid,
     required String explanation,
   }) =>
-      '''Z této opravené anglické věty z konverzace a chyby studenta extrahuj VÝHRADNĚ cílové anglické slovíčko, frázové sloveso nebo ustálenou kolokaci (1–3 slova), kterou se má student naučit, a její přirozený český překlad.
+      '''Z této opravené anglické věty z konverzace a chyby studenta vyber výraz na kartičku, který se má student naučit, a jeho přirozený český překlad.
 Opravená věta: "$correctForm"
 Výrok studenta: "$userSaid"
 Vysvětlení chyby: "$explanation"
+
+- Výraz je v základním tvaru jako ve slovníku: nejlépe jedno slovo ("treadmill"), jinak ustálené spojení, nejvýš 3 slova ("depend on", "clear one's head"). Ne útržek věty s osobou, časem nebo záporem ("didn't go", "is fixed").
+- Když je chyba jen v gramatice (čas, tvar slovesa, zápor, slovosled, člen, množné číslo), vrať obě pole prázdná. Kartička z ní nevznikne.
 
 Vrať VÝHRADNĚ validní JSON bez markdownu a formátování:
 {"target": "clear one's head", "czech": "vyčistit si hlavu"}''';

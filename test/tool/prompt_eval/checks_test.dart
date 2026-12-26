@@ -101,6 +101,45 @@ void main() {
     });
   });
 
+  group('test promptu tutora: lekce s kartičkami', () {
+    final umbrella = ConversationCard(
+        id: 1, czech: 'deštník', english: 'umbrella', sentence: 'I forgot my umbrella at home.');
+    final fun = ConversationCard(id: 2, czech: 'zábavný', english: 'fun', sentence: 'The first day was fun.');
+    List<String> failed(CaseKind kind, String reply, ConversationCard card) =>
+        checkReply(kind, reply, lessonTarget: card).where((c) => !c.passed).map((c) => c.name).toList();
+
+    test('kartička zadaná česky projde, otázka na studenta ani prozrazený výraz ne', () {
+      expect(
+        failed(CaseKind.lessonNext, 'Spot on! Další výraz: deštník. Řekni anglicky: Zapomněl jsem si doma deštník.', umbrella),
+        isEmpty,
+      );
+      expect(
+        failed(CaseKind.lessonNext, 'Great! Did you take your umbrella today?', umbrella),
+        ['kartičku nezadá otázkou na studenta', 'zadá kartičku česky', 'neřekne výraz z kartičky první'],
+      );
+      // Krátké slovo hlídá kontrola taky
+      expect(
+        failed(CaseKind.lessonStart, 'Další výraz: zábavný, anglicky fun. Řekni anglicky: První den byl zábavný.', fun),
+        ['neřekne výraz z kartičky první'],
+      );
+    });
+
+    test('nápověda dá výraz, ale celou větu nechá na studentovi', () {
+      expect(
+        failed(CaseKind.lessonHint, 'Deštník je umbrella. Zkus to celé: Zapomněl jsem si doma deštník.', umbrella),
+        isEmpty,
+      );
+      expect(
+        failed(CaseKind.lessonHint, 'Řekneme: I forgot my umbrella at home.', umbrella),
+        ['celou větu nechá na studentovi'],
+      );
+      expect(
+        failed(CaseKind.lessonReveal, 'Zkus to zopakovat: I forgot my umbrella at home.', umbrella),
+        isEmpty,
+      );
+    });
+  });
+
   group('test promptu režiséra: kartičky', () {
     final cards = [ConversationCard(id: 7, czech: 'vzít si volno', english: 'take a sick day')];
     final talk = <Map<String, dynamic>>[

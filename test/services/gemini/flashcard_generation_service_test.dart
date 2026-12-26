@@ -39,16 +39,24 @@ void main() {
   });
 
   group('FlashcardGenerationService - cards from errors', () {
-    test('generateFlashcardsFromErrors generates cards and filters out invalid sentences', () async {
+    test('only a real vocabulary error gets a card, the rest is marked as processed', () async {
       final s = (await sessionRepo.startNewSession()).getOrThrow();
 
-      // Valid error
+      await sessionRepo.addErrorLog(
+        sessionId: s,
+        errorType: 'vocabulary',
+        userSaid: 'It hangs on my mood',
+        correctForm: 'It depends on my mood',
+        explanation: 'záležet na = depend on',
+      );
+
+      // Chyba jen v gramatice: dřív z ní vznikla kartička s celou větou, teď ji procvičí Dril
       await sessionRepo.addErrorLog(
         sessionId: s,
         errorType: 'grammar',
         userSaid: 'She do not like tea',
         correctForm: 'She does not like tea',
-        explanation: '3. os. jednotného čísla (nemá ráda čaj)',
+        explanation: '3. os. jednotného čísla',
       );
 
       // Filtered out: userSaid == correctForm
@@ -69,7 +77,9 @@ void main() {
         explanation: 'Irrelevant',
       );
 
-      final client = _FakeBatchClient((prompt) => 'Ona nemá ráda čaj');
+      final client = _FakeBatchClient((prompt) => prompt.contains('It depends on my mood')
+          ? '{"target": "depend on", "czech": "záležet na"}'
+          : '{"target": "", "czech": ""}');
       final genRes = await service.generateFlashcardsFromErrors(
         sessionId: s,
         limit: 10,
@@ -80,13 +90,61 @@ void main() {
       expect(genRes.getOrThrow(), 1);
 
       final cards = await flashcardRepo.getAllFlashcards();
-      expect(cards.length, 1);
-      expect(cards.first.backText, 'She does not like tea');
-      expect(cards.first.frontText, 'Ona nemá ráda čaj');
+      expect(cards.map((c) => (c.frontText, c.backText)), [('záležet na', 'depend on')]);
 
       // Error logs should now be marked as inFlashcard = true
       final logs = await sessionRepo.getErrorLogs(s);
       expect(logs.every((l) => l.inFlashcard), true);
+    });
+
+    test('when Gemini does not answer, the errors stay for the next time', () async {
+      final s = (await sessionRepo.startNewSession()).getOrThrow();
+      for (final word in ['mood', 'garden']) {
+        await sessionRepo.addErrorLog(
+          sessionId: s,
+          errorType: 'vocabulary',
+          userSaid: 'I said wrong $word',
+          correctForm: 'I said $word',
+          explanation: 'x',
+        );
+      }
+      var calls = 0;
+      final overloaded = _FakeBatchClient((_) {
+        calls++;
+        throw const GeminiOverloadedException('503');
+      });
+
+      final failed = await service.generateFlashcardsFromErrors(sessionId: s, geminiClient: overloaded);
+      expect(failed.failureOrNull?.message, 'Gemini teď neodpovídá, zkus to za chvíli.');
+      // Druhá chyba by dopadla stejně, na odpověď se znovu nečeká
+      expect(calls, 1);
+
+      final noKey = await service.generateFlashcardsFromErrors(sessionId: s, geminiClient: null);
+      expect(noKey.isFailure, true);
+      expect(await flashcardRepo.getAllFlashcards(), isEmpty);
+      expect((await sessionRepo.getErrorLogs(s)).any((l) => l.inFlashcard), false);
+    });
+
+    test('an answer that cannot be read is skipped and does not stop the others', () async {
+      final s = (await sessionRepo.startNewSession()).getOrThrow();
+      for (final word in ['mood', 'garden']) {
+        await sessionRepo.addErrorLog(
+          sessionId: s,
+          errorType: 'vocabulary',
+          userSaid: 'I said wrong $word',
+          correctForm: 'I said $word',
+          explanation: 'x',
+        );
+      }
+      final client = _FakeBatchClient((prompt) =>
+          prompt.contains('I said mood') ? 'nesmysl' : '{"target": "garden", "czech": "zahrada"}');
+
+      final result = await service.generateFlashcardsFromErrors(sessionId: s, geminiClient: client);
+
+      expect(result.getOrThrow(), 1);
+      expect((await flashcardRepo.getAllFlashcards()).single.backText, 'garden');
+      final left = (await sessionRepo.getErrorLogs(s)).where((l) => !l.inFlashcard);
+      expect(left.map((l) => l.correctForm), ['I said mood']);
     });
 
     test('generateFlashcardsFromErrors distills atomic target word/phrase from sentence', () async {
@@ -101,7 +159,7 @@ void main() {
       );
 
       final client = _FakeBatchClient((prompt) {
-        if (prompt.contains('extrahuj VÝHRADNĚ cílové anglické slovíčko')) {
+        if (prompt.contains('vyber výraz na kartičku')) {
           return '{"target": "clear one\'s head", "czech": "vyčistit si hlavu"}';
         }
         return 'vyčistit si hlavu';

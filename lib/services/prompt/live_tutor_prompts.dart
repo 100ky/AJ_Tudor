@@ -44,10 +44,11 @@ abstract final class LiveTutorPrompts {
     return prompt;
   }
 
-  /// Úvod hovoru v režimu Lekce (pozdrav a rovnou první výraz).
+  /// Úvod hovoru v režimu Lekce (pozdrav, jak lekce probíhá, a rovnou první výraz).
   static const String lessonOpening =
       "Hello! Please greet me in one short sentence and start today's flashcard lesson according to your "
-      "REŽIM LEKCE instructions: say how many expressions we will practise and start with the first card.";
+      "REŽIM LEKCE instructions: tell me in Czech how many expressions we will practise and that I will say "
+      "your short Czech sentences in English. Then give me the first card in Czech.";
 
   /// Průběh lekce pro tutora: které kartičky student už zvládl a které zbývají.
   static String lessonProgress({required List<String> done, required List<String> remaining}) {
@@ -59,9 +60,11 @@ abstract final class LiveTutorPrompts {
         'Zbývá: ${remaining.map((e) => '"$e"').join(', ')}.';
   }
 
-  /// Vypršel čas lekce.
+  /// Vypršel čas lekce. Když ji tutor po poslední kartičce uzavřel dřív a už si povídají,
+  /// aplikace o tom neví.
   static const String lessonTimeUp =
-      'Lekce: čas vypršel. Dokonči aktuální výraz a lekci uzavři, další výrazy už nezačínej.';
+      'Lekce: čas vypršel. Dokonči aktuální výraz a lekci uzavři, další výrazy už nezačínej. '
+      'Když už jsi lekci uzavřel, nic o ní neříkej a pokračujte v povídání.';
 
   /// Skrytá instrukce uprostřed hovoru – Live API po úvodním setupu nepodporuje
   /// roli `system`, proto ji posíláme jako `user` s tímto prefixem.

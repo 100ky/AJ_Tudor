@@ -1,11 +1,15 @@
 import 'dart:convert';
 
+import '../../core/utils/calendar_days.dart';
+import 'past_lesson.dart';
 import 'topic_catalog.dart';
+
+export 'past_lesson.dart';
 
 /// Odkud téma pro hovor je. Před hovorem se nabízí jedno od každého druhu.
 enum TopicKind {
-  /// Návrat k oblasti, o které jste už mluvili.
-  past('Z minula'),
+  /// Návrat k tomu, co student řekl v některé z minulých lekcí.
+  past('Z minulých lekcí'),
 
   /// Náhodné téma mimo historii i profil studenta.
   random('Náhodné'),
@@ -63,10 +67,7 @@ class TopicNews {
   /// Kdy zpráva vyšla: „dnes“, „včera“, jinak datum.
   String publishedLabel(DateTime now) {
     final local = publishedAt.toLocal();
-    final days = DateTime.utc(now.year, now.month, now.day)
-        .difference(DateTime.utc(local.year, local.month, local.day))
-        .inDays;
-    return switch (days) {
+    return switch (calendarDaysBetween(publishedAt, now)) {
       <= 0 => 'dnes',
       1 => 'včera',
       _ => '${local.day}. ${local.month}.',
@@ -89,6 +90,10 @@ class PreparedTopic {
   /// Zpráva, o které téma je (jen u [TopicKind.news]).
   final TopicNews? news;
 
+  /// Lekce, na kterou téma navazuje (jen u [TopicKind.past]). Null u témat uložených před
+  /// 26. 12. 2026 a u studenta, který ještě žádnou lekci nemá.
+  final PastLesson? lesson;
+
   const PreparedTopic({
     this.kind = TopicKind.past,
     required this.title,
@@ -98,13 +103,14 @@ class PreparedTopic {
     this.targetWordsCz = const [],
     this.areaId,
     this.news,
+    this.lesson,
   });
 
-  /// Popisek nad názvem: druh tématu a u minulých témat oblast, u zpráv médium a den.
+  /// Popisek nad názvem: druh tématu a u minulých lekcí den lekce, u zpráv médium a den.
   String caption(DateTime now) {
     final news = this.news;
     final detail = switch (kind) {
-      TopicKind.past => TopicCatalog.byId(areaId ?? '')?.label,
+      TopicKind.past => lesson?.day ?? TopicCatalog.byId(areaId ?? '')?.label,
       TopicKind.random => null,
       TopicKind.news => news == null ? null : '${news.source}, ${news.publishedLabel(now)}',
     };
@@ -120,6 +126,7 @@ class PreparedTopic {
         if (targetWordsCz.isNotEmpty) 'targetWordsCz': targetWordsCz,
         if (areaId != null) 'areaId': areaId,
         if (news != null) 'news': news!.toJson(),
+        if (lesson != null) 'lesson': lesson!.toJson(),
       };
 
   factory PreparedTopic.fromJson(Map<String, dynamic> json) => PreparedTopic(
@@ -137,6 +144,7 @@ class PreparedTopic {
             const [],
         areaId: TopicCatalog.byId(json['areaId']?.toString() ?? '')?.id,
         news: TopicNews.fromJson(json['news']),
+        lesson: PastLesson.fromJson(json['lesson']),
       );
 }
 
@@ -147,7 +155,8 @@ class PreparedTopic {
 class TopicSelection {
   final Map<TopicKind, PreparedTopic> topics;
 
-  /// Druh, který si student vybral. Jeho téma ještě nemusí být připravené.
+  /// Druh, který si student vybral, po hovoru zase z minulých lekcí. Jeho téma ještě nemusí
+  /// být připravené.
   final TopicKind preferredKind;
 
   const TopicSelection({this.topics = const {}, this.preferredKind = TopicKind.past});
@@ -169,6 +178,7 @@ class TopicSelection {
     if (selected == null) return null;
     return jsonEncode({
       ...selected.toJson(),
+      'preferredKind': preferredKind.name,
       'others': [
         for (final topic in topics.values)
           if (topic.kind != selected.kind) topic.toJson(),
@@ -190,7 +200,8 @@ class TopicSelection {
           for (final topic in [...others, selected])
             if (topic.title.isNotEmpty) topic.kind: topic,
         },
-        preferredKind: selected.kind,
+        // Vybraný druh nemusí mít téma připravené, nahoře pak leží první hotové
+        preferredKind: TopicKind.values.asNameMap()[data['preferredKind']] ?? selected.kind,
       );
     } catch (_) {
       return const TopicSelection();

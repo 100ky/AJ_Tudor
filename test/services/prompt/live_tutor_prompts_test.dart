@@ -62,12 +62,15 @@ void main() {
   test('a lesson opens with the first expression and keeps the tutor up to date', () {
     expect(LiveTutorPrompts.opening(lesson: true, briefing: 'Last time: boats.'), LiveTutorPrompts.lessonOpening);
     expect(LiveTutorPrompts.lessonOpening, contains('REŽIM LEKCE'));
+    expect(LiveTutorPrompts.lessonOpening, contains('your short Czech sentences in English'));
     expect(
       LiveTutorPrompts.lessonProgress(done: ['take a sick day'], remaining: ['once a week', 'work on']),
       'Lekce: student už zvládl "take a sick day". Zbývá: "once a week", "work on".',
     );
     expect(LiveTutorPrompts.lessonProgress(done: ['work on'], remaining: []), contains('lekci uzavři'));
     expect(LiveTutorPrompts.lessonTimeUp, contains('čas vypršel'));
+    // Po poslední kartičce si už povídají a čas vyprší až pak
+    expect(LiveTutorPrompts.lessonTimeUp, contains('Když už jsi lekci uzavřel, nic o ní neříkej'));
   });
 
   test('a whisper with a flashcard tells the tutor to let the student say the phrase', () {

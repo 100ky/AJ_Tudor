@@ -3,8 +3,10 @@ import '../../core/failure.dart';
 import '../../core/utils/logger.dart';
 import '../../core/utils/result.dart';
 import '../../data/data_providers.dart';
+import '../../data/database/app_database.dart';
 import '../../data/repositories/flashcard_repository.dart';
 import '../../data/repositories/session_repository.dart';
+import '../agents/voice_tutor/conversation_cards.dart';
 import 'gemini_batch_client.dart';
 import 'gemini_json.dart';
 import 'gemini_rest_core.dart';
@@ -43,16 +45,19 @@ class FlashcardGenerationService {
     return (clean.isNotEmpty && !clean.startsWith('❌')) ? clean : null;
   }
 
-  /// Automaticky vygeneruje nové kartičky z dosud nezpracovaných chyb studenta.
-  /// 
-  /// [sessionId] volitelné filtrování na konkrétní lekci.
-  /// [limit] maximální počet kartiček vytvořených v jedné dávce (výchozí 15).
-  /// [geminiClient] volitelný klient pro rychlý překlad do češtiny (zadání na líci).
+  /// Vytvoří kartičky z chyb, které ještě kartičku nemají, a vrátí jejich počet.
+  ///
+  /// Výraz v základním tvaru vybere [geminiClient] z opravené věty. Chyba jen v gramatice
+  /// kartičku nedostane, procvičí ji Dril. Dřív z ní vznikla kartička s celou větou.
+  /// [sessionId] omezí výběr na jednu lekci, [limit] je nejvyšší počet nových kartiček.
   Future<Result<int>> generateFlashcardsFromErrors({
+    required GeminiBatchClient? geminiClient,
     int? sessionId,
     int limit = 15,
-    GeminiBatchClient? geminiClient,
   }) async {
+    if (geminiClient == null) {
+      return Result.failure(const GeminiFailure('Kartičky z chyb připravuje Gemini, chybí API klíč.'));
+    }
     try {
       // 1. Získáme dosud nezpracované chyby z databáze
       final allErrors = await _sessions.getErrorLogsWithoutFlashcard(sessionId: sessionId);
@@ -67,6 +72,7 @@ class FlashcardGenerationService {
       final existingErrorLogIds = existingCards.map((c) => c.errorLogId).whereType<int>().toSet();
 
       int createdCount = 0;
+      Object? callError;
       final seenNewPhrases = <String>{};
 
       for (final err in allErrors) {
@@ -111,55 +117,29 @@ class FlashcardGenerationService {
 
         seenNewPhrases.add(lowerCorrect);
 
-        String targetWord = correctForm;
-        String frontText = '';
-        String? contextExample = (correctForm != userSaid && userSaid.isNotEmpty) ? correctForm : userSaid;
-
-        // ZÁSADA ATOMICKÝCH KARTIČEK:
-        // Pokud je correctForm celá dlouhá věta (> 3 slova), zkusíme z ní vydestilovat
-        // cílové slovíčko nebo kolokaci, a celou větu zachováme jako kontextový příklad na rubu.
-        final wordCount = correctForm.split(RegExp(r'\s+')).length;
-        if (wordCount > 3 && geminiClient != null) {
-          try {
-            final prompt = TaskPrompts.extractTargetPhrase(
-              correctForm: correctForm,
-              userSaid: userSaid,
-              explanation: err.explanation,
-            );
-
-            final response = await geminiClient.sendMessage(prompt);
-            final dynamic decoded = decodeModelJson(response);
-            if (decoded is Map) {
-              final t = decoded['target']?.toString().trim();
-              final c = decoded['czech']?.toString().trim();
-              if (t != null && t.isNotEmpty && c != null && c.isNotEmpty) {
-                targetWord = t;
-                frontText = c;
-                contextExample = correctForm;
-              }
-            }
-          } catch (_) {}
+        final ({String english, String czech})? card;
+        try {
+          card = await _cardFromError(geminiClient, err);
+        } on FormatException catch (e) {
+          L.w('Kartička z chyby "$userSaid" nevznikla, odpověď se nedá přečíst: $e');
+          continue;
+        } catch (e) {
+          // Další chyby by dopadly stejně. Nezpracované zůstanou na příště.
+          L.w('Kartičky z chyb: Gemini neodpovědělo: $e');
+          callError = e;
+          break;
         }
-
-        if (frontText.isEmpty && geminiClient != null) {
-          try {
-            frontText = await translateToCzech(geminiClient, targetWord) ?? '';
-          } catch (_) {}
-        }
-
-        if (frontText.isEmpty) {
-          final extracted = FlashcardRepository.extractCzechFromExplanation(err.explanation);
-          frontText = (extracted != null && extracted.isNotEmpty)
-              ? extracted
-              : 'Přeložte do angličtiny';
+        if (card == null) {
+          await _sessions.markErrorLogInFlashcard(err.id);
+          continue;
         }
 
         final cardRes = await _flashcards.addFlashcard(
-          frontText: frontText,
-          backText: targetWord,
+          frontText: card.czech,
+          backText: card.english,
           explanation: err.explanation.isNotEmpty ? err.explanation : 'Oprava chyby z konverzace',
           errorType: err.errorType,
-          sourceSentence: contextExample,
+          sourceSentence: correctForm,
           errorLogId: err.id,
         );
 
@@ -169,12 +149,29 @@ class FlashcardGenerationService {
         }
       }
 
+      if (createdCount == 0 && callError != null) {
+        return Result.failure(const GeminiFailure('Gemini teď neodpovídá, zkus to za chvíli.'));
+      }
       L.i('Úspěšně vygenerováno $createdCount kartiček z chyb.');
       return Result.success(createdCount);
     } catch (e, stack) {
       L.e('Chyba při hromadném generování kartiček z chyb', e, stack);
       return Result.failure(DatabaseFailure('Nepodařilo se vygenerovat kartičky z chyb.'));
     }
+  }
+
+  /// Výraz na kartičku z opravené věty chyby [error]. Null, když je chyba jen v gramatice.
+  /// Chyby volání i nečitelná odpověď (FormatException) propadají dál.
+  static Future<({String english, String czech})?> _cardFromError(GeminiBatchClient geminiClient, ErrorLog error) async {
+    final data = decodeModelJson(await geminiClient.sendMessage(TaskPrompts.extractTargetPhrase(
+      correctForm: error.correctForm.trim(),
+      userSaid: error.userSaid.trim(),
+      explanation: error.explanation,
+    )));
+    if (data is! Map) throw FormatException('Odpověď není objekt', data);
+    final english = data['target']?.toString().trim() ?? '';
+    final czech = data['czech']?.toString().trim() ?? '';
+    return czech.isNotEmpty && ConversationCards.isCardTarget(english) ? (english: english, czech: czech) : null;
   }
 
   /// Automaticky přeloží a opraví staré kartičky se zadáním v chybné angličtině do přirozené češtiny.

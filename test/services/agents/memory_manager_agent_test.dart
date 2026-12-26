@@ -195,10 +195,10 @@ void main() {
           {
             "type": "grammar",
             "userSaid": "I am work as a software engineer for 5 years.",
-            "targetWordOrPhrase": "have been working",
+            "targetWordOrPhrase": "work as",
             "correctForm": "I have been working as a software engineer for 5 years.",
             "explanation": "Předpřítomný průběhový čas vyjadřující děj trvající až do současnosti.",
-            "czechTranslation": "Pracuji jako softwarový inženýr již 5 let."
+            "czechTranslation": "pracovat jako"
           }
         ],
         "topics": [
@@ -264,8 +264,8 @@ void main() {
       // 7. Flashcard created with Czech prompt on front and English on back
       final cards = await flashcardRepo.getAllFlashcards();
       expect(cards.length, 1);
-      expect(cards.first.frontText, 'Pracuji jako softwarový inženýr již 5 let.');
-      expect(cards.first.backText, 'have been working');
+      expect(cards.first.frontText, 'pracovat jako');
+      expect(cards.first.backText, 'work as');
       expect(cards.first.sourceSentence, 'I have been working as a software engineer for 5 years.');
       expect(cards.first.errorType, 'grammar');
 
@@ -488,6 +488,15 @@ void main() {
       final afterAnalysis = createContainer();
       addTearDown(afterAnalysis.dispose);
       expect(afterAnalysis.read(memoryManagerAgentProvider).unfinishedAnalyses, isEmpty);
+    });
+
+    test('a lesson the student left open waits for its analysis even after the app is killed', () async {
+      final s = (await repo.startNewSession()).getOrThrow();
+      container.read(memoryManagerAgentProvider).analyzeLater(s);
+
+      final restarted = createContainer();
+      addTearDown(restarted.dispose);
+      expect(restarted.read(memoryManagerAgentProvider).unfinishedAnalyses, [s]);
     });
 
     test('an analysis that found every model overloaded is tried again later', () async {
@@ -765,6 +774,47 @@ void main() {
       final backs = (await flashcardRepo.getAllFlashcards()).map((c) => c.backText).toSet();
       expect(backs, {'mashed potatoes', 'winterize', 'take a sick day', 'at least', 'take place', 'refill'});
       expect(await repo.watchAllErrorLogs().first, hasLength(8));
+    });
+
+    test('a grammar error and a torn-out piece of a sentence are recorded, but make no card', () async {
+      // Lekce 49: u kartiček „didn't go“ a „depends on“ student nevěděl, co po něm tutor chce
+      final s = (await repo.startNewSession()).getOrThrow();
+      await repo.addTranscript(sessionId: s, speaker: 'user', content: 'I go there yesterday.');
+      await repo.addTranscript(sessionId: s, speaker: 'user', content: 'It depend on mood.');
+      Map<String, String> error(String target, String czech, String correct) => {
+            'type': 'grammar',
+            'userSaid': 'Wrong: $correct',
+            'targetWordOrPhrase': target,
+            'czechCue': czech,
+            'correctForm': correct,
+            'explanation': 'x',
+            'czechTranslation': czech,
+          };
+      when(() => mockGemini.sendMessage(
+        any(),
+        responseSchema: any(named: 'responseSchema'),
+        systemPrompt: any(named: 'systemPrompt'),
+      )).thenAnswer((_) async => jsonEncode({
+            'topicSummary': 'Kartičky',
+            'fluencyScore': 0.7,
+            'estimatedLevel': 'B1',
+            'totalErrors': 3,
+            'briefing': '',
+            'resolvedErrors': [],
+            'vocabulary': [],
+            'newLearnedUserFacts': [],
+            'errors': [
+              error('', '', 'I went there yesterday.'),
+              error("didn't go", 'nešel jsem', "I didn't go to the garden."),
+              error('depend on', 'záležet na', 'It depends on my mood.'),
+            ],
+          }));
+
+      await container.read(memoryManagerAgentProvider).analyzeSession(s);
+
+      final cards = await flashcardRepo.getAllFlashcards();
+      expect(cards.map((c) => (c.frontText, c.backText)), [('záležet na', 'depend on')]);
+      expect(await repo.getErrorLogs(s), hasLength(3));
     });
 
     test('analyzeSession skips errors whose transcript STT rendered in a foreign language', () async {

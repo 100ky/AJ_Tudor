@@ -13,7 +13,18 @@ void main() {
       expect(said('take a sick day', 'I will take a sick-day.'), isTrue);
       expect(said('take a sick day', 'I will take a day off.'), isFalse);
       expect(said('in front of people', 'I am shy in front of people.'), isTrue);
-      expect(said('harvest', 'We harvested herbs.'), isFalse);
+    });
+
+    test('a word or a set phrase counts in any form, a piece of a sentence only as it is', () {
+      expect(said('depend on', 'It depends on the weather.'), isTrue);
+      expect(said('come up with', 'I came up with a new idea.'), isTrue);
+      expect(said('look forward to', "I'm looking forward to it."), isTrue);
+      expect(said('harvest', 'We harvested herbs.'), isTrue);
+      expect(said("clear one's head", 'Running clears my head.'), isTrue);
+      expect(said('depend on', 'He is independent on Mondays.'), isFalse);
+      // U gramatiky jde právě o tvar
+      expect(said("didn't go", "I didn't went there."), isFalse);
+      expect(_card(1, 'transcribed', 'přepsal (minulý čas)').matches('he transcribes it'), isFalse);
     });
 
     test('contractions and their long forms are the same', () {
@@ -27,7 +38,6 @@ void main() {
       expect(said('have been working (for some time)', 'I have been working on it.'), isTrue);
       expect(said('unwind / chill out', 'I need to chill out.'), isTrue);
       expect(said('to recommend', 'Can you recommend a film?'), isTrue);
-      expect(said("clear one's head", 'Running clears my head.'), isFalse);
       expect(said("clear one's head", 'I go running to clear my head.'), isTrue);
       expect(said('be created for', 'The app was created for supervisors.'), isTrue);
     });
@@ -40,6 +50,33 @@ void main() {
       expect(ConversationCards.targetPatterns('winterized'), hasLength(1));
       expect(ConversationCards.targetPatterns('at least'), hasLength(1));
       expect(ConversationCards.targetPatterns('sth'), isEmpty);
+    });
+  });
+
+  group('new cards and the lesson', () {
+    test('a new card is a short expression, not a sentence or a piece of one', () {
+      for (final good in ['depend on', "clear one's head", 'be good at', 'have a mental block', 'treadmill', 'fun']) {
+        expect(ConversationCards.isCardTarget(good), isTrue, reason: good);
+      }
+      for (final bad in ["didn't go", 'is fixed', 'have been working on', 'was created for', "doesn't have", '', '  ']) {
+        expect(ConversationCards.isCardTarget(bad), isFalse, reason: bad);
+      }
+      expect(ConversationCards.isCardTarget('to start things off'), isTrue);
+      expect(ConversationCards.isCardTarget('to start things off now'), isFalse);
+    });
+
+    test('a short word fits a lesson, a whole sentence does not', () {
+      final cards = ConversationCards([
+        _card(1, 'fun'),
+        _card(2, 'To start things off, what is your first sentence?'),
+        _card(3, 'take place'),
+      ]);
+      expect(cards.lessonCards.map((c) => c.id), [1, 3]);
+      // V pokecu by krátké slovo student řekl náhodou
+      expect(cards.cards.map((c) => c.id), [3]);
+      expect(cards.directorPool().map((c) => c.id), [3]);
+      expect(cards.markCompleted(cards.lessonCards.first), isTrue);
+      expect(cards.completed.map((c) => c.id), [1]);
     });
   });
 
@@ -71,6 +108,12 @@ void main() {
       expect(cards.completeBy('Yesterday I winterized the boat.').map((c) => c.id), [2]);
       expect(cards.completeBy('I winterized it again.'), isEmpty);
       expect(cards.completed.map((c) => c.id), [2]);
+    });
+
+    test('a phrase the tutor said in another form is still a repetition', () {
+      final cards = ConversationCards([_card(1, 'depend on')]);
+      expect(cards.completeBy('It depends on my mood.', recentTutorLines: ['Does it depend on the day?']), isEmpty);
+      expect(cards.completeBy('It depends on my mood.').map((c) => c.id), [1]);
     });
 
     test('the lesson judge can complete a card the words did not match, but only once', () {

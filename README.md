@@ -38,17 +38,17 @@ lib/
 │   ├── config_providers.dart  # Nastavení aplikace a API klíč (Riverpod providery nad SharedPreferences)
 │   ├── failure.dart       # Typy chyb (Failure)
 │   ├── gemini_models.dart # Názvy modelů Gemini a jejich řady podle úlohy (GeminiModels)
-│   ├── utils/             # Logger, Result, české tvary podle počtu (czechPlural)
+│   ├── utils/             # Logger, Result, české tvary podle počtu (czechPlural), dny v kalendáři, tvary anglických slov (wordFormsPattern)
 │   └── widgets/           # Prvky vzhledu: povrch karty (GlassContainer), skupina řádků a nadpisy (GroupedSection), přepínač (PillTabs), malý graf (Sparkline)
 ├── data/                  # Datová vrstva (Drift ORM, SQLite)
 │   ├── database/          # Schéma Drift (AppDatabase, tabulky)
-│   ├── models/            # Datové modely a SRS plánovač opakování kartiček
+│   ├── models/            # Datové modely, SRS plánovač opakování kartiček a věta s výrazem z kartičky (sentence_highlight.dart)
 │   ├── repositories/      # Repozitáře: lekce, profil studenta, scénáře, kartičky, evidence témat
 │   └── data_providers.dart  # Providery databáze, repozitářů a datových streamů
 ├── features/              # Složka pro každou záložku aplikace: obrazovka skládá layout, části jsou ve widgets/, akce v *_controller.dart
 │   ├── call/              # Hovor: výběr druhu hovoru, živý přepis, hlasová vlna a ovládání
 │   ├── drill/             # Dril: gramatická cvičebna (GrammarDrillController)
-│   ├── flashcards/        # Kartičky: FlashcardsController, průběh opakování (ReviewSession), výslovnost, odpověď studenta (CardAnswer), věta s mezerou
+│   ├── flashcards/        # Kartičky: FlashcardsController, průběh opakování (ReviewSession), výslovnost, odpověď studenta (CardAnswer)
 │   ├── progress/          # Pokrok: statistiky, grafy, přehled chyb a slovíček
 │   │   └── history/       # Historie lekcí a detail lekce (SessionDetailController)
 │   ├── settings/          # Profil: nastavení (API klíč, hlas, modely, záloha) a ProfileSettingsController
@@ -61,7 +61,7 @@ lib/
     ├── gemini/            # Gemini Live (hovor GeminiLiveClient, průběžný přepis studenta LiveCaptionClient, zprávy live_protocol.dart), společné REST jádro, střídání modelů (ModelWaterfall) a služby (batch, TTS, výslovnost, překlad, opravný přepis, tvorba kartiček a posudek odpovědí)
     ├── prompt/            # Všechny prompty: SystemPromptBuilder (agenti), LiveTutorPrompts (pokyny během hovoru), TaskPrompts (krátké úlohy)
     ├── system/            # Wakelock, záloha databáze, denní připomínky (místní notifikace)
-    └── topics/            # Evidence témat: katalog oblastí (TopicCatalog), plánovač s odstupy (TopicPlanner), zpětné doplnění ze souhrnů; nabídka témat před hovorem (TopicSelection) a zprávy z RSS (NewsFeedService)
+    └── topics/            # Evidence témat: katalog oblastí (TopicCatalog), plánovač s odstupy (TopicPlanner), zpětné doplnění ze souhrnů; nabídka témat před hovorem (TopicSelection), minulá lekce, na kterou téma navazuje (PastLesson), a zprávy z RSS (NewsFeedService)
 ```
 
 ### Pravidla struktury
@@ -150,6 +150,7 @@ Co se zálohuje, určují v `android/app/src/main/res/xml/` soubory `backup_rule
    - Bez tokenu, se shrnutím jako dosud, začíná spojení obnovené proto, že model neodpovídá nebo že se zacyklil na řídicích tokenech. Na zaseknutý hovor nemá smysl navazovat. Podle spotřeby tokenů se spojení neobnovuje: kontext zkracuje server a z čísla v `usageMetadata` se jeho velikost poznat nedá.
    - Když server navázání odmítne, protože předchozí spojení ještě drží (kód 1008, „already connected to an existing client“, typicky po výpadku sítě), token se zahodí a nové spojení se shrnutím se naváže hned. Na uvolnění starého spojení se nečeká, v lekci 33 trvalo přes 18 s.
    - Když server spojení zavře s kódem dřív, než potvrdí nastavení, ubírá se postupně: nejdřív token, pak komprese, nakonec i žádost o token. Lekce pak běží jako bez souvislého hovoru a důvod je v logu („Souvislý hovor: server odmítl…“). Zavření bez kódu je síť a token zůstává.
+8. **Odchod do jiné aplikace**: Hovor se pozastaví a pokračuje se klepnutím na Pokračovat. Android aplikaci na pozadí ztlumí mikrofon a asi po 5 s jí odřízne síť. Pokusy o spojení tam proto selžou, pozastavený hovor ale neukončí a po návratu se spojení naváže samo. Při odchodu se lekce předběžně uzavře a zapíše k rozboru. Když Android aplikaci mezitím ukončí, rozbor proběhne po dalším spuštění.
 
 ---
 
@@ -219,7 +220,8 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 - [ ] První spuštění po aktualizaci na schéma 6 (předtím si udělejte zálohu): historie lekcí, kartičky i profil zůstaly
 - [ ] Překlad slova (klepnutí) a fráze (podržení a tažení) v textu tutora i studenta, rozšíření fráze o sousední slovo, uložení do kartiček tlačítkem. Slovo z repliky studenta se uloží bez věty. U slova, které kartičku už má, je „Tuhle kartičku už máš“
 - [ ] Hovor s puštěným rádiem v místnosti: tutor odpoví i bez úplného ticha a na rádio nereaguje, v logu lekce je řádek s 📻
-- [ ] Připravené téma: před hovorem jsou v nabídce tři témata (z minula, náhodné, ze zpráv), hovor začne vybraným, „Jiná zpráva“ dá jinou zprávu a o zprávě tutor netvrdí nic, co v ní není
+- [ ] Připravené téma: před hovorem jsou v nabídce tři témata (z minulých lekcí s datem lekce, náhodné, ze zpráv), hovor začne vybraným a jeho název je v hlavičce. U tématu z minulé lekce tutor ví, co v ní student říkal. „Jiná zpráva“ dá jinou zprávu a po hovoru se za použité téma připraví nové
+- [ ] Téma ze zpráv: tutor o události netvrdí nic, co ve zprávě není, ale na obecnou otázku (kde to místo leží, co je to za zvíře) odpoví a nevymlouvá se na internet
 - [ ] Scroll přes text zpráv v drilu i v hlasové lekci, česká slova nejdou označit
 - [ ] Detail lekce: opravu jde uložit do kartiček
 - [ ] Smazání lekce, ze které je kartička: lekce z historie zmizí, kartička zůstane
@@ -228,8 +230,9 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 - [ ] Pokrok: „Co se zlepšuje“ (ukazatele s grafem posledních lekcí, u všech je víc líp) a „Na čem pracovat“ (chyby podle druhu, předtím → teď) se ukážou po první lekci s novým rozborem, detail lekce ukáže „Tvoje řeč: N % slov“
 - [ ] Vzhled: spodní lišta s Hovorem uprostřed se během hovoru schová, výběr druhu hovoru rozbalí vybraný řádek, během hovoru je nahoře velká vlna a klepnutím na ni se mluvící Tudor ztiší
 - [ ] Vlastní scénář: po další lekci je v nabídce pořád, během hovoru je v hlavičce jeho název a po hovoru z nabídky zmizí. Nepoužitý jde smazat
-- [ ] Lekce: řádek „Lekce s kartičkami“ ukáže výrazy, tutor je projde jeden po druhém (situace, česká nápověda, výraz a zopakování), na obrazovce „Lekce: N/10 výrazů“, po posledním výrazu nebo po 15 minutách lekci uzavře a nabídne pokec
-- [ ] Kartičky v hovoru: výraz z dnešní kartičky řečený sám od sebe ukáže „Kartička splněna v hovoru“, po konci hovoru přijde souhrn a kartička zmizí z dnešního opakování; zopakování po tutorovi kartičku nesplní
+- [ ] Lekce: řádek „Lekce s kartičkami“ ukáže výrazy, tutor je projde jeden po druhém: řekne česky výraz a krátkou větu a student větu řekne anglicky. Na „nevím“ řekne výraz a zopakuje českou větu, na zážitky se neptá. Na obrazovce je „Lekce: N/10 výrazů“, po posledním výrazu nebo po 15 minutách tutor lekci uzavře a nabídne pokec
+- [ ] Rozbor lekce: nové kartičky mají krátký výraz jako ve slovníku („depend on“, ne „it depends“), chyba jen v gramatice kartičku nedostane
+- [ ] Kartičky v hovoru: výraz z dnešní kartičky řečený sám od sebe, i v jiném tvaru („it depends on“ u „depend on“), ukáže „Kartička splněna v hovoru“, po konci hovoru přijde souhrn a kartička zmizí z dnešního opakování; zopakování po tutorovi kartičku nesplní
 - [ ] Chat nad lekcí (detail lekce v záložce Pokrok) a gramatický dril
 - [ ] Připomínky: zapnutí se zeptá na povolení, notifikace přijde v nastavený čas (může se o pár minut opozdit) i po restartu telefonu
 - [ ] Nastavení: přepínače, úroveň angličtiny, přidání a smazání faktu „O mně“
@@ -242,7 +245,8 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 - [ ] Aplikaci ukončit hned po konci hovoru (rozbor ještě běží) a spustit znovu: v logu je „Opakuji rozbor lekce“ a lekce rozbor dostane
 - [ ] Souhrn lekce v logu: „user:“ odpovídá počtu replik studenta a `ai_response_latency` vychází na stovky až tisíce ms
 - [ ] Souvislý hovor (přepínač v Nastavení): lekce začne normálně a v logu je „Souvislý hovor: žádám server o token“ a `SessionResumptionUpdate … token přišel`. Po dvouminutové pauze: v logu „navazuji tokenem“ a „spojení navázalo na stejný hovor“, tutor pokračuje bez nového pozdravu. Po vypnutí a zapnutí Wi-Fi uprostřed hovoru: server token odmítne (1008), hned potom „Zkusím to bez něj“ a do vteřiny „Spojení obnoveno“, tutor naváže podle shrnutí
-- [ ] Odchod z aplikace během hovoru (tlačítko Domů nebo zhasnutí displeje): v logu „Aplikace odešla na pozadí, hovor pozastavuji“, po návratu je hovor pozastavený a pokračuje klepnutím na Pokračovat. Stažení lišty oznámení hovor nepozastaví
+- [ ] Odchod z aplikace během hovoru (jiná aplikace, tlačítko Domů nebo zhasnutí displeje) aspoň na minutu: po návratu je hovor pozastavený, spojení se naváže samo a pokračuje se klepnutím na Pokračovat. Stažení lišty oznámení hovor nepozastaví
+- [ ] Odchod z hovoru a zavření aplikace v přehledu aplikací: po spuštění je lekce v historii a rozbor se dokončí sám
 - [ ] Ukončení lekce: po klepnutí na Ukončit je vidět „Ukončuji lekci…“, další klepnutí nic nespustí a po konci lekce nesvítí ukazatel mikrofonu
 - [ ] Souvislý hovor v lekci delší než 15 minut: spojení se samo neobnovuje (`Reconnecty: 0` v souhrnu na konci logu lekce) a tutor ví, co zaznělo na začátku
 - [ ] Reset paměti, jen pokud vám nevadí přijít o to, co si Tudor pamatuje
@@ -268,14 +272,15 @@ Historie úprav včetně hotových bodů a podrobností z rozborů lekcí je v [
 **Hovor a prompty**
 
 8. **Zvuk v pozadí:** vyzkoušet hovor s puštěným rádiem a z logu zjistit, o kolik je tišší než student. Mikrofon má zapnuté automatické zesílení (`autoGain`), které může rádio v pauzách zesílit; pak ho zkusit vypnout a znovu ověřit prahy. V lekci 46 se rozpoznání rádia pětkrát spustilo v tiché místnosti, když student mluvil potichu. Práh zvedlo nejvýš na 5 s a větu neuřízlo.
-9. **Prompty po lekci 45 nejsou ověřené testem promptů.** Porovnat na `private/lekce45_cases.json`, `private/lekce45_director_cases.json` a na běžné sadě (výchozí běh je potřeba nový, starý je z `gemini-3.8-live`). Testem neprošel ani pokyn `LiveTutorPrompts.answerAfterResume`. Pravidlo o otázkách nejvýš asi o 12 slovech tutor v lekci 46 nedodržel (v průměru 14 slov), proto po dlouhé otázce dostává skryté připomenutí. Jeho účinek změřit na `private/dlouhe_otazky.json` s `--no-question-reminder` a bez něj a v příští lekci podle řádku `tutor_question_words` v souhrnu.
+9. **Prompty po lekcích 45 a 49 nejsou ověřené testem promptů.** Lekci s kartičkami, zprávu a téma z minulé lekce měří `private/lesson_cases_v5.json` (13 případů). Ostatní porovnat na `private/lekce45_cases.json`, `private/lekce45_director_cases.json` a na běžné sadě (výchozí běh je potřeba nový, starý je z `gemini-3.8-live`). Testem neprošel ani pokyn `LiveTutorPrompts.answerAfterResume`. Pravidlo o otázkách nejvýš asi o 12 slovech tutor v lekci 46 nedodržel (v průměru 14 slov), proto po dlouhé otázce dostává skryté připomenutí. Jeho účinek změřit na `private/dlouhe_otazky.json` s `--no-question-reminder` a bez něj a v příští lekci podle řádku `tutor_question_words` v souhrnu.
 10. **Opravný přepis si z krátkých útržků vymýšlí věty** (lekce 36, 38 a 42). Pojistka `fitsVoicedTime` zahodí delší výmysly, kratší projdou. Na nahrávkách porovnat upravený prompt a model `gemini-transcribe-1`, který je jen na přepis (bezplatně 300 požadavků denně).
 11. **Útržek zvuku před pauzou zůstává rozpracovanou replikou** (lekce 38). Zvážit, jestli při pauze nezahodit repliku kratší než 700 ms, kterou server ještě nedostal.
 12. **Zaseknutí modelu na serveru:** model po replice přestane odpovídat, aplikace spojení obnoví. Příčina je nejspíš v Gemini Live (lekce 17 a 18). V lekci 46 se tutor navíc třikrát odmlčel uprostřed věty na 3 až 8 s.
 13. **Tutor občas pochválí špatně zopakovanou opravu** („I will call.“ místo „I will code.“ → „Exactly!“). Nejspíš studenta špatně slyší.
 14. **Detekce krátkých odpovědí** je od 17. 11. opravená, chování v hovoru zbývá ověřit.
+15. **Hledání na internetu v hovoru.** Tutor na internet nemá přístup, ze zprávy zná jen titulek a krátké shrnutí. Podle dokumentace umí `gemini-4-live` hledat přes Google (`tools: googleSearch`) i na bezplatné úrovni. Než se zapne, vyzkoušet na několika krátkých spojeních, jestli kvůli tomu nezamrzá zvuk (jako dřív kvůli jiným `tools`), jak se prodlouží odpověď a kolik hledání denně projde.
 
 **Kartičky**
 
-15. **Kartičky smazané chybnou deduplikací (do října 2026) se samy nevrátí.** Jejich chyby mají dál příznak `in_flashcard`. Vynulování by vrátilo i chyby vyřazené záměrně, proto zatím neproběhlo.
-16. **Posudek odpovědí na kartičky** (`CardAnswerJudge`) ještě neběžel se skutečným modelem. Vyzkoušet ho na několika desítkách odpovědí: synonymum, překlep, jiná předložka, jiný čas a úplně špatná odpověď.
+16. **Kartičky smazané chybnou deduplikací (do října 2026) se samy nevrátí.** Jejich chyby mají dál příznak `in_flashcard`. Vynulování by vrátilo i chyby vyřazené záměrně, proto zatím neproběhlo.
+17. **Posudek odpovědí na kartičky** (`CardAnswerJudge`) ještě neběžel se skutečným modelem. Vyzkoušet ho na několika desítkách odpovědí: synonymum, překlep, jiná předložka, jiný čas a úplně špatná odpověď.

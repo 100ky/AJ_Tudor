@@ -2,6 +2,22 @@
 
 Deník změn od nejnovější. Návod a otevřené body jsou v [`README.md`](../README.md), sem patří, co se měnilo a proč. Starší oddíly popisují stav v době zápisu a můžou zmiňovat kód, který už neexistuje.
 
+## Odchod z hovoru, lekce s kartičkami a nabídka témat (26. 12. 2026)
+
+Nahlášené potíže: tutor řekl, že nemá přístup k internetu, hovor po přepnutí do jiné aplikace zmizel, v lekci s kartičkami student nevěděl, co má odpovědět, a nabídka před hovorem byla pomíchaná. Příčiny jsou z logů lekcí 48 a 49 a z databáze telefonu. Odchod z hovoru je vyzkoušený v emulátoru s Androidem 17 proti napodobenému serveru: po 75 s v jiné aplikaci zůstal hovor pozastavený, spojení se do vteřiny navázalo na tentýž hovor a po klepnutí na Pokračovat hovor běžel dál. Nové prompty s modelem ještě neběžely a na telefonu úprava nainstalovaná není. Testů je 864.
+
+- **Hovor přežije přepnutí do jiné aplikace.** Android asi 5 s po odchodu odřízne aplikaci síť. Po pěti marných pokusech o spojení se hovor ukončil chybou, i když byl pozastavený (lekce 48). Teď zůstane pozastavený a po návratu se spojení naváže samo. Při odchodu se lekce uzavře a zapíše k rozboru, takže se neztratí, ani když Android aplikaci ukončí. Čas strávený jinde se do délky hovoru nepočítá.
+- **Lekce s kartičkami zadává česky.** V lekci 49 student splnil jednu kartičku z devíti. Tutor měl podle zadání pokládat otevřené otázky („Did you get any rest last weekend?“ na „neodpočíval jsem“) a student musel hádat, který výraz má použít. Teď tutor řekne výraz a krátkou větu česky a student ji řekne anglicky. Větu má z kartičky (`ConversationCard.sentence`).
+- **Do lekce jdou i krátká slova** („fun“, „carp“). Hovor je vynechával, protože v pokecu by je student splnil náhodou. V lekci splnění posoudí rozhodčí.
+- **Nové kartičky mají jen krátký výraz jako ve slovníku** („depend on“). Útržky vět („didn't go“, „is fixed“) a chyby jen v gramatice kartičku nedostanou, ty procvičí Dril.
+- **Výraz se pozná i v jiném tvaru** (`english_word_forms.dart`). „It depends on the weather“ splní v hovoru „depend on“ a z věty s „flown“ se udělá mezera i na kartičce „fly“. Gramatická kartička platí dál jen doslova.
+- **Téma „Z minulých lekcí“ navazuje na konkrétní lekci.** Model dřív dostal jen názvy oblastí, takže vznikala obecná témata („Domácí práce a úklid“). Teď vybírá z lekcí za posledních 30 dní podle toho, co v nich student říkal (`PastLesson`). V nabídce je u tématu datum lekce a tutor v hovoru ví, na co navazuje.
+- **Nabídka se doplní hned po hovoru.** Náhradu za použité náhodné téma nebo zprávu připravila aplikace až po rozboru lekce, a když selhal, řádek „Ze zpráv“ zůstal prázdný. Teď na rozbor nečeká a po návratu do aplikace doplní, co chybí. Hlavička hovoru ukazuje téma, kterým hovor začal, i když se nabídka mezitím změní.
+- **Tutor se nevymlouvá na internet.** Ze zprávy zná jen titulek a krátké shrnutí a pravidlo „víš jen to, co je tady napsané“ vztáhl i na obecné otázky, třeba kde leží Vánoční ostrov. Podrobnosti události dál nevymýšlí, na obecné otázky ale odpoví. Hledat na webu neumí (README, otevřený bod 15).
+- **Zpráva o konci času** už nepřeruší pokec, když tutor lekci uzavřel dřív.
+- **Rozbory lekcí 48 a 49** v telefonu čekají. Aplikace hned po hovoru přešla na pozadí, kde nemá síť. Dokončí se, až bude chvíli otevřená.
+- **Test promptu** pozná lekci, která nezadává česky nebo se ptá na zážitky, a má novou sadu `private/lesson_cases_v5.json` (13 případů).
+
 ## Hovor: text studenta přibývá během řeči, nemizí a jde přeložit (26. 12. 2026)
 
 Nahlášené potíže: text studenta vypadá jinak než text tutora, nejde označit, objeví se až celý najednou a při pauze uprostřed věty zmizí. Příčiny jsme hledali v logu 11 lekcí z telefonu. Průběžný přepis je vyzkoušený proti skutečnému serveru se syntetickým hlasem (7 krátkých spojení). Na telefonu je nainstalovaná od 26. 12. i s úpravou kartiček z dalšího oddílu, v hovoru tam ještě neběžela. Testů je 826.

@@ -16,6 +16,12 @@ class TopicOffer {
   /// Co jste v oblasti probrali, od nejnovějšího (nejvýš tři).
   final List<String> recentTitles;
 
+  /// Lekce, ve které jste o oblasti mluvili naposledy (null u nové).
+  final int? lastSessionId;
+
+  /// Co jste z oblasti probrali v lekci [lastSessionId].
+  final List<String> lastTitles;
+
   /// Náměty z katalogu.
   final List<String> seeds;
 
@@ -25,6 +31,8 @@ class TopicOffer {
     required this.lastDiscussed,
     required this.recentTitles,
     required this.seeds,
+    this.lastSessionId,
+    this.lastTitles = const [],
   });
 
   /// Řádek pro prompt: název, jestli je nová nebo k zopakování, a náměty.
@@ -75,6 +83,10 @@ abstract final class TopicPlanner {
   /// Kolik oblastí se nabízí.
   static const int offerCount = 3;
 
+  /// Jak starou lekci si student ještě pamatuje. Téma z minulých lekcí navazuje na to, co
+  /// v ní řekl, takže novější lekce mají přednost před tou, která čeká nejdéle.
+  static const Duration rememberedFor = Duration(days: 30);
+
   /// Odstup po [sessions] lekcích s oblastí: 2, 4, 8… dní, nejvýš [maxRestDays].
   static Duration restAfter(int sessions, {int maxRestDays = defaultMaxRestDays}) {
     if (sessions <= 0) return Duration.zero;
@@ -89,9 +101,10 @@ abstract final class TopicPlanner {
   /// ke svému odstupu. Když nové oblasti došly, místo nové přijde nejméně probraná.
   /// Oblasti v [exclude] se nenabízejí (např. téma, o kterém se právě mluví).
   ///
-  /// S [discussedOnly] nabídne jen oblasti, o kterých jste už mluvili (téma „z minula“):
-  /// ty, kterým odstup uplynul, a když žádná taková není, ty, které odpočívají nejdéle.
-  /// Nové oblasti přijdou na řadu, jen když probraná nezbývá žádná.
+  /// S [discussedOnly] nabídne jen oblasti, o kterých jste už mluvili (téma z minulých lekcí):
+  /// ty, kterým odstup uplynul, nejdřív z lekcí za posledních [rememberedFor]. Když žádná
+  /// taková není, ty, které odpočívají nejdéle. Nové oblasti přijdou na řadu, jen když
+  /// probraná nezbývá žádná.
   static TopicPlan plan(
     List<TopicRecord> records, {
     required DateTime now,
@@ -136,6 +149,7 @@ abstract final class TopicPlanner {
 
     TopicOffer offer(TopicArea area) {
       final titles = [...?titlesByArea[area.id]]..sort((a, b) => b.discussedAt.compareTo(a.discussedAt));
+      final lastSessionId = titles.firstOrNull?.sessionId;
       final seeds = [...area.seeds]..shuffle(rng);
       return TopicOffer(
         area: area,
@@ -144,15 +158,26 @@ abstract final class TopicPlanner {
         recentTitles: [
           for (final title in titles.map((t) => t.title).toSet().take(3)) title,
         ],
+        lastSessionId: lastSessionId,
+        lastTitles: [
+          for (final title in titles)
+            if (title.sessionId == lastSessionId) title.title,
+        ],
         seeds: seeds.take(3).toList(),
       );
     }
 
     final chosen = <TopicArea>[];
     if (discussedOnly) {
+      final remembered = <TopicArea>[], older = <TopicArea>[];
+      for (final (area, _) in due) {
+        (now.difference(lastByArea[area.id]!) <= rememberedFor ? remembered : older).add(area);
+      }
       // Losuje se z nejdéle čekajících: jinak by se při nevybraném tématu nabízely pořád tytéž tři
-      final longestWaiting = due.take(count * 2).map((d) => d.$1).toList()..shuffle(rng);
-      chosen.addAll(longestWaiting.take(count));
+      chosen.addAll((remembered.take(count * 2).toList()..shuffle(rng)).take(count));
+      // Ze starších lekcí nejdřív ty novější
+      older.sort((a, b) => lastByArea[b.id]!.compareTo(lastByArea[a.id]!));
+      chosen.addAll(older.take(count - chosen.length));
       if (chosen.isEmpty) {
         chosen.addAll(resting.reversed.map((r) => r.$1).where((a) => !exclude.contains(a.id)).take(count));
       }

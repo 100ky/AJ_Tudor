@@ -88,6 +88,9 @@ class VoiceTutorState {
   final List<ConversationCard> lessonCards;
   /// Lekce skončila (všechny výrazy splněné nebo vypršel čas), hovor pokračuje pokecem.
   final bool lessonFinished;
+  /// Název připraveného tématu, kterým hovor začal. Prázdný bez něj a po změně tématu.
+  /// Nabídka na příště se během hovoru mění, pro název v hlavičce se proto nehodí.
+  final String topicTitle;
 
   /// Vytvoří výchozí nebo specifický stav Voice Tutora.
   VoiceTutorState({
@@ -102,6 +105,7 @@ class VoiceTutorState {
     this.lessonMode = false,
     this.lessonCards = const [],
     this.lessonFinished = false,
+    this.topicTitle = '',
   });
 
   /// Kolik výrazů lekce student už řekl sám.
@@ -122,6 +126,7 @@ class VoiceTutorState {
     bool? lessonMode,
     List<ConversationCard>? lessonCards,
     bool? lessonFinished,
+    String? topicTitle,
   }) {
     return VoiceTutorState(
       status: status ?? this.status,
@@ -135,6 +140,7 @@ class VoiceTutorState {
       lessonMode: lessonMode ?? this.lessonMode,
       lessonCards: lessonCards ?? this.lessonCards,
       lessonFinished: lessonFinished ?? this.lessonFinished,
+      topicTitle: topicTitle ?? this.topicTitle,
     );
   }
 }
@@ -338,8 +344,8 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Odchod na pozadí hovor pozastaví. Aplikace nemá službu na popředí, takže jí Android
-    // na pozadí mikrofon ztlumí: tutor by slyšel jen ticho a server by spojení po chvíli
-    // zavřel. Po návratu hovor zůstane pozastavený a pokračuje se klepnutím na Pokračovat.
+    // na pozadí ztlumí mikrofon a asi po pěti vteřinách odřízne síť. Po návratu hovor zůstane
+    // pozastavený a pokračuje se klepnutím na Pokračovat.
     // Stav inactive (stažená lišta oznámení, systémový dialog) hovor nepozastaví.
     if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
       final status = this.state.status;
@@ -347,14 +353,24 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
         L.i('Aplikace odešla na pozadí, hovor pozastavuji.');
         unawaited(pauseSession());
       }
+      if (state == AppLifecycleState.paused) _saveLeftLesson();
       return;
     }
 
     // Pokud se aplikace vrátí z pozadí (resumed) a probíhá hovor, zkontrolujeme stav WebSocketu.
     // Pokud je socket odpojen, přepneme stav na reconnecting a vynutíme reconnect.
     if (state == AppLifecycleState.resumed) {
-      if (this.state.status == TutorState.idle) unawaited(_retryUnfinishedAnalyses());
+      if (_isOutsideCall) {
+        unawaited(_retryUnfinishedAnalyses());
+        // Na pozadí nemá aplikace síť, takže se nabídka témat po hovoru nemusela připravit
+        unawaited(ref.read(topicPreparationAgentProvider.notifier).prepareTopics());
+      }
       final client = ref.read(geminiLiveClientProvider);
+      if (client != null && !_isStopping && this.state.status == TutorState.paused && !client.isConnected) {
+        // Spojení se naváže hned, ať je připravené, než student klepne na Pokračovat
+        L.i('Spojení se na pozadí ztratilo, navazuji ho znovu. Hovor zůstává pozastavený.');
+        client.forceReconnect();
+      }
       if (client != null &&
           !_isStopping &&
           this.state.status != TutorState.idle &&
@@ -376,6 +392,24 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
     }
   }
 
+  /// Kdy student od hovoru odešel do jiné aplikace. Null, když od té doby pokračoval.
+  DateTime? _leftCallAt;
+
+  /// Student odešel z aplikace uprostřed hovoru. Android ji na pozadí může kdykoli ukončit,
+  /// proto se lekce předběžně uzavře a zapíše k rozboru. Když hovor pokračuje, uzavře se
+  /// znovu až na konci. Jinak platí tenhle čas: hodiny strávené jinde do délky lekce nepatří.
+  void _saveLeftLesson() {
+    final sessionId = _currentSessionId;
+    if (sessionId == null || _isStopping || _leftCallAt != null) return;
+    _leftCallAt = DateTime.now();
+    _memory.analyzeLater(sessionId);
+    unawaited(_repo.closeSession(sessionId));
+  }
+
+  /// Žádný hovor neběží. Po hovoru, který skončil chybou, zůstává na displeji stav error.
+  bool get _isOutsideCall =>
+      _currentSessionId == null && (state.status == TutorState.idle || state.status == TutorState.error);
+
   bool _retryingAnalyses = false;
 
   /// Zopakuje rozbor lekcí, kterým nedoběhl (chyběla síť, nebo se aplikace ukončila uprostřed
@@ -386,7 +420,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
     _retryingAnalyses = true;
     try {
       for (final sessionId in _memory.unfinishedAnalyses) {
-        if (!ref.mounted || state.status != TutorState.idle) break;
+        if (!ref.mounted || !_isOutsideCall) break;
         L.i('Opakuji rozbor lekce $sessionId (minule nedoběhl).');
         await L.startSessionLog(sessionId);
         await _memory.analyzeSession(sessionId);
@@ -449,9 +483,11 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
       completedCards: const [],
       lessonCards: const [],
       lessonFinished: false,
+      topicTitle: '',
     );
     _conversationCards = null;
     _lessonStartedAt = null;
+    _leftCallAt = null;
     _conversationCardsSessionId = null;
     HapticFeedback.mediumImpact();
 
@@ -527,7 +563,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
 
       // Lekce projde nejdéle čekající kartičky, které hovor dokáže ověřit
       final lessonCards = state.lessonMode
-          ? (conversationCards?.cards.take(lessonCardCount).toList() ?? const <ConversationCard>[])
+          ? (conversationCards?.lessonCards.take(lessonCardCount).toList() ?? const <ConversationCard>[])
           : const <ConversationCard>[];
       if (state.lessonMode && lessonCards.isEmpty) {
         L.w('🎓 Lekce: na dnešek nejsou kartičky, které by šly procvičit v hovoru. Hovor poběží jako pokec.');
@@ -536,7 +572,11 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
         L.i('🎓 Lekce: ${lessonCards.length} výrazů (${lessonCards.map((c) => c.english).join(', ')}).');
         _lessonStartedAt = DateTime.now();
       }
-      state = state.copyWith(lessonCards: lessonCards, lessonFinished: false);
+      state = state.copyWith(
+        lessonCards: lessonCards,
+        lessonFinished: false,
+        topicTitle: preparedTopic?.title ?? '',
+      );
       // Gramatický cíl lekce: nejčastější gramatická chyba z posledních lekcí
       final lessonGoal = lessonCards.isEmpty ? null : await _loadGrammarGoal();
       if (lessonGoal != null) L.i('🎓 Gramatický cíl lekce: ${lessonGoal.label}.');
@@ -566,6 +606,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
         lessonCards: state.lessonCards,
         grammarGoal: lessonGoal,
         news: preparedTopic?.news,
+        pastLesson: preparedTopic?.lesson,
       );
 
       // ─── STRUKTUROVANÉ LOGOVÁNÍ STARTU SESSION ───
@@ -809,11 +850,10 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
   /// Skrytá zpráva tutorovi, které výrazy lekce student už řekl a které zbývají.
   String _lessonProgressNote() {
     final doneIds = {for (final card in state.completedCards) card.id};
-    // Gramatickou kartičku tutor zná jen česky (anglické znění by vkládal do otázek)
-    String label(ConversationCard card) => card.kind == CardKind.grammar ? card.czech : card.english;
+    // Česky, stejně jako tutor kartičky zadává: anglické znění by řekl dřív než student
     return LiveTutorPrompts.lessonProgress(
-      done: [for (final card in state.lessonCards) if (doneIds.contains(card.id)) label(card)],
-      remaining: [for (final card in state.lessonCards) if (!doneIds.contains(card.id)) label(card)],
+      done: [for (final card in state.lessonCards) if (doneIds.contains(card.id)) card.czech],
+      remaining: [for (final card in state.lessonCards) if (!doneIds.contains(card.id)) card.czech],
     );
   }
 
@@ -1575,7 +1615,15 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
   ///
   /// Chyba hovor ukončí (UI pak nabízí jen nový start), proto lekci rovnou uzavřeme,
   /// aby se přepis uložil a spustila se analýza – jinak by zůstala otevřená a nevyhodnocená.
+  ///
+  /// Pozastavený hovor neukončí. V lekci 48 student odešel do jiné aplikace, Android té naší
+  /// odřízl síť a po pěti marných pokusech o připojení hovor zmizel. Spojení se naváže
+  /// po návratu nebo po klepnutí na Pokračovat; když chyba trvá, ukáže se až potom.
   void _onError(String error) {
+    if (_isPaused) {
+      L.w('Chyba spojení během pauzy, hovor zůstává pozastavený: $error');
+      return;
+    }
     state = state.copyWith(status: TutorState.error, errorMessage: error);
     stopSession('error: $error').then((_) {
       if (ref.mounted) {
@@ -1757,11 +1805,14 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
           }
         }
 
-        L.i('Ukládám a uzavírám session $sessionId');
-        try {
-          await _repo.closeSession(sessionId);
-        } catch (e, stack) {
-          L.e('Chyba při uzavírání session', e, stack);
+        // Lekce, ve které student po návratu z jiné aplikace nepokračoval, už uzavřená je
+        if (_leftCallAt == null) {
+          L.i('Ukládám a uzavírám session $sessionId');
+          try {
+            await _repo.closeSession(sessionId);
+          } catch (e, stack) {
+            L.e('Chyba při uzavírání session', e, stack);
+          }
         }
 
         // ─── SESSION SUMMARY ───
@@ -1924,6 +1975,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
     }
     client.muteOutput = false;
     _preRoll.clear();
+    _leftCallAt = null;
     state = state.copyWith(status: TutorState.listening);
 
     // Znovu aktivujeme mikrofon bez ohledu na stav sítě,
@@ -1945,6 +1997,9 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
         L.w('WebSocket je aktuálně odpojen, přecházím do stavu reconnecting a spouštím reconnect...');
         state = state.copyWith(status: TutorState.reconnecting);
         client.forceReconnect();
+      } else if (_openerDue) {
+        // Hovor se pozastavil dřív, než tutor stihl pozdravit
+        _trySendOpener();
       }
       _resetWatchdog();
     });
@@ -2082,6 +2137,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
       state = state.copyWith(
         status: TutorState.thinking,
         currentTranscript: '',
+        topicTitle: '',
       );
       _resetThinkingTimer();
       _resetWatchdog();
@@ -2109,6 +2165,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
       _rotateTopicPlan();
     } else {
       // Pasivní heuristická změna při detekci stagnace v pozadí (přepne se v příštím tahu studenta)
+      state = state.copyWith(topicTitle: '');
       _pendingGuidance.clear();
       _director.onTopicChanged();
       injectMidSessionGuidance(

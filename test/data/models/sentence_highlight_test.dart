@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:aj_tudor/features/flashcards/sentence_highlight.dart';
+import 'package:aj_tudor/data/models/sentence_highlight.dart';
 
 /// Podtrzene casti vety jako text.
 List<String> marked(String sentence, String phrase) => [
@@ -49,6 +49,27 @@ void main() {
     test('recognizes irregular forms', () {
       expect(marked('Everyone had a crazy day.', 'have a day'), ['had', 'day']);
     });
+
+    test('an expression in another form is marked as a whole', () {
+      expect(marked('It depends on my mood.', 'depend on'), ['depends on']);
+      expect(marked('Running clears my head.', "clear one's head"), ['clears my head']);
+    });
+  });
+
+  group('sentenceWithPhrase', () {
+    test('returns only the sentence with the expression, also in another form', () {
+      expect(
+        sentenceWithPhrase('That is super efficient! After such a week, does cooking help you unwind? Tell me more.', 'unwind'),
+        'After such a week, does cooking help you unwind?',
+      );
+      expect(sentenceWithPhrase('It depends on my mood.', 'depend on'), 'It depends on my mood.');
+    });
+
+    test('returns nothing when the expression is not there', () {
+      expect(sentenceWithPhrase('four times by year', 'four times a year'), isNull);
+      expect(sentenceWithPhrase(null, 'care'), isNull);
+      expect(sentenceWithPhrase('', 'care'), isNull);
+    });
   });
 
   group('sentenceWithGap', () {
@@ -63,6 +84,8 @@ void main() {
       expect(sentenceWithGap('Everyone went crazy.', 'go crazy'), 'Everyone _____.');
       expect(sentenceWithGap('Running clears my head.', "clear one's head"), 'Running _____.');
       expect(sentenceWithGap('He escaped the zoo.', 'to escape'), 'He _____ the zoo.');
+      expect(sentenceWithGap('I have flown a drone once.', 'fly'), 'I have _____ a drone once.');
+      expect(sentenceWithGap('I tried to make a video.', 'try'), 'I _____ to make a video.');
     });
 
     test('hides every occurrence, so the sentence does not reveal the answer', () {

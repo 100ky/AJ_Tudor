@@ -154,7 +154,7 @@ void main() {
       expect(promptWithBriefing.contains('SEBE-REFLEXE TUTORA (Self-Correction):'), true);
       expect(promptWithBriefing.contains('EXTRAKCE NOVÝCH OSOBNÍCH FAKTŮ O STUDENTOVI ("O MNĚ")'), true);
       expect(promptWithBriefing.contains('Celá správná vzorová anglická věta'), true);
-      expect(promptWithBriefing.contains('ZÁSADA ATOMICKÝCH KARTIČEK'), true);
+      expect(promptWithBriefing.contains('KARTIČKY (FLASHCARDS)'), true);
       expect(promptWithBriefing.contains('targetWordOrPhrase'), true);
     });
 
@@ -413,27 +413,29 @@ void main() {
       expect(schema['required'] as List, contains('flashcardId'));
     });
 
-    test('a lesson gives the tutor the cards in order, a conversation without them stays the same', () {
+    test('in a lesson the student says a short Czech sentence of the tutor in English', () {
       final cards = [
-        ConversationCard(id: 7, czech: 'vzít si volno', english: 'take a sick day'),
+        ConversationCard(id: 120, czech: 'sušenka', english: 'cookie', sentence: 'I packed a cookie for the hike.'),
+        ConversationCard(id: 36, czech: 'neodpočíval', english: "didn't relax", sentence: "This weekend I didn't relax."),
         ConversationCard(id: 11, czech: 'jednou týdně', english: 'once a week'),
       ];
       final lesson = SystemPromptBuilder.buildTutorPrompt(lessonCards: cards);
       expect(lesson, contains('REŽIM LEKCE'));
-      expect(lesson, contains('1. [slovíčko] vzít si volno → take a sick day\n2. [slovíčko] jednou týdně → once a week'));
-      expect(lesson, contains('procvičíte 2 výrazy z kartiček'));
+      // V lekci 49 tutor u gramatických kartiček neznal ani výraz, ani větu a ptal se naslepo
+      expect(
+        lesson,
+        contains('1. sušenka → cookie (I packed a cookie for the hike.)\n'
+            "2. neodpočíval → didn't relax (This weekend I didn't relax.)\n"
+            '3. jednou týdně → once a week\n'),
+      );
+      expect(lesson, contains('procvičíte 3 výrazy z kartiček'));
       expect(SystemPromptBuilder.expressionCount(1), '1 výraz');
       expect(SystemPromptBuilder.expressionCount(10), '10 výrazů');
-      // Slovíčko se ptá česky jako kartička, gramatiku splní i vlastní věta (lekce 23)
-      expect(lesson, contains('[slovíčko]: zeptej se česky na výraz z kartičky'));
-      expect(lesson, contains('Uznej jakoukoli jeho správnou větu a nechtěj jiná slova'));
-      expect(lesson, contains("Neptej se „How would you say…“"));
-      final grammar = SystemPromptBuilder.buildTutorPrompt(
-        lessonCards: [ConversationCard(id: 36, czech: 'neodpočíval', english: "didn't relax")],
-      );
-      // Anglické znění gramatické kartičky tutor nedostane (lekce 8. 11.: vkládal ho do otázek)
-      expect(grammar, contains('1. [gramatika] neodpočíval\n'));
-      expect(grammar, isNot(contains("didn't relax")));
+      expect(lesson, contains('ZADÁNÍ je vždycky česky'));
+      // „Did you get any rest last weekend?“: student nevěděl, co má odpovědět
+      expect(lesson, contains('Nezadávej kartičku otázkou na jeho zážitky, práci nebo názor'));
+      expect(lesson, contains('Stačí i samotný výraz'));
+      expect(lesson, contains('„Stačí přeložit tuhle větu“'));
       expect(lesson, contains('lekci uzavři'));
 
       // Pokec se bez kartiček nemění, jeho prompt prošel testem promptu
@@ -480,8 +482,15 @@ void main() {
     test('the lesson analysis turns asked phrases into cards and orders errors', () {
       final prompt = SystemPromptBuilder.buildAnalysisPrompt();
       expect(prompt, contains('VÝRAZY, NA KTERÉ SE STUDENT ZEPTAL'));
-      expect(prompt, contains('Kartičky vzniknou jen z prvních šesti'));
+      expect(prompt, contains('Kartiček vznikne nejvýš šest'));
       expect(prompt, contains('"at least", ne "least"'));
+    });
+
+    test('a new card is a short dictionary expression, a grammar error gets none', () {
+      final prompt = SystemPromptBuilder.buildAnalysisPrompt();
+      expect(prompt, contains('KRÁTKÝ VÝRAZ ZE SLOVNÍKU, NE ÚTRŽEK VĚTY'));
+      expect(prompt, contains('"depend on", ne "depends on"'));
+      expect(prompt, contains('Chyba jen v gramatice kartičku nedostane'));
     });
   });
 
@@ -616,6 +625,60 @@ void main() {
       expect(prompt.contains('Oblíbené filmy'), true);
     });
 
+    test('the topic from past lessons shows the model what the student said, and when', () {
+      // Bez toho vznikala obecná témata „Domácí práce a úklid“, která se od náhodných nepoznala
+      final now = DateTime(2026, 12, 26, 9);
+      PastLessonNotes notes(int id, DateTime startedAt, String topic, List<String> lines) => PastLessonNotes(
+            lesson: PastLesson(sessionId: id, startedAt: startedAt, topic: topic, summary: 'Souhrn lekce $id.'),
+            areaId: 'konicky',
+            studentLines: lines,
+          );
+
+      final prompt = SystemPromptBuilder.buildPastTopicPrompt(
+        targetLevel: 'B1',
+        now: now,
+        lessons: [
+          notes(46, DateTime(2026, 12, 18, 18), 'Hraní hry Star Wars Outlaws', ['I play Star Wars Outlaws in this time.']),
+          // Od včerejšího večera uteklo jen dvanáct hodin
+          notes(47, DateTime(2026, 12, 25, 21), 'Kooperativní hry', const []),
+        ],
+        avoidTopics: ['Zdravý odpočinek'],
+      );
+
+      expect(
+        prompt,
+        contains('1. Lekce z 18. 12. (před 8 dny), mluvili jste o: Hraní hry Star Wars Outlaws\n'
+            '   Souhrn celé lekce: Souhrn lekce 46.\n'
+            '   Co student řekl:\n'
+            '   - I play Star Wars Outlaws in this time.\n'
+            '2. Lekce z 25. 12. (včera), mluvili jste o: Kooperativní hry\n'
+            '   Souhrn celé lekce: Souhrn lekce 47.\n'),
+      );
+      expect(prompt, contains('Vyber konkrétní věc, kterou student v lekci sám řekl nebo zažil'));
+      expect(prompt, contains('V první větě připomeň, co ti student tehdy řekl'));
+      expect(prompt, contains('TATO TÉMATA UŽ V NABÍDCE BYLA, znovu je nenavrhuj: "Zdravý odpočinek"'));
+      expect(SystemPromptBuilder.getPastTopicResponseSchema()['required'], containsAll(['lessonNumber', 'topicTitle', 'openerEn']));
+    });
+
+    test('the tutor knows the lesson the topic builds on and must not add to it', () {
+      final prompt = SystemPromptBuilder.buildTutorPrompt(
+        pastLesson: PastLesson(
+          sessionId: 46,
+          startedAt: DateTime(2026, 12, 18, 18),
+          topic: 'Hraní hry Star Wars Outlaws',
+          summary: 'Student hraje Star Wars Outlaws a řešil zradu herní postavy.',
+        ),
+      );
+      expect(
+        prompt,
+        contains('MINULÁ LEKCE, NA KTEROU HOVOR NAVAZUJE (18. 12.):\n'
+            'Hraní hry Star Wars Outlaws\n'
+            'Student hraje Star Wars Outlaws a řešil zradu herní postavy.\n'),
+      );
+      expect(prompt, contains('Nic si o ní nevymýšlej'));
+      expect(SystemPromptBuilder.buildTutorPrompt(), isNot(contains('MINULÁ LEKCE')));
+    });
+
     test('buildFactExtractionFromHistoryPrompt and schema is valid', () {
       final prompt = SystemPromptBuilder.buildFactExtractionFromHistoryPrompt();
       expect(prompt.contains('Domácí mazlíčky'), true);
@@ -687,6 +750,9 @@ void main() {
       expect(prompt, contains('O zprávě víš jen to, co je tady napsané.'));
       // Lekce 45: na otázku po zraněných odpověděl „Thankfully, no one was harmed“, ve zprávě to nebylo
       expect(prompt, contains('netvrď, jestli se někomu něco stalo'));
+      // Lekce 48: na „Where is the island?“ odpověděl „The report didn't mention exactly where it is“
+      expect(prompt, contains('kde nějaké místo leží'));
+      expect(prompt, contains('Obecné znalosti'));
       expect(
         SystemPromptBuilder.buildTutorPrompt(targetLevel: 'B1'),
         isNot(contains('ZPRÁVA, KTEROU HOVOR ZAČÍNÁ')),

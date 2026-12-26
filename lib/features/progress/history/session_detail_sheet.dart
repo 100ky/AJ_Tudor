@@ -125,7 +125,7 @@ class _SessionDetailSheetState extends ConsumerState<SessionDetailSheet> {
               content: Text(
                 count > 0
                     ? 'Vytvořeno $count kartiček z chyb této lekce! 🎯'
-                    : 'Všechny chyby z této lekce už máš v kartičkách! 👍',
+                    : 'V chybách této lekce už žádné další slovíčko na kartičku není. Gramatiku procvičíš v Drilu.',
                 style: GoogleFonts.hankenGrotesk(fontWeight: FontWeight.w600),
               ),
               backgroundColor: count > 0 ? AppTheme.success : AppTheme.primary,

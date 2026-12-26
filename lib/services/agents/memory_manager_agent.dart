@@ -63,6 +63,11 @@ class MemoryManagerAgent {
   List<int> get unfinishedAnalyses =>
       List.unmodifiable([for (final id in _unfinished) if (!_running.containsKey(id)) id]);
 
+  /// Zapíše k rozboru lekci, jejíž hovor ještě neskončil, ale aplikace je na pozadí a Android
+  /// ji tam může kdykoli ukončit. Rozbor by se pak nikdy nespustil, takhle proběhne po dalším
+  /// spuštění. Když hovor skončí jako obvykle, [analyzeSession] zápis přepíše.
+  void analyzeLater(int sessionId) => _setUnfinished(sessionId, true);
+
   /// Nejvyšší délka briefingu pro příští lekci (bez kritiky tutora).
   static const int maxBriefingChars = 600;
 
@@ -105,12 +110,6 @@ class MemoryManagerAgent {
   static String _levelDetail(Object? detail, String level) {
     final value = detail?.toString().trim().toUpperCase().replaceAll('−', '-') ?? '';
     return value.startsWith(level) && value.length <= 3 ? value : level;
-  }
-
-  /// Zda je cíl kartičky krátký výraz, ne celá věta (tu by student doslova nezopakoval).
-  static bool isAtomicCardTarget(String target) {
-    final words = ConversationCards.normalize(target).split(' ').where((w) => w.isNotEmpty);
-    return words.isNotEmpty && words.length <= ConversationCards.maxTargetWords;
   }
 
   /// Zkrátí [text] na nejvýš [max] znaků, pokud to jde, za koncem věty.
@@ -482,10 +481,8 @@ class MemoryManagerAgent {
           final czechTranslation = err['czechTranslation']?.toString().trim();
           final extracted = FlashcardRepository.extractCzechFromExplanation(explanation);
 
-          // Cílové slovíčko pro rub kartičky (atomická jednotka)
-          final cardBack = (targetWordOrPhrase != null && targetWordOrPhrase.isNotEmpty)
-              ? targetWordOrPhrase
-              : correctForm;
+          // Rub kartičky. U chyby jen v gramatice ho rozbor nechává prázdný.
+          final cardBack = targetWordOrPhrase ?? '';
 
           // České zadání pro líc kartičky (atomická jednotka)
           final cardFront = (czechCue != null && czechCue.isNotEmpty)
@@ -503,8 +500,8 @@ class MemoryManagerAgent {
             L.i('Kartička "$cardBack" nevznikla: z lekce už je $maxNewCardsPerLesson kartiček.');
             continue;
           }
-          if (!isAtomicCardTarget(cardBack)) {
-            L.w('Kartička "$cardBack" nevznikla: cíl má víc než ${ConversationCards.maxTargetWords} slova.');
+          if (!ConversationCards.isCardTarget(cardBack)) {
+            L.i('Z chyby "$userSaid" kartička nevznikla: "$cardBack" není krátký výraz, procvičí ji Dril.');
             continue;
           }
 

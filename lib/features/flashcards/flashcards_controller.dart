@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/utils/result.dart';
 import '../../data/data_providers.dart';
 import '../../data/database/app_database.dart';
+import '../../data/models/sentence_highlight.dart';
 import '../../services/audio/audio_providers.dart';
 import '../../services/gemini/card_answer_judge.dart';
 import '../../services/gemini/flashcard_generation_service.dart';
@@ -13,7 +14,6 @@ import 'answer_recorder.dart';
 import 'card_answer.dart';
 import 'card_explanation_resolver.dart';
 import 'card_front_resolver.dart';
-import 'sentence_highlight.dart';
 
 /// Akce cvičebny kartiček: údržba balíčku, hodnocení, mazání, výslovnost a TTS.
 class FlashcardsController {
@@ -37,8 +37,8 @@ class FlashcardsController {
   /// Vytvoří kartičky z dosud nezpracovaných chyb ze všech lekcí.
   Future<Result<int>> generateFromErrors() {
     return _ref.read(flashcardGenerationServiceProvider).generateFlashcardsFromErrors(
-          limit: 15,
-          geminiClient: gemini,
+          // Jeden dotaz na chybu: lepší model má na bezplatném klíči jen 20 dotazů denně
+          geminiClient: _ref.read(geminiBackgroundClientProvider),
         );
   }
 

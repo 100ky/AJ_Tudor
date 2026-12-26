@@ -74,6 +74,8 @@ Jak je to udělané:
 - Test promptu lekce (`private/lesson_cases_v4.json`, 9 situací po dvou odpovědích): 89 %. Začátek, další kartička, oprava a uzavření prošly. Tutor jednou nechal zopakovat jen „find a workaround“ bez věty a jednou se u gramatické kartičky zeptal „how would you say ‚neudělal to‘“ se dvěma otázkami.
 - Test promptu lekce (7. 11., 9 situací po dvou odpovědích, rozhodčí `gemini-3.5-flash-lite`): 72 %. Situace pro další výraz a česká nápověda prošly všechny. Tutor jednou prozradil výraz v otázce („how would you say that you didn't relax“), jednou si spletl dvě podobné kartičky („odpočinout“ a „neodpočinul si“) a jednou začal lekci znovu. Zadání jsem podle toho upravil a případ s vypršením času opravil (studentova věta měla chybu, tak ji tutor správně nejdřív opravil). Ověří se to dalším během.
 
+**Lekce zadává česky (26. 12., po lekci 49).** Situace a otázky z předchozích bodů už neplatí: student nevěděl, co na ně odpovědět, a za lekci splnil jednu kartičku z devíti. Tutor teď řekne výraz a krátkou větu česky a student ji řekne anglicky. Postup je stejný pro slovíčka i gramatiku, větu bere tutor z kartičky. Druh kartičky používá už jen rozhodčí a porovnání v hovoru. Nové kartičky mají jen krátký výraz ve slovníkovém tvaru, chyby v gramatice procvičí Dril. Novým postupem test promptu (`private/lesson_cases_v5.json`) ještě neběžel.
+
 ## Fáze 3: další vylepšení výuky
 
 Body 1, 3, 4 a 5 jsou v kódu od 7. 11. Body 2 a 6 mění prompt pokecu a 8. 11. testem neprošly (viz níže), prompt pokecu zůstává ve verzi ze 7. 11.

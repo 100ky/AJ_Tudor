@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/app_theme.dart';
 import '../../../services/agents/topic_preparation_agent.dart';
 
-/// Podrobnosti „Připravené téma“: po jednom tématu z minula, náhodném a ze zpráv.
+/// Podrobnosti „Připravené téma“: po jednom tématu z minulých lekcí, náhodném a ze zpráv.
 /// Vybraným tématem začne hovor.
 class TopicOffersTab extends ConsumerWidget {
   const TopicOffersTab({super.key});

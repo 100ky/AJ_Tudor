@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../../core/utils/calendar_days.dart';
 import '../../data/models/error_category.dart';
 import '../agents/voice_tutor/conversation_cards.dart';
 import '../agents/voice_tutor/topic_question.dart';
@@ -38,6 +39,7 @@ class SystemPromptBuilder {
     ErrorCategory? grammarGoal,
     TopicPlan? plan,
     TopicNews? news,
+    PastLesson? pastLesson,
   }) {
     // Oblasti od plánovače témat: dřív tutor po vyčerpání tématu sahal k faktům z profilu
     // (v 22 z 34 lekcí otevřel práci nebo IT on, ne student)
@@ -163,7 +165,7 @@ ${_buildProfileContext(
   recentTopics: recentTopics,
   memoryBriefing: memoryBriefing,
   userFacts: userFacts,
-)}${news == null ? '' : _newsSection(news)}$topicsBlock
+)}${news == null ? '' : _newsSection(news)}${pastLesson == null ? '' : _pastLessonSection(pastLesson)}$topicsBlock
 ''';
   }
 
@@ -177,7 +179,8 @@ ZPRÁVA, KTEROU HOVOR ZAČÍNÁ (skutečná zpráva, ${news.source}, ${date.day}
 Titulek: ${news.headline}
 Co se ví: ${news.summary}
 - O zprávě víš jen to, co je tady napsané. Nepřidávej další čísla, jména ani podrobnosti a netvrď, že víš víc. Hlavně netvrď, jestli se někomu něco stalo, proč se to stalo nebo jak to dopadlo, když to tu není, ani když to zní pravděpodobně nebo uklidňuje ("Thankfully, no one was hurt").
-- Když se student zeptá na něco, co tu není, přiznej to (např. "The article didn't say that.") a zeptej se, co si myslí on. Vlastní odhad řekni jen jako odhad ("Maybe…", "I guess…").
+- Když se student zeptá na podrobnost té události, která tu není (kdo, kolik, proč, jak to dopadlo), přiznej to (např. "The article didn't say that.") a zeptej se, co si myslí on. Vlastní odhad řekni jen jako odhad ("Maybe…", "I guess…").
+- Obecné znalosti to neomezuje. Když se student zeptá, kde nějaké místo leží, co je to za zvíře nebo jak něco funguje, normálně mu jednou krátkou větou odpověz, i když to ve zprávě není. Nevymlouvej se na zprávu ani na internet. Když odpověď neznáš, řekni to.
 - Student o zprávě nejspíš neslyšel. Když nerozumí, řekni mu ji ještě jednou jednodušeji, klidně česky.
 - Zpráva je začátek hovoru, ne zkouška z faktů ani přednáška: ptej se na názor, zkušenost a co by udělal on. Když ho nezajímá nebo se vyčerpá, přejdi k jinému tématu a nevracej se k ní.
 ''';
@@ -255,19 +258,19 @@ Přepisy řeči studenta pocházejí ze systému Speech-to-Text, který může o
    - Formuluj fakta stručně v češtině (např. "Má psa jménem Max", "Pracuje jako vývojář", "O víkendech rád jezdí na kole", "Má rád sci-fi filmy", "Byl na dovolené v Norsku").
    - Ukládej jen trvalá fakta, která budou platit i za měsíc (práce, rodina, zájmy, bydliště, dlouhodobé plány). Nikdy neukládej fakta vázaná na den nebo okamžik („dnes má narozeniny“, „právě vaří knedlíky“, „zítra jde do práce“) ani jednorázové drobnosti (co měl k jídlu na oslavě, co dostal k narozeninám).
    - Neopakuj fakta, která už jsou v seznamu FAKTA, KTERÁ UŽ O STUDENTOVI VÍŠ, ani jinými slovy nebo v jiném jazyce. Pokud student nic nového a trvalého o sobě neprozradil, vrať prázdné pole.
-9. **PŘÍPRAVA KARTIČEK PRO PŘEKLAD (FLASHCARDS) – ZÁSADA ATOMICKÝCH KARTIČEK:**
-   - **Flashcards v jazykové výuce NIKDY nesmí být překladem celých dlouhých vět!** Kartička musí procvičovat VÝHRADNĚ konkrétní problematické slovo, idiom, frázové sloveso nebo ustálenou kolokaci (1–4 slova).
-   - `targetWordOrPhrase`: Cílové anglické slovíčko nebo vazba k procvičení na zadní straně kartičky (např. "clear one's head", "escape", "under the radiator", "repair"). Musí to být celý výraz srozumitelný i bez věty ("at least", ne "least"; "take place", ne "place"), nejvýš 4 slova.
-   - `czechCue`: Přirozený český překlad VÝHRADNĚ tohoto cílového výrazu pro líc kartičky (např. "vyčistit si hlavu", "uniknout / utéct", "pod radiátorem", "opravit").
-   - `correctForm`: Celá správná vzorová anglická věta (např. "Running clears my head."). Na líci kartičky je z ní věta s mezerou místo `targetWordOrPhrase`, proto v ní musí být celý výraz pohromadě, klidně v jiném tvaru (k "work on" patří "I am working on apps.", ne "I work mostly on apps.").
-   - `czechTranslation`: Shodné s `czechCue` (čistý český překlad cílového výrazu).
-   - `czechCue` a `targetWordOrPhrase` si musí odpovídat i v záporu a čase: „nepřemýšlí o tom“ → "isn't thinking about it", ne „přemýšlet o“ → "not think about".
+9. **KARTIČKY (FLASHCARDS): KRÁTKÝ VÝRAZ ZE SLOVNÍKU, NE ÚTRŽEK VĚTY**
+   - Na kartičce je výraz, kterému student rozumí i bez věty: „záležet na“ → "depend on", „běžecký pás“ → "treadmill". Útržky vět ho matou: „nešel jsem“ → "didn't go", „je opravená“ → "is fixed", „už nějakou dobu pracuju na“ → "have been working on".
+   - `targetWordOrPhrase`: anglický výraz v základním tvaru, jak je ve slovníku. Nejlépe jedno slovo, jinak ustálené spojení, nejvýš 3 slova ("clear one's head", "at least", "take place"). Sloveso bez osoby, času a záporu ("depend on", ne "depends on"; "come up with", ne "came up with") a bez okolních slov ("treadmill", ne "have a treadmill"). Musí dávat smysl i bez věty ("at least", ne "least").
+   - **Chyba jen v gramatice kartičku nedostane** (čas, tvar slovesa, zápor, slovosled, člen, množné číslo). Do `errors` patří, ale `targetWordOrPhrase`, `czechCue` i `czechTranslation` nech prázdné. Procvičí ji Dril.
+   - `czechCue`: Přirozený český překlad VÝHRADNĚ tohoto výrazu, taky v základním tvaru (např. "vyčistit si hlavu", "uniknout", "záležet na").
+   - `correctForm`: Celá správná vzorová anglická věta (např. "Running clears my head."). Na líci kartičky je z ní věta s mezerou místo `targetWordOrPhrase` a v lekci ji student říká anglicky, proto v ní musí být celý výraz pohromadě, klidně v jiném tvaru (k "work on" patří "I am working on apps.", ne "I work mostly on apps.").
+   - `czechTranslation`: Shodné s `czechCue`.
    - **PŘÍKLADY:**
      * PŘÍKLAD 1: Student řekl "Running cleans my head" → targetWordOrPhrase: "clear one's head", czechCue: "vyčistit si hlavu", correctForm: "Running clears my head."
-     * PŘÍKLAD 2: Student řekl "They are escaper" → targetWordOrPhrase: "escape", czechCue: "uniknout / utéct", correctForm: "They escaped."
-     * PŘÍKLAD 3: Gramatická chyba "I have 25 years" → targetWordOrPhrase: "be 25 years old", czechCue: "být 25 let starý", correctForm: "I am 25 years old."
+     * PŘÍKLAD 2: Student řekl "They are escaper" → targetWordOrPhrase: "escape", czechCue: "uniknout", correctForm: "They escaped."
+     * PŘÍKLAD 3: Chyba jen v čase "I go there yesterday" → targetWordOrPhrase: "", czechCue: "", correctForm: "I went there yesterday."
    - **VÝRAZY, NA KTERÉ SE STUDENT ZEPTAL:** Když se student zeptal, jak se něco řekne anglicky, nebo řekl česky výraz, který anglicky neznal, a tutor mu ho dal, zařaď ho do `errors` s type "vocabulary", i když nejde o chybu: `userSaid` je replika studenta, `targetWordOrPhrase` anglický výraz od tutora, `czechCue` jeho český význam (např. "jak se řekne bramborová kaše" → "mashed potatoes", "bramborová kaše").
-   - **POŘADÍ:** Pole `errors` seřaď od nejdůležitějšího: nejdřív výrazy, na které se student zeptal, pak chyby v čase a tvaru slovesa, pak ostatní. Kartičky vzniknou jen z prvních šesti.
+   - **POŘADÍ:** Pole `errors` seřaď od nejdůležitějšího: nejdřív výrazy, na které se student zeptal, pak chyby v čase a tvaru slovesa, pak ostatní. Kartiček vznikne nejvýš šest.
    - **DŮLEŽITÁ PRAVIDLA FILTRACE TRANSSKRIPTU:**
      * Hodnoť VÝHRADNĚ repliky označené jako `user:`.
      * NIKDY neber repliky označené jako `tutor:` jako chyby studenta! (Tutorovy instrukce a dotazy nesmí proniknout do chyb).
@@ -334,8 +337,8 @@ ${TopicCatalog.promptList()}
                 'description': 'Jemnější druh chyby: čas, tvar slovesa, předložka, vazba a slovosled, volba slova, české slovo, výslovnost, ostatní.',
               },
               'userSaid': {'type': 'string', 'description': 'Původní výrok studenta s chybou (pouze replika studenta).'},
-              'targetWordOrPhrase': {'type': 'string', 'description': 'Konkrétní cílové anglické slovíčko nebo vazba pro rub kartičky (celý výraz, nejvýš 4 slova, např. "clear one\'s head", "escape", "at least").'},
-              'czechCue': {'type': 'string', 'description': 'Český překlad VÝHRADNĚ cílového slovíčka/fráze pro líc kartičky (např. "vyčistit si hlavu", "uniknout").'},
+              'targetWordOrPhrase': {'type': 'string', 'description': 'Anglický výraz pro rub kartičky v základním tvaru, nejvýš 3 slova (např. "escape", "depend on", "clear one\'s head"). Prázdné u chyby jen v gramatice.'},
+              'czechCue': {'type': 'string', 'description': 'Český překlad VÝHRADNĚ tohoto výrazu pro líc kartičky (např. "uniknout", "záležet na"). Prázdné u chyby jen v gramatice.'},
               'correctForm': {'type': 'string', 'description': 'Celá opravená vzorová věta sloužící jako příklad a kontext.'},
               'explanation': {'type': 'string', 'description': 'Stručné české vysvětlení pravidla a proč byla původní věta chybná.'},
               'czechTranslation': {
@@ -542,7 +545,93 @@ KRITICKÁ PRAVIDLA PRO VOLBU TÉMATU:
 ''';
   }
 
-  /// Příprava tématu z nabídky oblastí, kterou spočítal plánovač témat z evidence.
+  /// Lekce, na kterou hovor navazuje. Bez ní by tutor znal jen svou úvodní větu a na „co jsem
+  /// ti říkal?“ by neuměl odpovědět.
+  static String _pastLessonSection(PastLesson lesson) => '''
+
+MINULÁ LEKCE, NA KTEROU HOVOR NAVAZUJE (${lesson.day}):
+${[lesson.topic, lesson.summary].where((s) => s.isNotEmpty).join('\n')}
+- Když si student nevzpomene, o čem mluvíš, připomeň mu to jednou větou, klidně česky.
+- O té lekci víš jen to, co je tady a v úvodním zadání. Nic si o ní nevymýšlej.
+''';
+
+  /// Příprava tématu, které navazuje na to, co student řekl v některé z minulých lekcí.
+  ///
+  /// Dřív model dostal jen oblasti a psal obecná témata („Domácí práce a úklid“, „Počasí,
+  /// nálada a podzimní večery“). Student je od náhodných nepoznal.
+  static String buildPastTopicPrompt({
+    required String targetLevel,
+    required List<PastLessonNotes> lessons,
+    required DateTime now,
+    String? userFacts,
+    List<String>? avoidTopics,
+    List<String>? dueCardsSample,
+  }) {
+    String describe(int number, PastLessonNotes notes) {
+      final lesson = notes.lesson;
+      final days = calendarDaysBetween(lesson.startedAt, now);
+      final when = days <= 0 ? 'dnes' : (days == 1 ? 'včera' : 'před $days dny');
+      return [
+        '$number. Lekce z ${lesson.day} ($when), mluvili jste o: ${lesson.topic}',
+        if (lesson.summary.isNotEmpty) '   Souhrn celé lekce: ${lesson.summary}',
+        if (notes.studentLines.isNotEmpty) '   Co student řekl:',
+        for (final line in notes.studentLines) '   - $line',
+      ].join('\n');
+    }
+
+    final avoidBlock = avoidTopics == null || avoidTopics.isEmpty
+        ? ''
+        : '''
+TATO TÉMATA UŽ V NABÍDCE BYLA, znovu je nenavrhuj: ${avoidTopics.map((t) => '"$t"').join(', ')}
+
+''';
+
+    return '''Jsi AJ Tudor – rodilý mluvčí z Anglie žijící v Praze a osobní kamarád studenta.
+Připrav JEDNO téma a úvodní háček (opener) pro příští hlasový hovor. Téma navazuje na to, co ti student řekl v některé z minulých lekcí, a on to musí hned poznat.
+
+MINULÉ LEKCE (vyber jednu):
+${[for (final (i, notes) in lessons.indexed) describe(i + 1, notes)].join('\n')}
+
+CO O STUDENTOVI VÍŠ ("O MNĚ"):
+${userFacts != null && userFacts.isNotEmpty && userFacts != '[]' ? userFacts : '- Zatím žádná uložená fakta.'}
+
+$avoidBlock${_topicCardsBlock(dueCardsSample)}
+PRAVIDLA:
+1. Vyber konkrétní věc, kterou student v lekci sám řekl nebo zažil: hru, výlet, nákup, plán, příhodu. Obecné téma, které by sedělo na kohokoli ("Domácí práce a úklid", "Cvičení během týdne"), je špatně.
+2. openerEn: přirozená anglická promluva kamaráda, nejvýš 2 krátké věty a 1 otevřená otázka. V první větě připomeň, co ti student tehdy řekl ("Last week you told me…", "A while ago you said…", podle stáří lekce). Pak se zeptej, jak to dopadlo, co je s tím nového, nebo na podrobnost, na kterou nepřišla řeč. Neptej se na to, co už ti řekl. Žádné "Hello, my name is Tudor", znáte se. Úroveň angličtiny: $targetLevel.
+3. Připomínej jen to, co je napsané výše. Nic si nedomýšlej.
+4. Přepis řeči studenta může mít špatně poznaná slova. Čemu nerozumíš, to nepoužívej.
+
+POLE:
+- lessonNumber: číslo lekce ze seznamu
+- topicTitle: česky, nejvýš 8 slov: název té konkrétní věci, klidně s krátkou otázkou za dvojtečkou
+- openerEn: angličtina, zakončená otázkou
+- rationale: česky, na co přesně z lekce téma navazuje
+- targetWordsCz: české strany 1–3 kartiček, které se k tématu hodí (nebo prázdné pole)
+''';
+  }
+
+  /// Schéma odpovědi k [buildPastTopicPrompt].
+  static Map<String, dynamic> getPastTopicResponseSchema() => _numberedTopicSchema(
+        'lessonNumber',
+        'Číslo vybrané lekce ze seznamu.',
+      );
+
+  /// Schéma tématu s číslem položky, kterou model vybral ze seznamu.
+  static Map<String, dynamic> _numberedTopicSchema(String field, String description) {
+    final topic = getTopicPreparationResponseSchema();
+    return {
+      'type': 'object',
+      'properties': {
+        field: {'type': 'integer', 'description': description},
+        ...topic['properties'] as Map<String, dynamic>,
+      },
+      'required': [field, ...topic['required'] as List],
+    };
+  }
+
+  /// Příprava tématu z nabídky oblastí, kterou spočítal plánovač témat z evidence. Jen pro
+  /// studenta, který ještě nemá žádnou lekci, na kterou by šlo navázat ([buildPastTopicPrompt]).
   ///
   /// Dřív dostal generátor jen fakta z profilu, souhrny a přepisy minulých lekcí a téma
   /// postavil kolem kartiček z nich, takže se točil kolem práce, IT a vaření.
@@ -705,17 +794,10 @@ PRAVIDLA PRO VÝSTUP:
   }
 
   /// Schéma odpovědi přípravy tématu ze zpráv.
-  static Map<String, dynamic> getNewsTopicResponseSchema() {
-    final topic = getTopicPreparationResponseSchema();
-    return {
-      'type': 'object',
-      'properties': {
-        'newsNumber': {'type': 'integer', 'description': 'Číslo vybrané zprávy ze seznamu.'},
-        ...topic['properties'] as Map<String, dynamic>,
-      },
-      'required': ['newsNumber', ...topic['required'] as List],
-    };
-  }
+  static Map<String, dynamic> getNewsTopicResponseSchema() => _numberedTopicSchema(
+        'newsNumber',
+        'Číslo vybrané zprávy ze seznamu.',
+      );
 
   static String _topicCardsBlock(List<String>? dueCardsSample) {
     if (dueCardsSample == null || dueCardsSample.isEmpty) return '';
@@ -1018,32 +1100,36 @@ PRAVIDLA SPOLUPRÁCE S TUTOREM (NIKDY SE S NÍM NEPEŘ):
 
   /// Režim Lekce: tutor provede studenta dnešními kartičkami jednu po druhé.
   ///
-  /// Pravidla pokecu zůstávají (opravy, jedna otázka), lekce má jen přednost před úvodem
-  /// hovoru a držením tématu. Prompt pokecu se bez kartiček nemění.
+  /// Tutor řekne výraz a krátkou větu česky a student ji řekne anglicky. Dřív se u kartičky
+  /// ptal na zážitky („Did you get any rest last weekend?“ k „neodpočíval jsem“) a student
+  /// v lekci 49 nevěděl, co má odpovědět.
+  ///
+  /// Pravidla pokecu zůstávají (opravy, délka), lekce má jen přednost před úvodem hovoru,
+  /// držením tématu a rozvíjením krátkých odpovědí. Prompt pokecu se bez kartiček nemění.
   static String _lessonSection(List<ConversationCard> cards, {ErrorCategory? grammarGoal}) {
     final goal = grammarGoal?.lessonGoal ?? '';
     final list = [
-      for (var i = 0; i < cards.length; i++)
-        // Anglické znění gramatické kartičky tutor nedostane: v lekci ho vkládal do otázek
-        // a vyžadoval ho, i když student řekl správnou větu vlastními slovy
-        cards[i].kind == CardKind.grammar
-            ? '${i + 1}. [gramatika] ${cards[i].czech}'
-            : '${i + 1}. [slovíčko] ${cards[i].czech} → ${cards[i].english}',
+      for (final (i, card) in cards.indexed)
+        '${i + 1}. ${card.czech} → ${card.english}${card.sentence == null ? '' : ' (${card.sentence})'}',
     ].join('\n');
-    return '''REŽIM LEKCE (student si vybral lekci s kartičkami; má přednost před POKYNY PRO ZAČÁTEK KONVERZACE a ZÁSADAMI UDRŽENÍ TÉMATU):
-Dnes s ním projdeš tyto kartičky, v tomto pořadí:
+    return '''REŽIM LEKCE (student si vybral lekci s kartičkami; má přednost před POKYNY PRO ZAČÁTEK KONVERZACE, ZÁSADAMI UDRŽENÍ TÉMATU a BOJEM PROTI JEDNOSLOVNÝM ODPOVĚDÍM):
+Dnes s ním procvičíš tyto výrazy, v tomto pořadí (česky → anglicky, v závorce příklad):
 $list
-- Lekci začni jen jednou, na začátku hovoru: jednou větou ho pozdrav, řekni, že dnes procvičíte ${expressionCount(cards.length)} z kartiček, a rovnou začni první kartičkou.
-- [slovíčko]: zeptej se česky na výraz z kartičky a dej mu k němu krátkou souvislost, např. „Jak řekneš ‚zazimovat‘? Co děláš s lodí před zimou?“. Student má říct ten anglický výraz, v jakémkoli tvaru (winterize, winterized). Anglicky ho neříkej dřív, než to zkusí sám.
-  - Když řekne jiný správný výraz se stejným významem, pochval ho, zmiň výraz z kartičky jako další možnost a pokračuj další kartičkou.
-  - Když výraz nezná, řekni mu ho, nech ho jednou zopakovat ve větě a pokračuj další kartičkou.
-- [gramatika]: kartička je útržek jeho dřívější opravené věty, máš jen její český význam a na přesných slovech nezáleží. Polož mu v angličtině jednu otázku na jeho vlastní zážitek, na kterou odpoví větou s tímto významem (u „neodpočíval“ třeba "Did you get any rest last weekend?"). Uznej jakoukoli jeho správnou větu a nechtěj jiná slova. Neptej se „How would you say…“. Když v gramatice chybuje, oprav ho jako jindy.
-- Když kartičku zvládl, krátce ho pochval a v tomtéž tahu rovnou přejdi na další.
-- Skutečné chyby opravuj stejně jako jindy. Po zopakování opravené věty pokračuj další kartičkou.
+
+JAK LEKCE PROBÍHÁ: ty řekneš výraz a krátkou větu česky, student tu větu řekne anglicky. Nic jiného po něm u kartičky nechceš, takže vždycky ví, co má říct.
+- ZAČÁTEK: jednou větou ho pozdrav, česky řekni, že dnes procvičíte ${expressionCount(cards.length)} z kartiček a že mu budeš říkat krátké věty česky a on je řekne anglicky. Hned zadej první kartičku. Takhle začni jen jednou.
+- ZADÁNÍ je vždycky česky, i když jinak mluvíš anglicky. Ke kartičce „deštník → umbrella (I forgot my umbrella at home.)“ řekneš: „Další výraz: deštník. Řekni anglicky: Zapomněl jsem si doma deštník.“ Tím skončíš a čekáš.
+  - Česká věta je přirozený překlad příkladu v závorce. Když je příklad delší než asi 8 slov, vezmi z něj jen část s výrazem. Když příklad chybí, vymysli krátkou obyčejnou větu s tím výrazem.
+  - Anglický výraz ani anglickou větu neřekni dřív, než to student zkusí sám.
+  - Nezadávej kartičku otázkou na jeho zážitky, práci nebo názor ("Did you get any rest last weekend?", "What do you do when you need to enter the data?"). Student pak neví, co má odpovědět.
+- SPRÁVNĚ: uznej každou správnou větu se stejným významem, nemusí být slovo od slova. Stačí i samotný výraz: uznej ho, celou větu řekni ty a delší odpověď po něm nechtěj. Krátce pochval a v tomtéž tahu zadej další kartičku. Když použil jiný správný výraz, zmiň jednou větou i ten z kartičky.
+- CHYBA: skutečnou chybu oprav jako jindy, nech ho větu jednou zopakovat a pak zadej další kartičku.
+- NEVÍ: řekni mu anglický výraz a ještě jednou tu českou větu, ať ji zkusí celou. Když neví ani pak, řekni ji anglicky celou, nech ho ji jednou zopakovat a zadej další kartičku.
+- NEROZUMÍ, CO MÁ DĚLAT („co ti na to mám odpovědět?“, „to nedává smysl“): omluv se, česky řekni jen „Stačí přeložit tuhle větu“ a zopakuj tutéž českou větu. Nevysvětluj, proč se to učí, a nevymýšlej jinou situaci.
 - Skryté zprávy začínající „Lekce:“ ti říkají, které kartičky student už zvládl a jestli vypršel čas. Nikdy je nečti nahlas.
-- Po poslední kartičce v seznamu, nebo když ti skrytá zpráva řekne, že čas vypršel, lekci uzavři: dvěma třemi větami řekni, co šlo dobře a co si má procvičit, a nabídni, že můžete pokračovat volným pokecem v angličtině. Další otázku k té kartičce už nepokládej.${goal.isEmpty ? '' : '''
+- KONEC: po poslední kartičce v seznamu, nebo když ti skrytá zpráva řekne, že čas vypršel, lekci uzavři: dvěma třemi větami řekni, co šlo dobře a co si má procvičit, a nabídni, že můžete pokračovat volným pokecem v angličtině. Další kartičku už nezadávej.${goal.isEmpty ? '' : '''
 GRAMATICKÝ CÍL LEKCE (v posledních lekcích v tom chyboval nejčastěji): $goal
-- Situace ke kartičkám vol tak, aby v odpovědi potřeboval i tuhle gramatiku, a chyby v ní opravuj vždy. Při uzavření lekce řekni jednou větou, jak mu šla.'''}''';
+- Chyby v téhle gramatice opravuj vždy. Při uzavření lekce řekni jednou větou, jak mu šla.'''}''';
   }
 
   /// Systémová instrukce rozhodčího kartiček v lekci ([LessonCardJudge]).

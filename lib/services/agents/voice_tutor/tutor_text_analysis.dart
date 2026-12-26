@@ -43,10 +43,15 @@ final RegExp _repeatCue = RegExp(
   dotAll: true,
 );
 
-final RegExp _czechLetters = RegExp(r'[ěščřžýáíéúůťďň]', caseSensitive: false);
+// Česká věta nemusí mít háčky ani čárky („Je to zrada.“). Tahle slova v angličtině nejsou.
+final RegExp _czech = RegExp(
+  r'[ěščřžýáíéúůťďň]|\b(?:je|jsem|jsme|jsi|jste|jsou|se|si|na|za|ze|od|po|nebo|kde|jak|mi|mu|ho|byl|byla|bylo|byli|byly)\b',
+  caseSensitive: false,
+);
 
 /// Vytáhne z promluvy tutora anglickou větu, kterou má student zopakovat
-/// („Zkus to zopakovat: We didn't get to my demo.“), jinak vrátí null.
+/// („Zkus to zopakovat: We didn't get to my demo.“), jinak vrátí null. Česká věta, kterou má
+/// v lekci říct anglicky („Řekni anglicky: Je to zrada.“), to není.
 ///
 /// Věta se bere z přepisu tutora, takže se nikdy nemůže lišit od toho, co řekl hlasem.
 String? extractRepeatTarget(String tutorText) {
@@ -64,7 +69,7 @@ String? extractRepeatTarget(String tutorText) {
 
   if (rest.length < 4 || rest.length > 120) return null;
   if (rest.split(RegExp(r'\s+')).length < 2) return null;
-  if (_czechLetters.hasMatch(rest)) return null;
+  if (_czech.hasMatch(rest)) return null;
   return rest;
 }
 

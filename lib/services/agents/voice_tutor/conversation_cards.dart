@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import '../../../core/utils/english_word_forms.dart';
+
 /// Druh kartičky pro lekci.
 enum CardKind {
   /// Slovíčko nebo ustálený výraz: na konkrétním slově záleží (winterize, take a sick day).
@@ -20,8 +22,18 @@ class ConversationCard {
   /// Anglický cílový výraz (rub kartičky).
   final String english;
 
-  /// Výrazy, které kartičku v replice splní (z rubu bez závorek, jednotlivé varianty).
+  /// Anglická věta s výrazem. V lekci ji tutor řekne česky a student anglicky. Null, když
+  /// kartička takovou větu nemá.
+  final String? sentence;
+
+  /// Výrazy, které kartičku v replice splní (z rubu bez závorek, jednotlivé varianty). Slovíčko
+  /// platí v kterémkoli tvaru, gramatika jen doslova. Prázdné u krátkého běžného slova („fun“):
+  /// v pokecu by ho student řekl náhodou.
   final List<RegExp> patterns;
+
+  /// Zda kartičku projde lekce. Krátké slovo v ní nevadí, tutor o něj žádá a splnění posoudí
+  /// rozhodčí. Celou větu lekce neprojde.
+  final bool fitsLesson;
 
   /// Slovíčko, nebo gramatika (viz [ConversationCards.kindOf]).
   final CardKind kind;
@@ -30,8 +42,12 @@ class ConversationCard {
   final bool isSingleWord;
 
   /// Vytvoří kartičku pro hovor; vzory a druh se odvodí z [english] a [czech].
-  ConversationCard({required this.id, required this.czech, required this.english})
-      : patterns = ConversationCards.targetPatterns(english),
+  ConversationCard({required this.id, required this.czech, required this.english, this.sentence})
+      : patterns = ConversationCards.targetPatterns(
+          english,
+          anyForm: ConversationCards.kindOf(czech, english) == CardKind.vocabulary,
+        ),
+        fitsLesson = ConversationCards.fitsLesson(english),
         kind = ConversationCards.kindOf(czech, english),
         isSingleWord = ConversationCards.isSingleWordTarget(english);
 
@@ -63,6 +79,7 @@ class ConversationCards {
   /// Nejkratší odstup mezi dvěma vpletenými kartičkami, ať hovor nesklouzne do zkoušení.
   static const Duration cardSpacing = Duration(minutes: 2);
 
+  final List<ConversationCard> _lessonCards;
   final List<ConversationCard> _cards;
   final DateTime Function() _clock;
   final Set<int> _woven = {};
@@ -73,11 +90,15 @@ class ConversationCards {
   /// Kartičky pro hovor; ty, které se v hovoru ověřit nedají, vynechá.
   /// [cards] mají být seřazené od nejdéle čekající.
   ConversationCards(Iterable<ConversationCard> cards, {DateTime Function()? clock})
-      : _cards = cards.where((c) => c.patterns.isNotEmpty).toList(),
+      : _lessonCards = cards.where((c) => c.fitsLesson).toList(),
+        _cards = cards.where((c) => c.patterns.isNotEmpty).toList(),
         _clock = clock ?? DateTime.now;
 
-  /// Všechny kartičky, které může hovor splnit.
+  /// Kartičky, které může splnit pokec.
   List<ConversationCard> get cards => List.unmodifiable(_cards);
+
+  /// Kartičky, které může projít lekce: navíc i krátká běžná slova.
+  List<ConversationCard> get lessonCards => List.unmodifiable(_lessonCards);
 
   /// Kartičky splněné v tomto hovoru.
   List<ConversationCard> get completed => List.unmodifiable(_completed);
@@ -131,7 +152,7 @@ class ConversationCards {
   /// Označí [card] jako splněnou jinak než doslovně (posudek rozhodčího lekce).
   /// Vrátí false, když už splněná je nebo do hovoru nepatří.
   bool markCompleted(ConversationCard card) {
-    if (!_cards.any((c) => c.id == card.id) || _completed.any((d) => d.id == card.id)) return false;
+    if (!_lessonCards.any((c) => c.id == card.id) || _completed.any((d) => d.id == card.id)) return false;
     _completed.add(card);
     return true;
   }
@@ -205,6 +226,18 @@ class ConversationCards {
     r'(^| )(not|do|does|did|am|is|are|was|were|be|been|being|has|had|will|would|i|he|she|it|we|they|you)( |$)',
   );
 
+  // Tvary pomocných sloves a zápor: výraz s nimi je útržek věty, ne heslo ze slovníku.
+  // Základní tvar „be“ (be good at) ani „have“ (have a mental block) sem nepatří.
+  static final RegExp _fragmentWords =
+      RegExp(r'(^| )(not|does|did|am|is|are|was|were|been|being|has|had)( |$)');
+
+  /// Zda se [english] hodí na novou kartičku: krátký výraz, kterému student rozumí i bez věty.
+  /// Celá věta ani její útržek („didn't go“, „is fixed“) to není, na ty si v lekci 49 stěžoval.
+  static bool isCardTarget(String english) {
+    final text = normalize(english);
+    return text.isNotEmpty && text.split(' ').length <= maxTargetWords && !_fragmentWords.hasMatch(text);
+  }
+
   // Gramatická poznámka na české straně („přepsal (minulý čas)“, „má (3. osoba j.č.)“)
   static final RegExp _grammarNote = RegExp(r'čas|\d\.\s*osob|tvar|sloves', caseSensitive: false);
 
@@ -252,7 +285,10 @@ class ConversationCards {
   static bool isSingleWordTarget(String backText) =>
       _targetVariants(backText).any((words) => words.length == 1);
 
-  static Iterable<List<String>> _targetVariants(String backText) sync* {
+  /// Zda se [backText] dá procvičit v lekci: výraz nejvýš [maxTargetWords] slov, i krátké slovo.
+  static bool fitsLesson(String backText) => _targetVariants(backText, shortWords: true).isNotEmpty;
+
+  static Iterable<List<String>> _targetVariants(String backText, {bool shortWords = false}) sync* {
     final withoutNotes = backText.replaceAll(RegExp(r'\([^)]*\)'), ' ');
     for (final variant in withoutNotes.split(RegExp('[/;]'))) {
       var words = normalize(variant).split(' ').where((w) => w.isNotEmpty).toList();
@@ -260,16 +296,17 @@ class ConversationCards {
       if (words.isEmpty || words.length > maxTargetWords) continue;
       final literal = words.where((w) => !_placeholders.containsKey(w)).toList();
       if (literal.isEmpty) continue;
-      if (words.length == 1 && words.single.length < minSingleWordLetters) continue;
+      if (!shortWords && words.length == 1 && words.single.length < minSingleWordLetters) continue;
       yield words;
     }
   }
 
   /// Vzory cílového výrazu z rubu kartičky. Varianty odděluje `/` nebo `;`, text
   /// v závorkách je poznámka. Úvodní „to“ u slovesa se vynechá a „be“ smí být
-  /// v jakémkoli tvaru („be created for“ splní i „was created for“). Prázdné, když se
-  /// výraz v hovoru ověřit nedá (moc dlouhý, nebo krátké běžné slovo).
-  static List<RegExp> targetPatterns(String backText) {
+  /// v jakémkoli tvaru („be created for“ splní i „was created for“). S [anyForm] to platí
+  /// pro všechna slova („depend on“ splní i „it depends on“). Prázdné, když se výraz v hovoru
+  /// ověřit nedá (moc dlouhý, nebo krátké běžné slovo).
+  static List<RegExp> targetPatterns(String backText, {bool anyForm = false}) {
     final patterns = <RegExp>[];
     for (final words in _targetVariants(backText)) {
       final parts = [
@@ -277,7 +314,8 @@ class ConversationCards {
           if (i == 0 && words[i] == 'be' && words.length > 1)
             '(?:be|am|is|are|was|were|been|being)'
           else
-            _placeholders[words[i]] ?? RegExp.escape(words[i]),
+            _placeholders[words[i]] ??
+                '(?:${anyForm ? wordFormsPattern(words[i]) : exactWordPattern(words[i])})',
       ];
       patterns.add(RegExp('(?:^| )${parts.join(' ')}(?= |\$)'));
     }

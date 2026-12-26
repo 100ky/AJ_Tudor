@@ -7,6 +7,7 @@ import '../../core/app_theme.dart';
 import '../../data/data_providers.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/flashcard_stats.dart';
+import '../../data/models/sentence_highlight.dart';
 import '../../services/gemini/gemini_batch_client.dart';
 import '../../services/gemini/gemini_providers.dart';
 import '../../services/gemini/pronunciation_service.dart';
@@ -16,7 +17,6 @@ import 'card_explanation_resolver.dart';
 import 'card_front_resolver.dart';
 import 'flashcards_controller.dart';
 import 'review_session.dart';
-import 'sentence_highlight.dart';
 import '../navigation/navigation_provider.dart';
 import 'widgets/all_flashcards_sheet.dart';
 import 'widgets/answer_input_bar.dart';
@@ -204,7 +204,7 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen>
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  'Všechny tvé zaznamenané chyby už v kartičkách máš!',
+                  'V chybách už žádné další slovíčko na kartičku není. Gramatiku procvičíš v Drilu.',
                   style: GoogleFonts.hankenGrotesk(),
                 ),
                 behavior: SnackBarBehavior.floating,

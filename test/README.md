@@ -12,6 +12,8 @@ Složka kopíruje `lib/`: soubor `lib/X/y.dart` ověřuje `test/X/y_test.dart`. 
 test/
 ├── core/                                                 # Jádro aplikace
 │   ├── utils/
+│   │   ├── calendar_days_test.dart                       # Kolik dní je mezi dvěma dny v kalendáři, i přes změnu času
+│   │   ├── english_word_forms_test.dart                  # Tvary anglických slov (koncovky, nepravidelná slovesa a množná čísla)
 │   │   ├── logger_test.dart                              # Log lekce (bez šumu, přežije restart), mazání starých logů, API klíč se do logu nedostane
 │   │   └── result_test.dart                              # Typ Result<T> a zpracování chyb
 │   ├── widgets/
@@ -22,6 +24,7 @@ test/
 │   │   └── app_database_test.dart                        # Převod databáze ze starších verzí: schéma z července 2026, databáze z telefonu (schéma 5), přerušený převod, jednorázová oprava kartiček
 │   ├── models/
 │   │   ├── progress_trends_test.dart                     # Co se zlepšuje: chyby podle druhu (průměr i počty), podíl řeči, gramatický cíl lekce
+│   │   ├── sentence_highlight_test.dart                  # Výraz z kartičky ve větě i v jiném tvaru: podtržení na rubu, věta s mezerou na líc, věta pro lekci
 │   │   ├── skill_profile_test.dart                       # Profil dovedností: chyby na 100 slov, slova na chybu, historie pro graf, lepší/stejně/horší
 │   │   └── srs_scheduler_test.dart                       # SRS plánovač (intervaly, mastery, meze)
 │   └── repositories/
@@ -56,8 +59,7 @@ test/
 │   │   ├── card_front_resolver_test.dart                 # Česká zadání karet a překlad starých zadání
 │   │   ├── flashcards_controller_test.dart               # Mluvená odpověď jinými slovy (správná se uzná, jinak platí výslovnost)
 │   │   ├── flashcards_screen_test.dart                   # Cvičebna kartiček, otočení až po odpovědi, „Nevím“, SRS hodnocení, TTS, věta s mezerou na líci, posudek synonyma, rub s vysvětlením
-│   │   ├── review_session_test.dart                      # Průběh opakování (pořadí, počítadla, kartička vrácená „Znovu“, odebrání karty)
-│   │   └── sentence_highlight_test.dart                  # Podtržení slov z kartičky v původní větě, věta s mezerou na líc
+│   │   └── review_session_test.dart                      # Průběh opakování (pořadí, počítadla, kartička vrácená „Znovu“, odebrání karty)
 │   ├── navigation/                                       # Spodní lišta
 │   │   └── main_screen_test.dart                         # Hlavní obrazovka se spodní lištou (5 záložek, Hovor uprostřed), API klíč warning, téma až po načtení klíče
 │   ├── progress/                                         # Pokrok
@@ -74,7 +76,8 @@ test/
 │   ├── agents/
 │   │   ├── voice_tutor/
 │   │   │   ├── background_sound_gate_test.dart           # Rádio v pozadí: zvednutí prahu nad tišší zvuk, tichá místnost beze změny, začátek hovoru s rádiem, pauzy, rána, log hlasitosti
-│   │   │   ├── conversation_cards_test.dart              # Kartičky v hovoru: porovnání výrazu, jednoslovné cíle pro rozhodčího, zopakování po tutorovi, zásoba pro režiséra, druh kartičky
+│   │   │   ├── conversation_cards_test.dart              # Kartičky v hovoru: porovnání výrazu i v jiném tvaru, jednoslovné cíle pro rozhodčího, zopakování po tutorovi, zásoba pro režiséra, druh kartičky, krátká slova v lekci, co je výraz na novou kartičku
+│   │   │   ├── due_conversation_cards_test.dart          # Dnešní kartičky pro hovor: věta s výrazem, ze které tutor v lekci zadává
 │   │   │   ├── lesson_card_judge_test.dart               # Rozhodčí kartiček v lekci (odpověď modelu, chyby, bez klíče)
 │   │   │   ├── pre_roll_buffer_test.dart                 # Úvod řeči před activityStart (limit bajtů, vyprázdnění)
 │   │   │   ├── session_metrics_test.dart                 # Metriky lekce: reakční doba tutora od konce řeči, počet replik studenta, délka otázek tutora
@@ -83,11 +86,11 @@ test/
 │   │   │   ├── topic_question_test.dart                  # Délka otázek tutora k tématu: co je otázka, kdy přijde připomenutí, úroveň B2 bez omezení
 │   │   │   ├── tutor_text_analysis_test.dart             # Čištění přepisu, počet slov, opakování tutora (až od 2 shod), věta k zopakování po opravě
 │   │   │   └── tutor_timers_test.dart                    # Časovače tutora (spuštění, zrušení, cancelAll)
-│   │   ├── memory_manager_agent_test.dart                # Analýza session, Structured Outputs, zvládnuté chyby podle čísel, fakta, přepis v cizím jazyce, zkrácení paměti, nejvýš 6 kartiček z lekce, druh chyby, ustálená úroveň, počty slov, zápis rozboru v jedné transakci, nedokončený rozbor (bez sítě, při přetížení všech modelů nebo přerušený ukončením aplikace) přežije restart
+│   │   ├── memory_manager_agent_test.dart                # Analýza session, Structured Outputs, zvládnuté chyby podle čísel, fakta, přepis v cizím jazyce, zkrácení paměti, nejvýš 6 kartiček z lekce a jen krátké výrazy, druh chyby, ustálená úroveň, počty slov, zápis rozboru v jedné transakci, nedokončený rozbor (bez sítě, při přetížení všech modelů nebo přerušený ukončením aplikace) přežije restart
 │   │   ├── scenario_planner_agent_test.dart              # Plánování scénářů, integrace slabých kartiček, vlastní scénáře (přežijí další plánování)
-│   │   ├── topic_preparation_agent_test.dart             # Nabídka tří témat (z minula, náhodné, ze zpráv): čerstvost, výměna a výběr, zpráva se nenabídne dvakrát, střídání oblastí, jedna příprava naráz, fakta z historie
+│   │   ├── topic_preparation_agent_test.dart             # Nabídka tří témat (z konkrétní minulé lekce, náhodné, ze zpráv): náhrada za použité, čerstvost, výměna a výběr, zpráva se nenabídne dvakrát, střídání oblastí, jedna příprava naráz, fakta z historie
 │   │   ├── voice_director_agent_test.dart                # Režisér konverzace (cooldown, tipy, briefing pro reconnect, vpletená kartička)
-│   │   └── voice_tutor_agent_test.dart                   # Stavový automat tutora, ruční detekce řeči (activityStart/End), průběžný text studenta (pauza, odmlka, výpadek, konec hovoru), opravný přepis, reconnect a lhůta na odpověď, fronta pokynů, start/stop, nepovedený start (klíč, databáze, mikrofon), kdy se spotřebuje scénář, úvodní replika na pomalé síti, metriky lekce (reakční doba, repliky studenta), souvislý hovor, ztišení tutora klepnutím, klepnutí během ukončování lekce, pauza, detekce opakování a krátkých odpovědí, kartičky splněné v hovoru (včetně jednoslovných přes rozhodčího), lekce s kartičkami
+│   │   └── voice_tutor_agent_test.dart                   # Stavový automat tutora, ruční detekce řeči (activityStart/End), průběžný text studenta (pauza, odmlka, výpadek, konec hovoru), opravný přepis, reconnect a lhůta na odpověď, fronta pokynů, start/stop, nepovedený start (klíč, databáze, mikrofon), kdy se spotřebuje scénář, úvodní replika na pomalé síti, metriky lekce (reakční doba, repliky studenta), souvislý hovor, ztišení tutora klepnutím, klepnutí během ukončování lekce, pauza, odchod do jiné aplikace (ztráta sítě, návrat, lekce zapsaná k rozboru), detekce opakování a krátkých odpovědí, kartičky splněné v hovoru (včetně jednoslovných přes rozhodčího), lekce s kartičkami
 │   ├── gemini/
 │   │   ├── card_answer_judge_test.dart                   # Posudek odpovědi na kartičku (tvar dotazu, chyby, bez klíče)
 │   │   ├── flashcard_generation_service_test.dart        # Kartičky z chyb, migrace starých zadání, překlad
@@ -111,13 +114,14 @@ test/
 │   └── topics/
 │       ├── lesson_topics_test.dart                       # Parsování témat z rozboru lekce (limit, neznámé oblasti, duplicity)
 │       ├── news_feed_service_test.dart                   # Zprávy z RSS: text, odkaz a čas, nejvýš dva dny staré, každá jednou, výběr z kanálů, paměť nabídnutých (bez sítě)
+│       ├── past_lesson_loader_test.dart                  # Co student říkal v minulých lekcích k oblastem z plánu (bez krátkých a opakovaných vět, limit délky)
 │       ├── prepared_topic_test.dart                      # Uložení nabídky témat a výběru, čtení záznamu ze starší verze, popisky
 │       ├── topic_history_backfill_test.dart              # Jednorázové zpětné zařazení starších lekcí do oblastí témat, i do neúplné evidence
 │       ├── topic_plan_loader_test.dart                   # Načtení plánu témat (ochrana před prázdnou evidencí před backfillem)
-│       └── topic_planner_test.dart                       # Plánovač témat s rostoucími odstupy (2, 4, 7 dní) a nabídkou oblastí, téma z minula jen z probraných
+│       └── topic_planner_test.dart                       # Plánovač témat s rostoucími odstupy (2, 4, 7 dní) a nabídkou oblastí, téma z minulých lekcí přednostně z posledních 30 dní
 ├── tool/                                                 # Nástroje mimo aplikaci
 │   └── prompt_eval/
-│       ├── checks_test.dart                              # Automatické kontroly testu promptu tutora (otázky, opravy, odbočení, opakování)
+│       ├── checks_test.dart                              # Automatické kontroly testu promptu tutora (otázky, opravy, odbočení, opakování, zadání kartičky česky)
 │       └── common_test.dart                              # Limit požadavků testu promptu, modely rozhodčího a vyčerpaný denní limit
 ├── architecture_test.dart                                # Pravidla struktury z README: směr závislostí, umístění testů, délka souborů, názvy modelů na jednom místě, jediná místa s Dio, klíč mimo adresu, prompty bez Flutteru
 └── README.md                                             # Tento průvodce testováním

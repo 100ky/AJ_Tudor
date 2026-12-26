@@ -82,6 +82,10 @@ void main() {
     test('bez výzvy nebo s češtinou vrátí null', () {
       expect(extractRepeatTarget('Spot on! And how was the audience reaction?'), isNull);
       expect(extractRepeatTarget('Zkus to říct: Mám to za sebou'), isNull);
+      // Zadání v lekci: větu má student přeložit, ne zopakovat
+      expect(extractRepeatTarget('Další výraz: deštník. Řekni anglicky: Zapomněl jsem si doma deštník.'), isNull);
+      expect(extractRepeatTarget('Další výraz: zrada. Řekni anglicky: Je to zrada.'), isNull);
+      expect(extractRepeatTarget("Zkus to říct: I've been there."), "I've been there.");
       expect(extractRepeatTarget('Zkus to!'), isNull);
     });
   });

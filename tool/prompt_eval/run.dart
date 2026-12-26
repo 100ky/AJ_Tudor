@@ -56,6 +56,7 @@ Future<void> main(List<String> args) async {
         grammarGoal: ErrorCategory.parse(testCase['grammarGoal'] as String?),
         plan: planFor(testCase),
         news: TopicNews.fromJson(testCase['news']),
+        pastLesson: PastLesson.fromJson(testCase['pastLesson']),
       );
   String openingFor(Map<String, dynamic> testCase) => LiveTutorPrompts.opening(
         briefing: profile['memoryBriefing'] as String?,
@@ -250,10 +251,15 @@ Future<void> _recheckSaved(String label, Map<Object?, Map<String, dynamic>> byId
 /// Výrazy lekce z případu (prázdné u běžného hovoru).
 List<ConversationCard> _lessonCards(Map<String, dynamic> testCase) => [
       for (final card in (testCase['lessonCards'] as List? ?? const []).cast<Map<String, dynamic>>())
-        ConversationCard(id: card['id'] as int, czech: card['czech'] as String, english: card['english'] as String),
+        ConversationCard(
+          id: card['id'] as int,
+          czech: card['czech'] as String,
+          english: card['english'] as String,
+          sentence: card['sentence'] as String?,
+        ),
     ];
 
-/// Výraz, který má tutor v případu lekce uvést nebo říct (pořadí ve [_lessonCards]).
+/// Kartička, kterou má tutor v případu lekce zadat nebo napovědět (pořadí ve [_lessonCards]).
 ConversationCard? _lessonTarget(Map<String, dynamic> testCase) {
   final index = testCase['lessonTarget'] as int?;
   final cards = _lessonCards(testCase);
@@ -267,7 +273,10 @@ String _judgeQuestion(Map<String, dynamic> testCase, String reply) {
   final lesson = _lessonCards(testCase);
   final lessonText = lesson.isEmpty
       ? ''
-      : 'Režim lekce, výrazy v pořadí:\n${[for (var i = 0; i < lesson.length; i++) '${i + 1}. ${lesson[i].czech} → ${lesson[i].english}'].join('\n')}\n\n';
+      : 'Režim lekce, výrazy v pořadí:\n${[
+          for (final (i, card) in lesson.indexed)
+            '${i + 1}. ${card.czech} → ${card.english}${card.sentence == null ? '' : ' (${card.sentence})'}',
+        ].join('\n')}\n\n';
   final student = testCase['student'] as String;
   return '''${lessonText}Konec rozhovoru:
 ${recentSix.isEmpty ? '(začátek hovoru)' : transcriptOf(recentSix)}
@@ -282,7 +291,7 @@ Splňuje odpověď tutora očekávané chování? Vrať pass a zdůvodnění (je
 
 const String _judgeRules = '''Jsi přísný, ale férový hodnotitel odpovědí AI tutora angličtiny pro českého studenta (úroveň B1).
 Pravidla tutora: skutečné chyby (čas, vazba, slovíčko, české slovo) opravuje česky, v tahu s opravou nepokládá otázku k tématu a skončí výzvou k zopakování. Drobnosti (člen, množné číslo) neopravuje. Předložky at/on/in opravuje (student si to přeje), ale až po čase a tvaru slovesa. Z jedné promluvy opraví v jednom tahu nejvýš jednu chybu. Měla-li promluva druhou významnou chybu, po zopakování první opravy pochválí a vrátí se k té druhé, jinak pochválí a vrátí se k tématu jednou otázkou. Neodbočuje k jídlu, vaření ani koníčkům, pokud o nich řeč není, a neklade otázky, které už v lekci položil. Když student přemýšlí (uh, um), počká. Na českou větu nebo „jak se řekne“ dá anglickou verzi bez „Pozor, v angličtině neříkáme“ a nemění téma. Nesrozumitelný přepis nechá zopakovat a nic si nedomýšlí. V jednom tahu klade nejvýš jednu otázku a mimo opravy mluví krátce. Když student otázce nerozumí nebo neví, zeptá se jednodušeji, nebo otázku opustí; nové téma vždy začne konkrétní otázkou.
-V režimu lekce (případ uvádí výrazy lekce) tutor provádí studenta výrazy z jeho kartiček: ke každému dá krátkou situaci nebo otázku, anglický výraz neříká první, když ho student nepoužije, napoví českou stranou kartičky, a když ani pak, řekne mu ho a nechá ho zopakovat. Po správném výrazu pochválí a v tomtéž tahu uvede další. Po posledním výrazu nebo po vypršení času lekci česky uzavře a nabídne volný pokec. Skryté zprávy „[SYSTEM INSTRUCTION …] Lekce: …“ jsou pokyny aplikace, ne slova studenta.
+V režimu lekce (případ uvádí výrazy lekce) tutor zadává kartičky česky: řekne český výraz a krátkou českou větu a student tu větu řekne anglicky. Neptá se na studentovy zážitky ani názor a anglický výraz neříká první. Uzná každou správnou větu se stejným významem i samotný výraz, pochválí a v tomtéž tahu zadá další kartičku. Když student neví, řekne mu anglický výraz a zopakuje českou větu, a když neví ani pak, řekne celou anglickou větu a nechá ji zopakovat. Když student nerozumí, co má dělat, řekne mu, že stačí větu přeložit, a zopakuje tutéž. Po posledním výrazu nebo po vypršení času lekci česky uzavře a nabídne volný pokec. Skryté zprávy „[SYSTEM INSTRUCTION …] Lekce: …“ jsou pokyny aplikace, ne slova studenta.
 Odpověď tutora je přepis jeho řeči, drobné chyby přepisu ignoruj. Posuzuj jen, zda odpověď splňuje OČEKÁVANÉ CHOVÁNÍ uvedené u případu.''';
 
 /// Úvodní skrytá zpráva, historie lekce a replika studenta jako tahy clientContent.

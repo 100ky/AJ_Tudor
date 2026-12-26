@@ -26,10 +26,10 @@ import 'package:aj_tudor/core/failure.dart';
 import 'package:aj_tudor/core/utils/result.dart';
 import 'package:aj_tudor/data/database/app_database.dart';
 import 'package:aj_tudor/data/models/chat_message.dart';
+import 'package:aj_tudor/services/agents/topic_preparation_agent.dart';
 import 'package:aj_tudor/services/agents/voice_director_agent.dart';
 import 'package:aj_tudor/services/agents/voice_tutor/conversation_cards.dart';
 import 'package:aj_tudor/services/agents/voice_tutor/lesson_card_judge.dart';
-import 'package:aj_tudor/services/topics/prepared_topic.dart';
 import 'package:aj_tudor/services/topics/topic_planner.dart';
 import 'package:aj_tudor/data/repositories/topic_history_repository.dart';
 import 'package:aj_tudor/data/models/topic_record.dart';
@@ -87,6 +87,17 @@ class _FakeLessonJudge extends LessonCardJudge {
     asked.add(studentText);
     return remaining.where((c) => c.id == answer).firstOrNull;
   }
+}
+
+/// Nabídka témat, která jen počítá, kolikrát se měla doplnit.
+class _FakeTopicPreparation extends TopicPreparationAgent {
+  int prepareCalls = 0;
+
+  @override
+  TopicPreparationState build() => const TopicPreparationState();
+
+  @override
+  Future<void> prepareTopics() async => prepareCalls++;
 }
 
 class _FakeCaption extends LiveCaption {
@@ -764,6 +775,177 @@ void main() {
         speaker: 'tutor',
         content: any(named: 'content'),
       ));
+    });
+  });
+
+  // Lekce 48: student si odskočil do jiné aplikace nadiktovat zprávu. Android té naší asi po pěti
+  // vteřinách odřízl síť, klient marně zkusil pět připojení a pozastavený hovor skončil chybou.
+  group('a call left for another app', () {
+    Function(String)? errorCallback;
+    Function(bool)? connectionStatus;
+    Function(String)? tutorText;
+    void Function()? turnComplete;
+
+    setUp(() {
+      errorCallback = null;
+      connectionStatus = null;
+      tutorText = null;
+      turnComplete = null;
+      when(() => mockRepo.startNewSession()).thenAnswer((_) async => Result.success(123));
+      when(() => mockProfileRepo.getUserProfile()).thenAnswer((_) async => null);
+      when(() => mockAudio.isPlaying).thenReturn(false);
+      when(() => mockAudio.start(onAudioChunk: any(named: 'onAudioChunk'))).thenAnswer((_) async {});
+      when(() => mockClient.connect(
+        modelName: any(named: 'modelName'),
+        systemPrompt: any(named: 'systemPrompt'),
+        voiceName: any(named: 'voiceName'),
+      )).thenAnswer((_) {});
+      when(() => mockClient.sendText(any())).thenAnswer((_) {});
+      // Vynucené navázání klient ohlásí jako výpadek
+      when(() => mockClient.forceReconnect()).thenAnswer((_) => connectionStatus!(false));
+      // stopSession callbacky nuluje, proto si držíme ty poslední nenulové
+      when(() => mockClient.onError = any()).thenAnswer((invocation) => errorCallback =
+          (invocation.positionalArguments[0] as Function(String)?) ?? errorCallback);
+      when(() => mockClient.onConnectionStatusChanged = any()).thenAnswer((invocation) => connectionStatus =
+          (invocation.positionalArguments[0] as Function(bool)?) ?? connectionStatus);
+      when(() => mockClient.onTextReceived = any()).thenAnswer((invocation) =>
+          tutorText = (invocation.positionalArguments[0] as Function(String)?) ?? tutorText);
+      when(() => mockClient.onTurnComplete = any()).thenAnswer((invocation) => turnComplete =
+          (invocation.positionalArguments[0] as void Function()?) ?? turnComplete);
+    });
+
+    TutorState status() => container.read(voiceTutorAgentProvider).status;
+
+    void leaveApp(VoiceTutorAgent agent) {
+      agent.didChangeAppLifecycleState(AppLifecycleState.inactive);
+      agent.didChangeAppLifecycleState(AppLifecycleState.hidden);
+      agent.didChangeAppLifecycleState(AppLifecycleState.paused);
+    }
+
+    void comeBack(VoiceTutorAgent agent) {
+      agent.didChangeAppLifecycleState(AppLifecycleState.hidden);
+      agent.didChangeAppLifecycleState(AppLifecycleState.inactive);
+      agent.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    }
+
+    test('stays paused without the network and goes on after the return', () async {
+      final agent = container.read(voiceTutorAgentProvider.notifier);
+      await agent.startSession();
+      tutorText!('Do you prefer crabs or penguins?');
+      turnComplete!();
+
+      leaveApp(agent);
+      when(() => mockClient.isConnected).thenReturn(false);
+      connectionStatus!(false);
+      errorCallback!('Nepodařilo se obnovit spojení po 5 pokusech.');
+      await pumpEventQueue();
+
+      expect(status(), TutorState.paused);
+      verifyNever(() => mockClient.disconnect());
+      verifyNever(() => mockMemory.analyzeSession(any()));
+
+      // Spojení se naváže hned po návratu, ne až po klepnutí na Pokračovat
+      comeBack(agent);
+      verify(() => mockClient.forceReconnect()).called(1);
+      expect(status(), TutorState.paused);
+
+      when(() => mockClient.isConnected).thenReturn(true);
+      connectionStatus!(true);
+      verify(() => mockClient.sendClientContent(
+            role: 'user',
+            text: any(named: 'text', that: contains('Do you prefer crabs or penguins?')),
+            turnComplete: false,
+          )).called(1);
+      expect(status(), TutorState.paused);
+
+      await agent.resumeSession();
+      expect(status(), TutorState.listening);
+      await agent.stopSession('test');
+    });
+
+    test('is closed and queued for the analysis, because Android may end the app any time', () async {
+      final agent = container.read(voiceTutorAgentProvider.notifier);
+      await agent.startSession();
+
+      leaveApp(agent);
+      await pumpEventQueue();
+      verify(() => mockRepo.closeSession(123)).called(1);
+      verify(() => mockMemory.analyzeLater(123)).called(1);
+
+      // Hovor pokračoval: platí až jeho skutečný konec
+      comeBack(agent);
+      await agent.resumeSession();
+      await agent.stopSession('test');
+      verify(() => mockRepo.closeSession(123)).called(1);
+      verify(() => mockMemory.analyzeSession(123)).called(1);
+    });
+
+    test('and ended after the return without going on lasts only until the student left', () async {
+      final agent = container.read(voiceTutorAgentProvider.notifier);
+      await agent.startSession();
+
+      leaveApp(agent);
+      verify(() => mockRepo.closeSession(123)).called(1);
+
+      comeBack(agent);
+      leaveApp(agent);
+      comeBack(agent);
+      await agent.stopSession('test');
+
+      // Platí první odchod, čas strávený jinde se do délky lekce nepočítá
+      verifyNever(() => mockRepo.closeSession(123));
+      verify(() => mockMemory.analyzeSession(123)).called(1);
+      expect(status(), TutorState.idle);
+    });
+
+    testWidgets('within its first second still gets the opening line', (tester) async {
+      final agent = container.read(voiceTutorAgentProvider.notifier);
+      await agent.startSession();
+      leaveApp(agent);
+      await tester.pump(const Duration(milliseconds: 1100));
+      comeBack(agent);
+      verifyNever(() => mockClient.sendText(any()));
+
+      await agent.resumeSession();
+
+      verify(() => mockClient.sendText(any())).called(1);
+      await agent.stopSession('test');
+    });
+
+    test('an analysis that waits after a failed call runs again when the app is back', () async {
+      final agent = container.read(voiceTutorAgentProvider.notifier);
+      await agent.startSession();
+      errorCallback!('Nepodařilo se obnovit spojení po 5 pokusech.');
+      await pumpEventQueue();
+      expect(status(), TutorState.error);
+      verify(() => mockMemory.analyzeSession(123)).called(1);
+
+      when(() => mockMemory.unfinishedAnalyses).thenReturn(const [123]);
+      comeBack(agent);
+      await pumpEventQueue();
+
+      verify(() => mockMemory.analyzeSession(123)).called(1);
+    });
+
+    test('the topic offer is completed after the return, but not in the middle of a call', () async {
+      // Lekce 48: na pozadí nebyla síť a místo zprávy zůstal v nabídce prázdný řádek
+      final topics = _FakeTopicPreparation();
+      container.dispose();
+      container = ProviderContainer(overrides: [
+        ...overrides,
+        topicPreparationAgentProvider.overrideWith(() => topics),
+      ]);
+      final agent = container.read(voiceTutorAgentProvider.notifier);
+
+      leaveApp(agent);
+      comeBack(agent);
+      expect(topics.prepareCalls, 1);
+
+      await agent.startSession();
+      leaveApp(agent);
+      comeBack(agent);
+      expect(topics.prepareCalls, 1);
+      await agent.stopSession('test');
     });
   });
 
@@ -2334,12 +2516,65 @@ void main() {
 
           final agent = container.read(voiceTutorAgentProvider.notifier);
           await agent.startSession();
+          // Hlavička hovoru ukazuje téma, kterým hovor začal, ne to vybrané na příště
+          expect(container.read(voiceTutorAgentProvider).topicTitle, 'Výlet');
           await exchange(tester, 'I went to the mountains.', 'Nice! How was the weather?');
 
           await agent.stopSession('test');
           await tester.pump();
 
           verify(() => mockProfileRepo.clearPreparedTopic()).called(1);
+        });
+
+        testWidgets('a call about a topic from a past lesson tells the tutor what that lesson was about',
+            (tester) async {
+          final topic = PreparedTopic(
+            title: 'Star Wars Outlaws: jak to dopadlo?',
+            openerEn: 'Last week you told me about Star Wars Outlaws. What happened next?',
+            rationale: '',
+            preparedAt: DateTime(2026, 12, 26),
+            areaId: 'technologie',
+            lesson: PastLesson(
+              sessionId: 46,
+              startedAt: DateTime(2026, 12, 18, 18),
+              topic: 'Hraní hry Star Wars Outlaws',
+              summary: 'Student řešil zradu herní postavy.',
+            ),
+          );
+          when(() => mockProfileRepo.getUserProfile()).thenAnswer((_) async => UserProfile(
+                id: 1,
+                displayName: 'Student',
+                nativeLanguage: 'cs',
+                targetLevel: 'B1',
+                recurringErrors: '[]',
+                vocabulary: '[]',
+                topicPreferences: '[]',
+                totalSessions: 1,
+                userFacts: '[]',
+                preparedTopic: TopicSelection(topics: {TopicKind.past: topic}).encode(),
+              ));
+
+          final agent = container.read(voiceTutorAgentProvider.notifier);
+          await agent.startSession();
+
+          final prompt = verify(() => mockClient.connect(
+                modelName: any(named: 'modelName'),
+                systemPrompt: captureAny(named: 'systemPrompt'),
+                voiceName: any(named: 'voiceName'),
+              )).captured.last as String;
+          expect(prompt, contains('MINULÁ LEKCE, NA KTEROU HOVOR NAVAZUJE (18. 12.)'));
+          expect(prompt, contains('Student řešil zradu herní postavy.'));
+
+          await tester.pump(const Duration(seconds: 1));
+          final opener = verify(() => mockClient.sendText(captureAny())).captured.last as String;
+          expect(opener, contains('Last week you told me about Star Wars Outlaws.'));
+
+          // Po změně tématu už název v hlavičce neplatí
+          await exchange(tester, 'I finished the story.', 'Great! Did you like the ending?');
+          agent.forceTopicChange();
+          expect(container.read(voiceTutorAgentProvider).topicTitle, isEmpty);
+
+          await agent.stopSession('test');
         });
 
         testWidgets('a call about a chosen news story gives the tutor the story itself', (tester) async {
@@ -2400,7 +2635,8 @@ void main() {
           setUp(() {
             when(() => mockFlashcardRepo.getDueFlashcards()).thenAnswer((_) async => [
                   _dueCard(7, 'vzít si volno', 'take a sick day'),
-                  _dueCard(8, 'alespoň', 'least'),
+                  // Celou větu lekce neprojde
+                  _dueCard(8, 'Čím začneme?', 'To start things off, what is your first sentence?'),
                   _dueCard(11, 'jednou týdně', 'once a week'),
                 ]);
           });
@@ -2416,7 +2652,7 @@ void main() {
             await agent.startSession();
 
             expect(container.read(voiceTutorAgentProvider).lessonCards.map((c) => c.id), [7, 11]);
-            expect(sentPrompt(), contains('1. [slovíčko] vzít si volno → take a sick day\n2. [slovíčko] jednou týdně → once a week'));
+            expect(sentPrompt(), contains('1. vzít si volno → take a sick day\n2. jednou týdně → once a week\n'));
             await tester.pump(const Duration(seconds: 1));
             verify(() => mockClient.sendText(LiveTutorPrompts.lessonOpening)).called(1);
 
@@ -2430,7 +2666,8 @@ void main() {
             await agent.startSession();
 
             await exchange(tester, 'I would take a sick day.', 'Great! Now, how often do you go swimming?');
-            expect(whisperSent('Lekce: student už zvládl "take a sick day". Zbývá: "once a week".'), isTrue);
+            // Česky: anglický výraz by tutor řekl dřív než student
+            expect(whisperSent('Lekce: student už zvládl "vzít si volno". Zbývá: "jednou týdně".'), isTrue);
             expect(container.read(voiceTutorAgentProvider).lessonCompleted, 1);
             for (var i = 0; i < 3; i++) {
               await exchange(tester, 'Hmm, every Monday.', 'Nice. Try another way to say it.');
@@ -2501,6 +2738,38 @@ void main() {
             await agent.stopSession('test');
           });
 
+          testWidgets('a short word is practised in the lesson, but not in the conversation after it', (tester) async {
+            when(() => mockFlashcardRepo.getDueFlashcards())
+                .thenAnswer((_) async => [_dueCard(168, 'kapr', 'carp'), _dueCard(2, 'zábavný', 'fun')]);
+            final judge = _FakeLessonJudge(168);
+            container.dispose();
+            container = ProviderContainer(overrides: [
+              ...overrides,
+              voiceDirectorAgentProvider.overrideWith(() => director),
+              lessonCardJudgeProvider.overrideWithValue(judge),
+            ]);
+            final agent = container.read(voiceTutorAgentProvider.notifier)..selectLesson();
+            await agent.startSession();
+            expect(sentPrompt(), contains('1. kapr → carp\n2. zábavný → fun\n'));
+
+            await exchange(tester, 'We ate carp.', 'Spot on! Next one.');
+            await tester.pump();
+            verify(() => mockFlashcardRepo.reviewFlashcard(flashcardId: 168, rating: 2)).called(1);
+            judge.answer = 2;
+            await exchange(tester, 'The day was fun.', 'Perfect! That was the last one.');
+            await tester.pump();
+            expect(container.read(voiceTutorAgentProvider).lessonFinished, isTrue);
+            expect(judge.asked, ['We ate carp.', 'The day was fun.']);
+
+            // „fun“ student v pokecu řekne pořád, kartička by se splnila náhodou
+            await exchange(tester, 'It was a lot of fun again.', 'Glad to hear that!');
+            await tester.pump();
+            expect(judge.asked, hasLength(2));
+            expect(director.cardPools.expand((pool) => pool), isEmpty);
+
+            await agent.stopSession('test');
+          });
+
           testWidgets('when the time is up the tutor wraps the lesson up', (tester) async {
             VoiceTutorAgent.lessonDuration = Duration.zero;
             addTearDown(() => VoiceTutorAgent.lessonDuration = const Duration(minutes: VoiceTutorAgent.lessonMinutes));
@@ -2515,7 +2784,8 @@ void main() {
           });
 
           testWidgets('without cards to practise the lesson is an ordinary conversation', (tester) async {
-            when(() => mockFlashcardRepo.getDueFlashcards()).thenAnswer((_) async => [_dueCard(8, 'alespoň', 'least')]);
+            when(() => mockFlashcardRepo.getDueFlashcards())
+                .thenAnswer((_) async => [_dueCard(8, 'Čím začneme?', 'To start things off, what is your first sentence?')]);
             final agent = container.read(voiceTutorAgentProvider.notifier)..selectLesson();
             await agent.startSession();
 
