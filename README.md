@@ -61,7 +61,7 @@ lib/
     ├── gemini/            # Gemini Live (hovor GeminiLiveClient, průběžný přepis studenta LiveCaptionClient, zprávy live_protocol.dart), společné REST jádro, střídání modelů (ModelWaterfall) a služby (batch, TTS, výslovnost, překlad, opravný přepis, tvorba kartiček a posudek odpovědí)
     ├── prompt/            # Všechny prompty: SystemPromptBuilder (agenti), LiveTutorPrompts (pokyny během hovoru), TaskPrompts (krátké úlohy)
     ├── system/            # Wakelock, záloha databáze, denní připomínky (místní notifikace)
-    └── topics/            # Evidence témat: katalog oblastí (TopicCatalog), plánovač s odstupy (TopicPlanner), zpětné doplnění ze souhrnů; nabídka témat před hovorem (TopicSelection), minulá lekce, na kterou téma navazuje (PastLesson), a zprávy z RSS (NewsFeedService)
+    └── topics/            # Evidence témat: katalog oblastí (TopicCatalog), plánovač s odstupy (TopicPlanner), zpětné doplnění ze souhrnů; nabídka témat před hovorem (TopicSelection), minulá lekce, na kterou téma navazuje (PastLesson), a zprávy z RSS i s textem článku (NewsFeedService)
 ```
 
 ### Pravidla struktury
@@ -221,7 +221,7 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 - [ ] Překlad slova (klepnutí) a fráze (podržení a tažení) v textu tutora i studenta, rozšíření fráze o sousední slovo, uložení do kartiček tlačítkem. Slovo z repliky studenta se uloží bez věty. U slova, které kartičku už má, je „Tuhle kartičku už máš“
 - [ ] Hovor s puštěným rádiem v místnosti: tutor odpoví i bez úplného ticha a na rádio nereaguje, v logu lekce je řádek s 📻
 - [ ] Připravené téma: před hovorem jsou v nabídce tři témata (z minulých lekcí s datem lekce, náhodné, ze zpráv), hovor začne vybraným a jeho název je v hlavičce. U tématu z minulé lekce tutor ví, co v ní student říkal. „Jiná zpráva“ dá jinou zprávu a po hovoru se za použité téma připraví nové
-- [ ] Téma ze zpráv: tutor o události netvrdí nic, co ve zprávě není, ale na obecnou otázku (kde to místo leží, co je to za zvíře) odpoví a nevymlouvá se na internet
+- [ ] Téma ze zpráv: na podrobnost z článku tutor odpoví krátce a článek nepřednáší. O události netvrdí nic, co v něm není, ale na obecnou otázku (kde to místo leží, co je to za zvíře) odpoví a nevymlouvá se na internet
 - [ ] Scroll přes text zpráv v drilu i v hlasové lekci, česká slova nejdou označit
 - [ ] Detail lekce: opravu jde uložit do kartiček
 - [ ] Smazání lekce, ze které je kartička: lekce z historie zmizí, kartička zůstane
@@ -272,13 +272,13 @@ Historie úprav včetně hotových bodů a podrobností z rozborů lekcí je v [
 **Hovor a prompty**
 
 8. **Zvuk v pozadí:** vyzkoušet hovor s puštěným rádiem a z logu zjistit, o kolik je tišší než student. Mikrofon má zapnuté automatické zesílení (`autoGain`), které může rádio v pauzách zesílit; pak ho zkusit vypnout a znovu ověřit prahy. V lekci 46 se rozpoznání rádia pětkrát spustilo v tiché místnosti, když student mluvil potichu. Práh zvedlo nejvýš na 5 s a větu neuřízlo.
-9. **Prompty po lekcích 45 a 49 nejsou ověřené testem promptů.** Lekci s kartičkami, zprávu a téma z minulé lekce měří `private/lesson_cases_v5.json` (13 případů). Ostatní porovnat na `private/lekce45_cases.json`, `private/lekce45_director_cases.json` a na běžné sadě (výchozí běh je potřeba nový, starý je z `gemini-3.8-live`). Testem neprošel ani pokyn `LiveTutorPrompts.answerAfterResume`. Pravidlo o otázkách nejvýš asi o 12 slovech tutor v lekci 46 nedodržel (v průměru 14 slov), proto po dlouhé otázce dostává skryté připomenutí. Jeho účinek změřit na `private/dlouhe_otazky.json` s `--no-question-reminder` a bez něj a v příští lekci podle řádku `tutor_question_words` v souhrnu.
+9. **Prompty po lekci 45 nejsou ověřené testem promptů.** Lekce s kartičkami, zpráva a téma z minulé lekce prošly 26. 12. se skutečným modelem (`private/lesson_cases_v5.json`, jeden běh bez rozhodčího). Zpráva s celým článkem (pole `news.article`) s modelem ještě neběžela. Ostatní porovnat na `private/lekce45_cases.json`, `private/lekce45_director_cases.json` a na běžné sadě (výchozí běh je potřeba nový, starý je z `gemini-3.8-live`). Testem neprošel ani pokyn `LiveTutorPrompts.answerAfterResume`. Pravidlo o otázkách nejvýš asi o 12 slovech tutor v lekci 46 nedodržel (v průměru 14 slov), proto po dlouhé otázce dostává skryté připomenutí. Jeho účinek změřit na `private/dlouhe_otazky.json` s `--no-question-reminder` a bez něj a v příští lekci podle řádku `tutor_question_words` v souhrnu.
 10. **Opravný přepis si z krátkých útržků vymýšlí věty** (lekce 36, 38 a 42). Pojistka `fitsVoicedTime` zahodí delší výmysly, kratší projdou. Na nahrávkách porovnat upravený prompt a model `gemini-transcribe-1`, který je jen na přepis (bezplatně 300 požadavků denně).
 11. **Útržek zvuku před pauzou zůstává rozpracovanou replikou** (lekce 38). Zvážit, jestli při pauze nezahodit repliku kratší než 700 ms, kterou server ještě nedostal.
 12. **Zaseknutí modelu na serveru:** model po replice přestane odpovídat, aplikace spojení obnoví. Příčina je nejspíš v Gemini Live (lekce 17 a 18). V lekci 46 se tutor navíc třikrát odmlčel uprostřed věty na 3 až 8 s.
 13. **Tutor občas pochválí špatně zopakovanou opravu** („I will call.“ místo „I will code.“ → „Exactly!“). Nejspíš studenta špatně slyší.
 14. **Detekce krátkých odpovědí** je od 17. 11. opravená, chování v hovoru zbývá ověřit.
-15. **Hledání na internetu v hovoru.** Tutor na internet nemá přístup, ze zprávy zná jen titulek a krátké shrnutí. Podle dokumentace umí `gemini-4-live` hledat přes Google (`tools: googleSearch`) i na bezplatné úrovni. Než se zapne, vyzkoušet na několika krátkých spojeních, jestli kvůli tomu nezamrzá zvuk (jako dřív kvůli jiným `tools`), jak se prodlouží odpověď a kolik hledání denně projde.
+15. **Hledání na internetu v hovoru.** Tutor na internet nemá přístup. O zprávě ví to, co je v článku, který aplikace stáhla při přípravě tématu, jinak má jen obecné znalosti modelu. Google hledání na bezplatném klíči nepovolí (zkouška 26. 12. 2026): spojení `gemini-4-live` s `tools: googleSearch` server hned zavře s chybou kvóty 1011, i když ho dokumentace uvádí zdarma, a `gemini-3.5-flash-lite` odpoví 429.
 
 **Kartičky**
 

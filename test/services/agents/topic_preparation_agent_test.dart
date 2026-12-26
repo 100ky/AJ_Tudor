@@ -24,9 +24,15 @@ class MockGeminiBatchClient extends Mock implements GeminiBatchClient {}
 class _FakeNewsFeed extends NewsFeedService {
   List<NewsItem>? items;
 
+  /// Text článku podle titulku. Ostatní se „nestáhnou“.
+  Map<String, String> articles = {};
+
   @override
   Future<List<NewsItem>> loadRecent() async =>
       items ?? (throw const NewsUnavailableException('Zprávy se nenačetly.'));
+
+  @override
+  Future<String?> loadArticle(NewsItem item) async => articles[item.headline];
 }
 
 NewsItem _news(String headline) => NewsItem(
@@ -235,6 +241,24 @@ void main() {
 
       expect(past, 2);
       expect(container.read(topicPreparationAgentProvider).topic?.title, 'Po lekci');
+    });
+
+    test('the tutor gets the article of the chosen story and without it at least the summary', () async {
+      await profileRepo.updateUserMemory('Init');
+      newsFeed
+        ..items = [_news('Tiny tree')]
+        ..articles = {'Tiny tree': 'Whole article'};
+      answerWith(newsGemini, (_) => {'newsNumber': 1, 'topicTitle': 'Stromek', 'openerEn': 'Opener?'});
+      final notifier = container.read(topicPreparationAgentProvider.notifier);
+
+      await notifier.refreshTopic(TopicKind.news);
+      expect(container.read(topicPreparationAgentProvider).topic?.news?.article, 'Whole article');
+
+      newsFeed.items = [_news('Escaped tiger')];
+      await notifier.refreshTopic(TopicKind.news);
+      final news = container.read(topicPreparationAgentProvider).topic?.news;
+      expect(news?.summary, 'Shrnutí: Escaped tiger');
+      expect(news?.article, isNull);
     });
 
     test('a story offered once does not come back', () async {

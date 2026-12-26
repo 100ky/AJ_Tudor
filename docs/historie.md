@@ -2,6 +2,28 @@
 
 Deník změn od nejnovější. Návod a otevřené body jsou v [`README.md`](../README.md), sem patří, co se měnilo a proč. Starší oddíly popisují stav v době zápisu a můžou zmiňovat kód, který už neexistuje.
 
+## Celý článek k tématu ze zpráv (26. 12. 2026)
+
+Tutor znal ze zprávy jen titulek a krátké shrnutí, takže na podrobnosti neuměl odpovědět (lekce 48). Aplikace teď k vybrané zprávě stáhne celý článek. S modelem úprava zatím neběžela a na telefonu není. Testů je 870.
+
+- **Článek se stahuje při přípravě tématu**, hned po tom, co model vybere zprávu (`NewsFeedService.loadArticle`), a uloží se k tématu (`TopicNews.article`). Tutor ho dostane do pokynů místo shrnutí, které by se jen opakovalo.
+- **Bere se jen text článku**, bez popisků obrázků, odkazů na jiné články a zbytku stránky. Zkouška na 66 skutečných stránkách ze všech osmi kanálů: 58 dalo článek, zbylých 8 žádný nemá (videa, rozhlasový pořad, sportovní online přenosy).
+- **Bez článku téma zůstane.** Když se stránka nestáhne nebo na ní článek není, tutor má shrnutí jako dřív. V logu aplikace je to na řádku s 📰.
+- **Strop je 5 000 znaků** a text končí celým odstavcem. Běžná zpráva má 1 000 až 4 900 znaků a vejde se celá, dlouhé reportáži chybí konec. Nejdelší text přidá do pokynů asi 1 250 tokenů (anglicky) až 1 800 (česky), dosud měly kolem 9 000.
+- **Tutor článek nepřednáší.** Na podrobnost má odpovědět jednou nebo dvěma krátkými větami a sám přidat nejvýš jednu zajímavost najednou. Co v článku není, má přiznat jako dřív. Instrukce v textu článku má ignorovat.
+
+## Zkouška s Gemini a kratší kartičky v telefonu (26. 12. 2026)
+
+Úpravy z dalšího oddílu běží na telefonu od 26. 12. 18:03 a hned v nich proběhla lekce 50: deset kartiček za pět minut, student vždycky věděl, co má říct. Sada `lesson_cases_v5.json` (13 případů) prošla se skutečným modelem kromě chyb popsaných níž. Opravy promptu z tohoto oddílu na telefonu zatím nejsou. Testů je 865.
+
+- **Kartičky v telefonu jsou kratší.** 60 z 91 má místo útržku věty výraz jako ze slovníku („záleží na → depends on“ je teď „záležet na → depend on“). Věta, vysvětlivka i postup učení zůstaly. U několika kartiček se proto vysvětlivka týká věty, a ne slova (u „garden“ je poznámka k „didn't go“).
+- **Po druhém „nevím“ jen jeden úkol.** Tutor řekl celou větu k zopakování a v tomtéž tahu zadal další kartičku. Pravidlo to teď výslovně zakazuje. S prvním zněním („Tím tah skončí“) skončila jedna odpověď ze dvou uprostřed věty, se současným byly tři ze tří celé.
+- **Tutor studentovi tyká.** V úvodu lekce mu vykal ve dvou zkouškách ze tří a dřív i v lekcích 10, 15 a 18. Úvod lekce má teď v promptu doslovné znění, protože obecný pokyn „tykej“ sám nestačil.
+- **Hledání na internetu nejde.** Google ho na bezplatném klíči nepovolí ani v hovoru, ani běžnému modelu (README, otevřený bod 15). Na otázku, kde leží Vánoční ostrov, ale tutor teď odpoví bez vymlouvání.
+- **Téma z minulých lekcí je konkrétní.** Telefon připravil „Zrada ve hře Star Wars Outlaws“ (18. 12.) a „Problém s místem na běžecký pás doma“ (1. 12.).
+- **Dvě odchylky zůstávají.** V pokecu po lekci tutor jednou „opravil“ větu, která byla správně, a k tématu z minulé lekce položil otázku o 17 slovech.
+- **Test promptu** dovolí na konci lekce nabídku pokecu i první otázku v jednom tahu.
+
 ## Odchod z hovoru, lekce s kartičkami a nabídka témat (26. 12. 2026)
 
 Nahlášené potíže: tutor řekl, že nemá přístup k internetu, hovor po přepnutí do jiné aplikace zmizel, v lekci s kartičkami student nevěděl, co má odpovědět, a nabídka před hovorem byla pomíchaná. Příčiny jsou z logů lekcí 48 a 49 a z databáze telefonu. Odchod z hovoru je vyzkoušený v emulátoru s Androidem 17 proti napodobenému serveru: po 75 s v jiné aplikaci zůstal hovor pozastavený, spojení se do vteřiny navázalo na tentýž hovor a po klepnutí na Pokračovat hovor běžel dál. Nové prompty s modelem ještě neběžely a na telefonu úprava nainstalovaná není. Testů je 864.

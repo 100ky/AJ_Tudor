@@ -114,6 +114,51 @@ void main() {
     });
   });
 
+  group('loadArticle', () {
+    final story = NewsFeedService.parse(science, _rss([_item()])).single;
+    final intro = 'Researchers put the tree together atom by atom. ' * 12;
+
+    test('takes the text of the article without captions, other stories and the rest of the page', () async {
+      // Zvláštnosti všech tří webů: popisky obrázků, odkazy na další články s vnořeným seznamem
+      // (BBC), hláška u videa, prázdný odstavec a upoutávky mimo článek (ČT24)
+      final article = await service({
+        story.link: '''
+<html><head><script>var page = "<p>Skript</p>";</script></head><body><main>
+<p>Promo above the article</p>
+<article class="story"><h1>Tiny tree</h1>
+<div><p class="lead">$intro</p></div>
+<figure><img src="a.jpg"><figcaption><p>Photo caption</p></figcaption></figure>
+<ul><li><a href="/1"><span><p>Other story</p></span></a><div><ul><li>Published</li></ul></div></li>
+<li><a href="/2"><span><p>Another story</p></span></a></li></ul>
+<noscript><p>This video can not be played</p></noscript>
+<aside><p>Newsletter</p></aside><p></p>
+<p>It is <a href="/3">smaller</a> than a hair &amp; it glows.</p>
+</article><p>Promo below the article</p></main></body></html>''',
+      }).loadArticle(story);
+
+      expect(article, '${intro.trim()}\nIt is smaller than a hair & it glows.');
+    });
+
+    test('a long article ends with a whole paragraph', () async {
+      final paragraphs = [for (var i = 1; i <= 12; i++) '$i ${'word ' * 120}'.trim()];
+      final article = await service({
+        story.link: '<article>${paragraphs.map((p) => '<p>$p</p>').join()}</article>',
+      }).loadArticle(story);
+
+      expect(article!.length, lessThanOrEqualTo(NewsFeedService.maxArticleLength));
+      expect(article.split('\n'), paragraphs.take(8));
+    });
+
+    test('is null when the page fails or holds only a video', () async {
+      expect(await service({}).loadArticle(story), isNull);
+      expect(await service({story.link: '<main><p>$intro</p></main>'}).loadArticle(story), isNull);
+      expect(
+        await service({story.link: '<article><p>More on this story..</p></article>'}).loadArticle(story),
+        isNull,
+      );
+    });
+  });
+
   test('candidates take a few newest items from every feed', () {
     NewsItem item(NewsFeed feed, int number) => NewsItem(
           feed: feed,

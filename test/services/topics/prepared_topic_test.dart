@@ -29,6 +29,7 @@ void main() {
     source: 'BBC News',
     link: 'https://www.bbc.co.uk/tiger',
     publishedAt: DateTime(2026, 12, 12, 20),
+    article: 'The tiger was found near a village.',
   );
 
   group('TopicSelection', () {
@@ -48,6 +49,7 @@ void main() {
       expect(restored.selected?.title, 'Uprchlý tygr');
       expect(restored.selected?.news?.headline, news.headline);
       expect(restored.selected?.news?.publishedAt, news.publishedAt);
+      expect(restored.selected?.news?.article, news.article);
       expect(restored.topics[TopicKind.past]?.areaId, 'zvirata');
       expect(restored.topics[TopicKind.past]?.lesson?.toJson(), lesson.toJson());
       expect(restored.topics[TopicKind.random]?.lesson, isNull);

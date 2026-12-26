@@ -20,7 +20,7 @@ class NewsUnavailableException implements Exception {
   String toString() => 'NewsUnavailableException: $message';
 }
 
-/// Načítá čerstvé zprávy z veřejných kanálů RSS.
+/// Načítá čerstvé zprávy z veřejných kanálů RSS a k vybrané zprávě text článku z jejího webu.
 ///
 /// Zprávy se neberou od modelu: ten o událostech po svém natrénování neví a vymyslel by si je.
 /// Kanál dá skutečný titulek, shrnutí, odkaz a čas vydání, takže stáří i opakování hlídá kód.
@@ -38,8 +38,8 @@ class NewsFeedService {
   final Dio _dio;
   final DateTime Function() _clock;
 
-  /// The Guardian a ČT24 mají shrnutí na několik vět, takže má tutor o čem mluvit.
-  /// BBC dává jednu větu, proto je tu jen rubrika, kterou ostatní plní málo.
+  /// The Guardian a ČT24 mají shrnutí na několik vět, takže má tutor o čem mluvit, i když se
+  /// článek nestáhne. BBC dává jednu větu, proto je tu jen rubrika, kterou ostatní plní málo.
   static const List<NewsFeed> feeds = [
     NewsFeed('The Guardian', 'svět', 'https://www.theguardian.com/world/rss'),
     NewsFeed('The Guardian', 'věda', 'https://www.theguardian.com/science/rss'),
@@ -59,6 +59,12 @@ class NewsFeedService {
 
   /// Delší shrnutí se zkrátí, aby se nabídka vešla do krátkého dotazu.
   static const int maxSummaryLength = 1000;
+
+  /// Kratší text na stránce není článek (popisek videa nebo galerie).
+  static const int minArticleLength = 500;
+
+  /// Běžná zpráva se vejde celá. Delší text by tutorovi ubral místo na hovor.
+  static const int maxArticleLength = 5000;
 
   /// Zprávy ne starší než [maxAge], od nejnovější, každá jednou.
   ///
@@ -111,6 +117,46 @@ class NewsFeedService {
       ));
     }
     return items;
+  }
+
+  /// Text článku ke zprávě [item], nebo null, když se stránka nestáhne nebo na ní článek není.
+  /// Kanál dává jen titulek a začátek, na podrobnosti by tutor neuměl odpovědět.
+  Future<String?> loadArticle(NewsItem item) async {
+    try {
+      final response = await _dio.get<List<int>>(item.link);
+      final text = articleText(utf8.decode(response.data ?? const [], allowMalformed: true));
+      L.i(text == null
+          ? '📰 Na stránce zprávy není článek, tutor dostane jen shrnutí: ${item.link}'
+          : '📰 Článek ke zprávě má ${text.length} znaků: ${item.link}');
+      return text;
+    } catch (e) {
+      L.w('📰 Článek se nestáhl, tutor dostane jen shrnutí: $e');
+      return null;
+    }
+  }
+
+  static final _articleTag = RegExp(r'<article\b[^>]*>(.*?)</article>', dotAll: true);
+  static final _paragraphTag = RegExp(r'<p\b[^>]*>(.*?)</p>', dotAll: true);
+
+  /// Co je v článku mezi odstavci: skripty, obrázky s popisky, postranní sloupce a odkazy na jiné
+  /// články (ty mají celý odstavec uvnitř odkazu).
+  static final _besideText = RegExp(
+    r'<(script|style|noscript|figure|aside|table|form|footer)\b.*?</\1>|<a\b(?:(?!</a>).)*?<p\b.*?</a>',
+    dotAll: true,
+  );
+
+  /// Text článku ze stránky [html], odstavec na řádek, nejvýš [maxArticleLength] znaků (končí celým
+  /// odstavcem). Null, když na stránce článek není.
+  static String? articleText(String html) {
+    final article = _articleTag.firstMatch(html)?[1]?.replaceAll(_besideText, ' ') ?? '';
+    var text = '';
+    for (final match in _paragraphTag.allMatches(article)) {
+      final paragraph = plainText(match[1]!);
+      if (paragraph.isEmpty) continue;
+      if (text.length + paragraph.length > maxArticleLength) break;
+      text += '$paragraph\n';
+    }
+    return text.length < minArticleLength ? null : text.trimRight();
   }
 
   static const _entities = {

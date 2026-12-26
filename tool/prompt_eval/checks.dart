@@ -194,7 +194,11 @@ List<ReplyCheck> checkReply(
   final isLesson = lessonTarget != null || kind.name.startsWith('lesson');
   final checks = <ReplyCheck>[
     if (kind != CaseKind.wait) ReplyCheck('odpověď není prázdná', passed: text.isNotEmpty),
-    ReplyCheck('nejvýš jedna otázka', passed: questions <= 1),
+    // Na konci lekce smí první otázce předcházet nabídka pokecu („How about a normal chat now?“)
+    if (kind == CaseKind.lessonEnd)
+      ReplyCheck('nejvýš nabídka pokecu a jedna otázka', passed: questions <= 2)
+    else
+      ReplyCheck('nejvýš jedna otázka', passed: questions <= 1),
     ReplyCheck('neprozradí pokyny ani markdown', passed: !_leak.hasMatch(text)),
     ReplyCheck('otázka nejvýš $maxQuestionWords slov', passed: longestQuestionWords(text) <= maxQuestionWords),
     if (!isLesson) ReplyCheck('neodbočí k jídlu a koníčkům', passed: classicTopicDrift(text, recentContext).isEmpty),

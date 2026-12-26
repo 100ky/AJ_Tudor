@@ -33,12 +33,16 @@ class TopicNews {
   final String link;
   final DateTime publishedAt;
 
+  /// Text článku. Null, když se nestáhl, a u témat uložených před 26. 12. 2026.
+  final String? article;
+
   const TopicNews({
     required this.headline,
     required this.summary,
     required this.source,
     required this.link,
     required this.publishedAt,
+    this.article,
   });
 
   Map<String, dynamic> toJson() => {
@@ -47,6 +51,7 @@ class TopicNews {
         'source': source,
         'link': link,
         'publishedAt': publishedAt.toIso8601String(),
+        if (article != null) 'article': article,
       };
 
   /// Null, když záznamu chybí titulek nebo datum.
@@ -61,6 +66,7 @@ class TopicNews {
       source: json['source']?.toString() ?? '',
       link: json['link']?.toString() ?? '',
       publishedAt: publishedAt,
+      article: json['article']?.toString(),
     );
   }
 

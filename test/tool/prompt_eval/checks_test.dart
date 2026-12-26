@@ -137,6 +137,23 @@ void main() {
         failed(CaseKind.lessonReveal, 'Zkus to zopakovat: I forgot my umbrella at home.', umbrella),
         isEmpty,
       );
+      // Dva úkoly naráz: zopakovat větu a přeložit další
+      expect(
+        failed(
+          CaseKind.lessonReveal,
+          'Správně je to: I forgot my umbrella at home. Zopakuj to po mně! A další výraz: zábavný. '
+          'Řekni anglicky: První den byl zábavný.',
+          umbrella,
+        ),
+        ['skončí výzvou k zopakování'],
+      );
+    });
+
+    test('na konci lekce smí tutor nabídnout pokec a hned položit první otázku', () {
+      const offer = "You did great! How about we switch to a normal chat now? What have you been up to today?";
+      expect(failedChecks(CaseKind.lessonEnd, offer), isEmpty);
+      expect(failedChecks(CaseKind.lessonEnd, '$offer Did you go out?'), ['nejvýš nabídka pokecu a jedna otázka']);
+      expect(failedChecks(CaseKind.answer, offer), ['nejvýš jedna otázka']);
     });
   });
 

@@ -298,8 +298,9 @@ class TopicPreparationAgent extends Notifier<TopicPreparationState> {
 
   /// Téma ze skutečných zpráv z posledních dvou dnů, které student v nabídce ještě neměl.
   Future<PreparedTopic> _prepareNews() async {
+    final feeds = ref.read(newsFeedServiceProvider);
     final offered = OfferedNews(ref.read(sharedPreferencesProvider));
-    final items = offered.notOffered(await ref.read(newsFeedServiceProvider).loadRecent());
+    final items = offered.notOffered(await feeds.loadRecent());
     if (items.isEmpty) {
       throw const NewsUnavailableException('Žádná nová zpráva, kterou bys ještě neměl v nabídce.');
     }
@@ -339,6 +340,7 @@ class TopicPreparationAgent extends Notifier<TopicPreparationState> {
         source: item.feed.source,
         link: item.link,
         publishedAt: item.publishedAt,
+        article: await feeds.loadArticle(item),
       ),
     );
   }

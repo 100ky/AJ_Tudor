@@ -113,7 +113,7 @@ test/
 │   │   └── notification_service_test.dart                # Čas připomínky v místním pásmu a při změně času, přijímače v manifestu
 │   └── topics/
 │       ├── lesson_topics_test.dart                       # Parsování témat z rozboru lekce (limit, neznámé oblasti, duplicity)
-│       ├── news_feed_service_test.dart                   # Zprávy z RSS: text, odkaz a čas, nejvýš dva dny staré, každá jednou, výběr z kanálů, paměť nabídnutých (bez sítě)
+│       ├── news_feed_service_test.dart                   # Zprávy z RSS: text, odkaz a čas, nejvýš dva dny staré, každá jednou, text článku ze stránky, výběr z kanálů, paměť nabídnutých (bez sítě)
 │       ├── past_lesson_loader_test.dart                  # Co student říkal v minulých lekcích k oblastem z plánu (bez krátkých a opakovaných vět, limit délky)
 │       ├── prepared_topic_test.dart                      # Uložení nabídky témat a výběru, čtení záznamu ze starší verze, popisky
 │       ├── topic_history_backfill_test.dart              # Jednorázové zpětné zařazení starších lekcí do oblastí témat, i do neúplné evidence
