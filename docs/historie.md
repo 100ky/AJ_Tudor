@@ -2,6 +2,16 @@
 
 Deník změn od nejnovější. Návod a otevřené body jsou v [`README.md`](../README.md), sem patří, co se měnilo a proč. Starší oddíly popisují stav v době zápisu a můžou zmiňovat kód, který už neexistuje.
 
+## Kartičky: jiná správná odpověď, věta na líci a přepisovaná zadání (26. 12. 2026)
+
+Nahlášené potíže: slova na kartičkách jsou vytržená z kontextu a odpověď „computer“ místo „PC“ vyjde jako chyba. Příčiny jsme hledali v databázi z telefonu (153 kartiček, 152 z nich na řadě). Líc, rub a odpověď bez připojení jsou vyzkoušené v emulátoru. Posudek odpovědí ověřily jen testy s napodobeným serverem a na telefonu úprava ještě neběžela. Testů je 794.
+
+- **Správná odpověď jinými slovy se uzná.** Odpověď se s rubem porovnávala jen po písmenech. Když se teď liší, posoudí ji rozhodovací model (`CardAnswerJudge`, `gemini-decision-2`): „Taky správně“, „Skoro správně“, nebo „Jinak, než mělo být“. U mluvené odpovědi se posuzuje její přepis. Bez klíče nebo připojení rub napíše, že to ověřit nejde, a u hodně odlišné odpovědi nedoporučí žádné hodnocení. Zkrácený a plný tvar (didn't, did not) je shoda i bez posudku.
+- **Na líci je věta s mezerou.** Pod českým zadáním stojí věta, ze které kartička vznikla, s mezerou místo hledaného výrazu. Ze 153 kartiček v telefonu ji dostane 136, u ostatních výraz v uložené větě není.
+- **Údržba už nemění správná zadání.** Zadání o pěti a víc slovech s nejvýš třemi slovy na rubu brala aplikace jako zastaralé. Z „létal jsem / už jsem létal“ tak zbylo „bez určení kdy“ a „byl / byla / bylo“ dávala přeložit při každém spuštění, pokaždé za jeden z 20 denních požadavků na 3.8 Flash.
+- **Rozbor lekce má dát výraz do vzorové věty pohromadě,** jinak se z ní mezera udělat nedá. Účinek na model není změřený.
+- **Verze z 25. 12. běží na telefonu od 26. 12.** Převod databáze na schéma 6 proběhl v pořádku: 44 lekcí, 1 788 replik, 162 chyb a 153 kartiček.
+
 ## Záloha, kartičky, mazání lekcí, vlastní scénáře a dvě chyby v hovoru (25. 12. 2026)
 
 Na telefonu opravy ještě neběžely. Zálohu, kartičky, mazání lekce a nabídku scénářů jsme vyzkoušeli v emulátoru s Androidem 17. Plánování scénářů, ztišení tutora a zaseknuté spojení ověřily jen testy. Testů je 773.

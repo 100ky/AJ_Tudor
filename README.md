@@ -11,7 +11,7 @@
   - **Voice Tutor Agent**: Řídí živý hlasový dialog, místní detekci řeči (VAD), která serveru ohlašuje začátek a konec řeči studenta, opravný přepis replik studenta a ochranu proti repetici.
   - **Memory Manager Agent**: Po skončení lekce asynchronně analyzuje transkript pomocí *Structured Outputs (JSON)*, sleduje chyby, slovní zásobu a aplikuje Ebbinghausovu křivku zapomínání.
 - 📝 **Inteligentní telemetrie chyb & Memory Pruning**: Po skončení hovoru `MemoryManagerAgent` přes *Structured Outputs (JSON)* provede detailní rozbor chyb, extrahuje nová slovíčka, odnaučuje zvládnuté jevy a automaticky vytváří kartičky (Smart Flashcards) k procvičení.
-- 🗂️ **Smart Flashcards s opakováním (SRS)**: Kartička se otočí až po pokusu o odpověď (hlasem s hodnocením výslovnosti, napsáním, nebo „Nevím“), takže ji nejde ohodnotit bez zkoušení.
+- 🗂️ **Smart Flashcards s opakováním (SRS)**: Kartička se otočí až po pokusu o odpověď (hlasem s hodnocením výslovnosti, napsáním, nebo „Nevím“), takže ji nejde ohodnotit bez zkoušení. Na líci je české zadání a věta z hovoru s mezerou, na rubu se uzná i správná odpověď jinými slovy („computer“ místo „PC“).
 - 📊 **Sledování pokroku & Statistika**: Přehledné grafy (`fl_chart`), vývoj plynulosti (fluency score), historie lekcí a kartotéka chyb.
 - 💾 **Lokální offline persistence**: Lokální SQLite databáze přes `Drift`, bezpečné ukládání API klíče přes `flutter_secure_storage`.
 
@@ -48,7 +48,7 @@ lib/
 ├── features/              # Složka pro každou záložku aplikace: obrazovka skládá layout, části jsou ve widgets/, akce v *_controller.dart
 │   ├── call/              # Hovor: výběr druhu hovoru, živý přepis, hlasová vlna a ovládání
 │   ├── drill/             # Dril: gramatická cvičebna (GrammarDrillController)
-│   ├── flashcards/        # Kartičky: FlashcardsController, průběh opakování (ReviewSession), výslovnost, napsaná odpověď (TypedAnswer)
+│   ├── flashcards/        # Kartičky: FlashcardsController, průběh opakování (ReviewSession), výslovnost, odpověď studenta (CardAnswer), věta s mezerou
 │   ├── progress/          # Pokrok: statistiky, grafy, přehled chyb a slovíček
 │   │   └── history/       # Historie lekcí a detail lekce (SessionDetailController)
 │   ├── settings/          # Profil: nastavení (API klíč, hlas, modely, záloha) a ProfileSettingsController
@@ -58,7 +58,7 @@ lib/
     ├── agents/            # VoiceTutor, VoiceDirector, MemoryManager, ScenarioPlanner, TopicPreparation
     │   └── voice_tutor/   # Části hlasového tutora: detekce řeči (VAD), časovače, metriky, analýza přepisu, kartičky v hovoru
     ├── audio/             # Nahrávání mikrofonu (record) a přehrávání (flutter_pcm_sound)
-    ├── gemini/            # Gemini Live (spojení GeminiLiveClient, zprávy live_protocol.dart), společné REST jádro, střídání modelů (ModelWaterfall) a služby (batch, TTS, výslovnost, překlad, opravný přepis, tvorba kartiček)
+    ├── gemini/            # Gemini Live (spojení GeminiLiveClient, zprávy live_protocol.dart), společné REST jádro, střídání modelů (ModelWaterfall) a služby (batch, TTS, výslovnost, překlad, opravný přepis, tvorba kartiček a posudek odpovědí)
     ├── prompt/            # Všechny prompty: SystemPromptBuilder (agenti), LiveTutorPrompts (pokyny během hovoru), TaskPrompts (krátké úlohy)
     ├── system/            # Wakelock, záloha databáze, denní připomínky (místní notifikace)
     └── topics/            # Evidence témat: katalog oblastí (TopicCatalog), plánovač s odstupy (TopicPlanner), zpětné doplnění ze souhrnů; nabídka témat před hovorem (TopicSelection) a zprávy z RSS (NewsFeedService)
@@ -218,6 +218,7 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 - [ ] Detail lekce: opravu jde uložit do kartiček
 - [ ] Smazání lekce, ze které je kartička: lekce z historie zmizí, kartička zůstane
 - [ ] Opakování kartiček: odpověď hlasem, napsáním i „Nevím“ (pak jde jen „Znovu“), přehrání nahlas
+- [ ] Kartička s jinou správnou odpovědí (napsanou i řečenou): na rubu je „Taky správně“, na zaměněnou předložku „Skoro správně“, bez připojení „ověřit to nejde“
 - [ ] Pokrok: „Co se zlepšuje“ (ukazatele s grafem posledních lekcí, u všech je víc líp) a „Na čem pracovat“ (chyby podle druhu, předtím → teď) se ukážou po první lekci s novým rozborem, detail lekce ukáže „Tvoje řeč: N % slov“
 - [ ] Vzhled: spodní lišta s Hovorem uprostřed se během hovoru schová, výběr druhu hovoru rozbalí vybraný řádek, během hovoru je nahoře velká vlna a klepnutím na ni se mluvící Tudor ztiší
 - [ ] Vlastní scénář: po další lekci je v nabídce pořád, během hovoru je v hlavičce jeho název a po hovoru z nabídky zmizí. Nepoužitý jde smazat
@@ -268,6 +269,7 @@ Historie úprav včetně hotových bodů a podrobností z rozborů lekcí je v [
 13. **Tutor občas pochválí špatně zopakovanou opravu** („I will call.“ místo „I will code.“ → „Exactly!“). Nejspíš studenta špatně slyší.
 14. **Detekce krátkých odpovědí** je od 17. 11. opravená, chování v hovoru zbývá ověřit.
 
-**Data**
+**Kartičky**
 
 15. **Kartičky smazané chybnou deduplikací (do října 2026) se samy nevrátí.** Jejich chyby mají dál příznak `in_flashcard`. Vynulování by vrátilo i chyby vyřazené záměrně, proto zatím neproběhlo.
+16. **Posudek odpovědí na kartičky** (`CardAnswerJudge`) ještě neběžel se skutečným modelem. Vyzkoušet ho na několika desítkách odpovědí: synonymum, překlep, jiná předložka, jiný čas a úplně špatná odpověď.
