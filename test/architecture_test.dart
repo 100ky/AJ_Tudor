@@ -142,7 +142,7 @@ void main() {
         .map((match) => match.group(1)!)
         .toSet()
       // Na tyhle úlohy je jediný model a jeho konstanta se jmenuje podle úlohy
-      ..removeAll({'decision', 'defaultLiveModel'});
+      ..removeAll({'decision', 'defaultLiveModel', 'liveCaption'});
     expect(singleModels, hasLength(greaterThan(5)));
 
     final modelName = RegExp('gemini-[a-z0-9]|GeminiModels\\.(?:${singleModels.join('|')})\\b');
@@ -172,6 +172,6 @@ void main() {
       for (final file in sources)
         if (RegExp(r'[?&]key=\$').hasMatch(file.readAsStringSync())) libPath(file),
     ];
-    expect(withKeyInUrl, ['services/gemini/gemini_live_client.dart']);
+    expect(withKeyInUrl, ['services/gemini/live_protocol.dart']);
   });
 }

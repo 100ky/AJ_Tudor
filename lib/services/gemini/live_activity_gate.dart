@@ -11,13 +11,17 @@ import '../../core/utils/logger.dart';
 /// 0 ze 3 takových, po potvrzení 262 z 262). Začátek další řeči se proto i se zvukem
 /// podrží, dokud potvrzení nepřijde, nejdéle [ackTimeout].
 class LiveActivityGate {
-  LiveActivityGate({required this.send, required this.onEndUnconfirmed});
+  LiveActivityGate({required this.send, required this.onEndUnconfirmed, this.logsActivity = true});
 
   /// Odešle zprávu serveru.
   final void Function(String json) send;
 
   /// Server nepotvrdil konec řeči ani za [ackTimeout]: tah se nejspíš ztratil.
   final void Function() onEndUnconfirmed;
+
+  /// Zapisuje do logu každý začátek a konec řeči. Průběžný přepis to má vypnuté: při rozboru
+  /// lekce se podle řádků `➡️ activityEnd` měří reakční doba tutora.
+  final bool logsActivity;
 
   /// Jak dlouho se čeká, než server potvrdí konec řeči studenta.
   static const Duration ackTimeout = Duration(seconds: 3);
@@ -72,7 +76,7 @@ class LiveActivityGate {
       _held = [message];
       return;
     }
-    if (message.activity != null) L.vad('➡️ ${message.activity}');
+    if (logsActivity && message.activity != null) L.vad('➡️ ${message.activity}');
     send(message.json);
     if (message.activity == 'activityEnd' && _serverConfirms) {
       _endUnconfirmed = true;

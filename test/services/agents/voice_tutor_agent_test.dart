@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:mocktail/mocktail.dart';
 import 'package:aj_tudor/services/agents/voice_tutor_agent.dart';
 import 'package:aj_tudor/services/gemini/gemini_live_client.dart';
+import 'package:aj_tudor/services/gemini/live_caption_client.dart';
 import 'package:aj_tudor/services/gemini/speech_transcription_service.dart';
 import 'package:aj_tudor/services/prompt/live_tutor_prompts.dart';
 import 'package:aj_tudor/services/audio/audio_session_controller.dart';
@@ -85,6 +86,52 @@ class _FakeLessonJudge extends LessonCardJudge {
   }) async {
     asked.add(studentText);
     return remaining.where((c) => c.id == answer).firstOrNull;
+  }
+}
+
+class _FakeCaption extends LiveCaption {
+  String said = '';
+
+  @override
+  String get text => said;
+}
+
+/// Průběžný přepis bez sítě: test určuje, co je z řeči zatím slyšet.
+class _FakeCaptions extends Fake implements LiveCaptionClient {
+  final List<_FakeCaption> started = [];
+  final List<List<int>> audio = [];
+  bool isOpen = false;
+
+  @override
+  void Function(LiveCaption caption)? onChanged;
+
+  @override
+  void connect() {}
+
+  @override
+  void disconnect() => isOpen = false;
+
+  @override
+  LiveCaption start() {
+    isOpen = true;
+    audio.clear();
+    started.add(_FakeCaption());
+    return started.last;
+  }
+
+  @override
+  void addAudio(List<int> pcm16) {
+    if (isOpen) audio.add(pcm16);
+  }
+
+  @override
+  void end() => isOpen = false;
+
+  /// Z řeči, která začala jako [index] (jinak z poslední), je zatím slyšet [text].
+  void hears(String text, {int? index}) {
+    final caption = started[index ?? started.length - 1];
+    caption.said = text;
+    onChanged?.call(caption);
   }
 }
 
@@ -1283,9 +1330,10 @@ void main() {
       await stop;
       expect(container.read(voiceTutorAgentProvider).status, TutorState.idle);
 
-      // Opravný přepis doběhne až po konci lekce (v testu jinak zůstane viset jeho časovač)
-      correction.complete(null);
+      // Opravný přepis doběhne až po konci lekce. Bublina by zakryla výběr dalšího hovoru.
+      correction.complete('I must go.');
       await tester.pump();
+      expect(container.read(voiceTutorAgentProvider).messages, isEmpty);
     });
 
     testWidgets('a short reply goes to Tudor only after the check finds speech', (tester) async {
@@ -1392,7 +1440,7 @@ void main() {
       await agent.stopSession('test');
     });
 
-    testWidgets('a recording without speech removes the live "¿Qué?" and saves nothing', (tester) async {
+    testWidgets('a recording without speech never shows the live "¿Qué?" and saves nothing', (tester) async {
       final correction = Completer<String?>();
       when(() => mockTranscriber.transcribe(any(), previousTutorLine: any(named: 'previousTutorLine')))
           .thenAnswer((_) => correction.future);
@@ -1400,8 +1448,9 @@ void main() {
       await agent.startSession();
 
       await speakAndPause(tester);
+      // Dřív se ukázal a za tři vteřiny zase zmizel (lekce 47: „sujeito“)
       userTranscript!('¿Qué?');
-      expect(container.read(voiceTutorAgentProvider).messages.single.text, '¿Qué?');
+      expect(container.read(voiceTutorAgentProvider).messages, isEmpty);
 
       correction.complete(''); // opravný přepis: v nahrávce není řeč
       await tester.pump();
@@ -1494,6 +1543,37 @@ void main() {
       verify(() => mockClient.sendActivityEnd()).called(1);
       // Po obnovení pokračovala tatáž řeč
       verifyNever(() => mockClient.sendActivityStart());
+
+      await agent.stopSession('test');
+    });
+
+    testWidgets('a pause in a reply continued after a break does not lose its beginning', (tester) async {
+      final agent = container.read(voiceTutorAgentProvider.notifier);
+      await agent.startSession();
+      await speakAndPause(tester);
+      userTranscript!('I was in Brno with my friends.');
+
+      // Tutor ještě neodpověděl a student mluví dál. Pauza dřív repliku uzavřela, další
+      // přepis její začátek přepsal a z bubliny i z lekce zmizel.
+      speak();
+      await agent.pauseSession();
+      await tester.pump(const Duration(seconds: 5));
+      await agent.resumeSession();
+      mic(quiet);
+      await tester.pump(const Duration(milliseconds: 2100));
+      userTranscript!('And we watched a movie.');
+      tutorText!('Sounds great!');
+      await tester.pump();
+
+      const whole = 'I was in Brno with my friends. And we watched a movie.';
+      final messages = container.read(voiceTutorAgentProvider).messages;
+      expect([for (final m in messages) if (m.isUser) m.text], [whole]);
+      verify(() => mockRepo.addTranscript(
+            sessionId: 123,
+            speaker: 'user',
+            content: whole,
+            timestamp: any(named: 'timestamp'),
+          )).called(1);
 
       await agent.stopSession('test');
     });
@@ -1661,6 +1741,202 @@ void main() {
 
       await agent.stopSession('test');
       await tester.pump(const Duration(seconds: 1));
+    });
+
+    group('the words of the student while they speak', () {
+      late _FakeCaptions captions;
+
+      setUp(() {
+        captions = _FakeCaptions();
+        container = ProviderContainer(
+          overrides: [...overrides, liveCaptionClientProvider.overrideWithValue(captions)],
+        );
+      });
+
+      VoiceTutorState state() => container.read(voiceTutorAgentProvider);
+      List<String> studentMessages() => [for (final m in state().messages) if (m.isUser) m.text];
+
+      testWidgets('grow during the speech and become its bubble at the end', (tester) async {
+        final correction = Completer<String?>();
+        when(() => mockTranscriber.transcribe(any(), previousTutorLine: any(named: 'previousTutorLine')))
+            .thenAnswer((_) => correction.future);
+        final agent = container.read(voiceTutorAgentProvider.notifier);
+        await agent.startSession();
+
+        mic(noise);
+        speak(3);
+        captions.hears('Yes');
+        expect(state().studentTranscript, isEmpty, reason: 'ještě není jisté, že jde o řeč');
+        speak(4);
+        expect(state().studentTranscript, 'Yes');
+        // Přepis dostal repliku i s úvodem před zjištěnou řečí, každý blok jednou
+        expect(captions.audio, [noise, ...List.filled(7, loud)]);
+
+        captions.hears('Yesterday I was');
+        expect(state().studentTranscript, 'Yesterday I was');
+        expect(state().messages, isEmpty, reason: 'mezi zprávy patří až domluvená replika');
+
+        mic(quiet);
+        await tester.pump(const Duration(milliseconds: 2100));
+        expect(state().studentTranscript, isEmpty);
+        expect(studentMessages(), ['Yesterday I was']);
+
+        // Konečné znění a přepis hlasového modelu dorazí až po konci řeči
+        captions.hears('Yesterday I was at home.');
+        userTranscript!('Jestrdej ay vos et hóm');
+        expect(studentMessages(), ['Yesterday I was at home.']);
+
+        correction.complete('Yesterday I was at home, sick.');
+        await tester.pump();
+        expect(studentMessages(), ['Yesterday I was at home, sick.']);
+
+        await agent.stopSession('test');
+      });
+
+      testWidgets('stay on the screen during a pause and the reply continues after it', (tester) async {
+        final agent = container.read(voiceTutorAgentProvider.notifier);
+        await agent.startSession();
+        speak();
+        captions.hears('I like playing');
+
+        await agent.pauseSession();
+        await tester.pump(const Duration(minutes: 1));
+        expect(state().status, TutorState.paused);
+        expect(state().studentTranscript, 'I like playing');
+
+        await agent.resumeSession();
+        speak(5);
+        captions.hears('I like playing computer games.');
+        expect(captions.started, hasLength(1), reason: 'pořád tatáž replika');
+        mic(quiet);
+        await tester.pump(const Duration(milliseconds: 2100));
+        await tester.pump();
+        expect(studentMessages(), ['I like playing computer games.']);
+
+        await agent.stopSession('test');
+      });
+
+      testWidgets('a pause right after the end of speech does not remove the reply', (tester) async {
+        // Lekce 47: Pauza 34 ms po konci řeči, opravný přepis neslyšel řeč a zpráva zmizela
+        final correction = Completer<String?>();
+        when(() => mockTranscriber.transcribe(any(), previousTutorLine: any(named: 'previousTutorLine')))
+            .thenAnswer((_) => correction.future);
+        final agent = container.read(voiceTutorAgentProvider.notifier);
+        await agent.startSession();
+        speak();
+        captions.hears('Subject.');
+        mic(quiet);
+        await tester.pump(const Duration(milliseconds: 2100));
+
+        await agent.pauseSession();
+        userTranscript!('sujeito');
+        correction.complete('');
+        await tester.pump();
+        expect(studentMessages(), ['Subject.']);
+        verify(() => mockRepo.addTranscript(
+              sessionId: 123,
+              speaker: 'user',
+              content: 'Subject.',
+              timestamp: any(named: 'timestamp'),
+            )).called(1);
+
+        await agent.stopSession('test');
+      });
+
+      testWidgets('a reply continued after a break grows on in the same bubble', (tester) async {
+        when(() => mockTranscriber.transcribe(any(), previousTutorLine: any(named: 'previousTutorLine')))
+            .thenAnswer((_) async => 'I was in Brno yesterday.');
+        final agent = container.read(voiceTutorAgentProvider.notifier);
+        await agent.startSession();
+        speak();
+        captions.hears('I was in Brno');
+        mic(quiet);
+        await tester.pump(const Duration(milliseconds: 2100));
+        await tester.pump();
+        expect(studentMessages(), ['I was in Brno yesterday.']);
+
+        final wholeReply = Completer<String?>();
+        when(() => mockTranscriber.transcribe(any(), previousTutorLine: any(named: 'previousTutorLine')))
+            .thenAnswer((_) => wholeReply.future);
+        speak(3);
+        captions.hears('And we');
+        expect(studentMessages(), ['I was in Brno yesterday.']);
+        speak(4);
+        expect(studentMessages(), isEmpty);
+        expect(state().studentTranscript, 'I was in Brno yesterday. And we');
+
+        captions.hears('And we cooked.');
+        mic(quiet);
+        await tester.pump(const Duration(milliseconds: 2100));
+        expect(state().studentTranscript, isEmpty);
+        expect(studentMessages(), ['I was in Brno yesterday. And we cooked.']);
+
+        wholeReply.complete('I was in Brno yesterday and we cooked.');
+        await tester.pump();
+        expect(studentMessages(), ['I was in Brno yesterday and we cooked.']);
+
+        await agent.stopSession('test');
+      });
+
+      testWidgets('a short reply shows once the check finds speech, a noise never', (tester) async {
+        final agent = container.read(voiceTutorAgentProvider.notifier);
+        await agent.startSession();
+
+        when(() => mockTranscriber.transcribe(any(), previousTutorLine: any(named: 'previousTutorLine')))
+            .thenAnswer((_) async => '');
+        speak(3);
+        captions.hears('Hm');
+        mic(quiet);
+        await tester.pump(const Duration(milliseconds: 2100));
+        await tester.pump();
+        expect(state().messages, isEmpty);
+        expect(state().studentTranscript, isEmpty);
+        expect(captions.isOpen, isFalse);
+
+        when(() => mockTranscriber.transcribe(any(), previousTutorLine: any(named: 'previousTutorLine')))
+            .thenAnswer((_) async => 'Yes.');
+        speak(3);
+        mic(quiet);
+        await tester.pump(const Duration(milliseconds: 2100));
+        await tester.pump();
+        expect(studentMessages(), ['Yes.']);
+        expect(state().studentTranscript, isEmpty);
+
+        await agent.stopSession('test');
+      });
+
+      testWidgets('a lost connection to Tudor leaves them as a bubble', (tester) async {
+        final agent = container.read(voiceTutorAgentProvider.notifier);
+        await agent.startSession();
+        speak();
+        captions.hears('I was in Brno');
+
+        connectionStatus!(false);
+        expect(state().studentTranscript, isEmpty);
+        expect(studentMessages(), ['I was in Brno']);
+        expect(captions.isOpen, isFalse);
+
+        await agent.stopSession('test');
+        await tester.pump(const Duration(seconds: 1));
+      });
+
+      testWidgets('nothing stays on the screen after the call ends in the middle of the speech', (tester) async {
+        final agent = container.read(voiceTutorAgentProvider.notifier);
+        await agent.startSession();
+        speak();
+        captions.hears('I must go');
+
+        await agent.stopSession('test');
+        expect(state().studentTranscript, isEmpty);
+        expect(state().messages, isEmpty);
+        verify(() => mockRepo.addTranscript(
+              sessionId: 123,
+              speaker: 'user',
+              content: 'I must go',
+              timestamp: any(named: 'timestamp'),
+            )).called(1);
+        await tester.pump(const Duration(seconds: 1));
+      });
     });
 
     group('waiting for the tutor reply', () {

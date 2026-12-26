@@ -1,13 +1,17 @@
 import 'dart:async';
 import 'dart:typed_data';
 import '../../../data/models/chat_message.dart';
+import '../../gemini/live_caption_client.dart';
 import '../../gemini/speech_transcription_service.dart';
 
 /// Jedna replika studenta mezi `activityStart` a `activityEnd`.
 ///
-/// Drží její zvuk pro opravný přepis a stav dvou přepisů: živého z Gemini Live
-/// (přijde hned, ale občas v jiném jazyce) a opravného (přijde o chvíli později).
-/// Do databáze se replika uloží jednou, až jsou známé oba.
+/// Drží její zvuk pro opravný přepis a tři přepisy: průběžný (roste už během řeči), živý
+/// z hlasového modelu (přijde po konci řeči, občas v jiném jazyce) a opravný (o chvíli
+/// později a platí nejvíc). Do databáze se replika uloží jednou, až jsou známé poslední dva.
+///
+/// Text, který student jednou viděl, nezmizí: [shownText] ukáže jen to, co už [finalText]
+/// nezahodí.
 class StudentUtterance {
   /// Nejdelší zvuk, který se posílá k opravnému přepisu (2 minuty PCM 16-bit, 16 kHz).
   static const int maxAudioBytes = 120 * 32000;
@@ -27,8 +31,14 @@ class StudentUtterance {
   /// zazněl, student jen zopakoval, takže kartičku nesplní.
   List<String> recentTutorLines = const [];
 
-  /// Živý přepis z Gemini Live.
+  /// Úseky průběžného přepisu od posledního [reopen]. Prázdné, když přepis neběží.
+  final List<LiveCaption> captions = [];
+
+  /// Živý přepis z hlasového modelu od posledního [reopen].
   String liveText = '';
+
+  // Co z repliky student viděl před odmlkou, po které začal mluvit dál (viz [reopen])
+  String _earlierText = '';
 
   /// Opravný přepis: null = nedoběhl nebo selhal, prázdný = v nahrávce není řeč.
   String? correctedText;
@@ -104,8 +114,15 @@ class StudentUtterance {
   Uint8List audioBytes() => _audioTooLong ? Uint8List(0) : _audio.toBytes();
 
   /// Student mluví dál dřív, než tutor odpověděl: model to bere jako jeden tah,
-  /// takže replika pokračuje a opravný přepis se udělá znovu z celého zvuku.
+  /// takže replika pokračuje a opravný přepis se udělá znovu z celého zvuku. Text, který
+  /// už je vidět, zůstane a další řeč se připojí za něj.
   void reopen() {
+    final shown = shownText;
+    if (shown.isNotEmpty) {
+      _earlierText = shown;
+      liveText = '';
+      captions.clear();
+    }
     endedAt = null;
     correctedText = null;
     correctionDone = false;
@@ -117,31 +134,42 @@ class StudentUtterance {
 
   bool isCurrentRound(int round) => round == _correctionRound;
 
-  /// Text k uložení: opravný přepis, a když chybí, živý přepis.
+  String get _captionText => captions.map((caption) => caption.text).fold('', joinSpeech);
+
+  /// Text bez opravného přepisu: průběžný, a když chybí, živý.
+  String get _heardText => joinSpeech(_earlierText, _captionText.isEmpty ? liveText : _captionText);
+
+  /// Jako [_heardText], ale bez krátkého živého přepisu. Živý přepis si na ruch (nádech,
+  /// klepnutí) vymýšlí „¿Qué?“, průběžný na něj neposílá nic.
+  String get _certainText {
+    final liveOnly = _captionText.isEmpty;
+    return liveOnly && SpeechTranscriptionService.wordCount(liveText) <= 2 ? _earlierText : _heardText;
+  }
+
+  /// Text do chatu. Dokud není opravný přepis hotový, krátký živý přepis se neukáže:
+  /// když z ruchu vzniklo „sujeito“ (lekce 47), bublina za tři vteřiny zase zmizela.
+  String get shownText => correctionDone ? finalText : _certainText;
+
+  /// Text k uložení: opravný přepis, a když chybí, průběžný nebo živý.
   ///
-  /// Když opravný přepis v nahrávce řeč neslyšel, krátký živý přepis se zahodí –
-  /// živý přepis si na ruch (nádech, klepnutí) vymýšlí „¿Qué?“. Delší živý přepis
-  /// zůstane, tam se spíš spletl opravný přepis.
+  /// Když opravný přepis v nahrávce řeč neslyšel, platí [_certainText]: krátký živý přepis
+  /// bývá výmysl, u delšího nebo průběžného se spíš spletl opravný přepis.
   ///
   /// Podezřele krátký opravný přepis dlouhé nahrávky (viz
-  /// [SpeechTranscriptionService.isSuspiciouslyShort]) prohraje s delším živým přepisem.
+  /// [SpeechTranscriptionService.isSuspiciouslyShort]) prohraje s delším textem.
   /// Služba ho vrátí, když ho žádný jiný model nepřekoná, a 24. 11. (lekce 39) tak
   /// „He will help us with redesign Power BI reports.“ z 12 s zvuku nahradilo jen „he“.
   String get finalText {
     final corrected = correctedText?.trim();
-    final live = liveText.trim();
-    if (correctionDone && corrected != null) {
-      if (corrected.isEmpty) return _wordCount(live) <= 2 ? '' : live;
-      final cutShort = SpeechTranscriptionService.isSuspiciouslyShort(corrected, _audioLength) &&
-          SpeechTranscriptionService.wordCount(live) > SpeechTranscriptionService.wordCount(corrected);
-      return cutShort ? live : corrected;
-    }
-    return live;
+    if (!correctionDone || corrected == null) return _heardText;
+    if (corrected.isEmpty) return _certainText;
+    final heard = _heardText;
+    final cutShort = SpeechTranscriptionService.isSuspiciouslyShort(corrected, _audioLength) &&
+        SpeechTranscriptionService.wordCount(heard) > SpeechTranscriptionService.wordCount(corrected);
+    return cutShort ? heard : corrected;
   }
 
   int get _audioLength => _audioTooLong ? maxAudioBytes : _audio.length;
-
-  static int _wordCount(String text) => text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
 
   bool get readyToSave => correctionDone && liveDone && !saved;
 

@@ -47,6 +47,15 @@ abstract final class GeminiModels {
   /// úrovni jen 20 požadavků denně a 5 za minutu, takže by hovory brzy narazily na limit.
   static const String defaultLiveModel = 'gemini-4-live';
 
+  /// Průběžný přepis řeči studenta, zatímco mluví (Live API). Hlasový model přepis studenta
+  /// pošle až po konci jeho řeči (v logu 11 lekcí 351 z 351), tenhle ho posílá už během ní.
+  /// Bezplatně bez limitu počtu požadavků, 50 000 tokenů za minutu (řeč jich spotřebuje 25 za
+  /// sekundu), spojení vydrží nejdéle 10 minut.
+  ///
+  /// Ve zkoušce 26. 12. 2026 přišla první slova 0,7–1,3 s od začátku řeči a další po půl
+  /// vteřině, i česká věta uprostřed anglické. Na šum, klepání a výdech neposlal nic.
+  static const String liveCaption = 'gemini-transcribe-live-1';
+
   // ── Řady podle úlohy: první model je hlavní, další jsou záložní ───────────
 
   /// Úlohy, kterých je za den pár a záleží na jejich kvalitě: rozbor lekce, témata, scénáře,

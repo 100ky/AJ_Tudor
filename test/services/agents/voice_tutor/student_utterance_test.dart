@@ -1,5 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aj_tudor/services/agents/voice_tutor/student_utterance.dart';
+import 'package:aj_tudor/services/gemini/live_caption_client.dart';
+
+/// Úsek průběžného přepisu s daným textem.
+class _Caption extends LiveCaption {
+  _Caption(this.text);
+
+  @override
+  final String text;
+}
 
 void main() {
   group('StudentUtterance', () {
@@ -52,6 +61,69 @@ void main() {
       expect(long('He will help us with redesigning Power BI reports.').finalText,
           'He will help us with redesigning Power BI reports.');
       expect(short.finalText, 'Yes.');
+    });
+
+    test('shows the captions right away and a short live guess only once the correction confirms it', () {
+      final guess = StudentUtterance(sessionId: 1)..liveText = '¿Qué?';
+      final captioned = StudentUtterance(sessionId: 1)
+        ..captions.add(_Caption('Yes.'))
+        ..liveText = 'Jez.';
+      final longer = StudentUtterance(sessionId: 1)..liveText = 'I need practice.';
+
+      expect(guess.shownText, '');
+      expect(captioned.shownText, 'Yes.');
+      expect(longer.shownText, 'I need practice.');
+
+      guess
+        ..correctedText = 'Cože?'
+        ..correctionDone = true;
+      expect(guess.shownText, 'Cože?');
+    });
+
+    test('words the student has already seen survive a correction that heard nothing', () {
+      final utterance = StudentUtterance(sessionId: 1)
+        ..captions.add(_Caption('No.'))
+        ..correctedText = ''
+        ..correctionDone = true;
+
+      expect(utterance.finalText, 'No.');
+    });
+
+    test('the captions stand in for a failed correction before the live transcript', () {
+      final utterance = StudentUtterance(sessionId: 1)
+        ..captions.addAll([_Caption('A jak se řekne'), _Caption('tchyně?')])
+        ..liveText = 'Aja xeretne teña?'
+        ..correctionDone = true;
+
+      expect(utterance.finalText, 'A jak se řekne tchyně?');
+    });
+
+    test('reopening keeps the text the student has seen and adds the new speech behind it', () {
+      final utterance = StudentUtterance(sessionId: 1)
+        ..captions.add(_Caption('I was in Brno'))
+        ..liveText = 'I was in Brno.'
+        ..correctedText = 'I was in Brno yesterday.'
+        ..correctionDone = true;
+
+      utterance.reopen();
+      expect(utterance.shownText, 'I was in Brno yesterday.');
+
+      utterance.captions.add(_Caption('And we cooked.'));
+      expect(utterance.shownText, 'I was in Brno yesterday. And we cooked.');
+
+      // Oprava celého zvuku selže: nic z repliky se neztratí
+      utterance.correctionDone = true;
+      expect(utterance.finalText, 'I was in Brno yesterday. And we cooked.');
+    });
+
+    test('reopening keeps a short guess nobody has seen yet hidden, but not forgotten', () {
+      final utterance = StudentUtterance(sessionId: 1)..liveText = 'Well,';
+
+      utterance.reopen();
+      expect(utterance.shownText, '');
+
+      utterance.liveText += ' I think so.';
+      expect(utterance.shownText, 'Well, I think so.');
     });
 
     test('is ready to save only with both transcripts and only once', () {

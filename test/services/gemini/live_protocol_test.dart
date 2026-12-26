@@ -8,6 +8,7 @@ String _describe(LiveServerEvent event) => switch (event) {
       LiveServerError(:final message) => 'error $message',
       LiveTokenUsage(:final total) => 'tokens $total',
       LiveStudentTranscript(:final text) => 'student $text',
+      LiveStudentInterim(:final text) => 'guess $text',
       LiveTutorTranscript(:final text) => 'tutor $text',
       LiveTutorText(:final text) => 'text $text',
       LiveTutorAudio(:final pcm) => 'audio $pcm',
@@ -96,6 +97,18 @@ void main() {
       );
       expect(parse({'error': 'boom'}), ['error boom']);
       expect(parse({'error': null}), ['error Neznámá chyba serveru']);
+    });
+
+    test('tells the guess of what the student is saying from the final transcript', () {
+      expect(
+        parse({
+          'serverContent': {
+            'inputTranscription': {'text': 'I was at home.'},
+            'interimInputTranscription': {'text': 'I was at'},
+          }
+        }),
+        ['guess I was at', 'student I was at home.'],
+      );
     });
 
     test('skips what the call has no use for', () {

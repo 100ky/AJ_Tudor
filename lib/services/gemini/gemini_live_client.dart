@@ -178,10 +178,8 @@ class GeminiLiveClient {
     // Čištění starého spojení a jeho stream subscription, aby se nespustil falešný onDone
     _closeCurrentChannel();
     
-    // Sestavení URI pro bidi-generate WebSocket.
-    final uri = Uri.parse(
-        'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$_apiKey');
-    
+    final uri = liveSocketUri(_apiKey);
+
     // Maskovat API klíč v logu pro bezpečnost
     final maskedUri = uri.replace(queryParameters: {'key': '***'});
     L.i('Připojování k: $maskedUri');
@@ -475,6 +473,10 @@ class GeminiLiveClient {
         L.i('STT (Uživatel): $text');
         L.i('🗣️ [STT Uživatel]: "$text"');
         onUserTranscriptReceived?.call(text);
+
+      // Hlasový model ho neposílá, průběžný přepis má vlastní spojení (LiveCaptionClient)
+      case LiveStudentInterim():
+        break;
 
       case LiveTutorTranscript(:final text):
         L.d('STT (Tutor kousek): $text');

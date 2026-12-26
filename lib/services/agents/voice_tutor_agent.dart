@@ -24,6 +24,7 @@ import 'voice_tutor/due_conversation_cards.dart';
 import 'voice_tutor/lesson_card_judge.dart';
 import '../system/wakelock_service.dart';
 import '../gemini/gemini_live_client.dart';
+import '../gemini/live_caption_client.dart';
 import '../gemini/speech_transcription_service.dart';
 
 import 'memory_manager_agent.dart';
@@ -69,7 +70,9 @@ class VoiceTutorState {
   final TutorState status;
   /// Průběžný přepis mluveného slova tutora pro aktuální repliku.
   final String currentTranscript;
-  /// Kompletní historie zpráv (transkriptu) aktuálního sezení.
+  /// Průběžný přepis repliky, kterou student právě říká (i když ji přerušil pauzou).
+  final String studentTranscript;
+  /// Kompletní historie zpráv (transkriptu) aktuálního sezení, jen dokončené repliky.
   final List<ChatMessage> messages;
   /// Popis chybové zprávy, pokud nastala chyba.
   final String errorMessage;
@@ -90,6 +93,7 @@ class VoiceTutorState {
   VoiceTutorState({
     this.status = TutorState.idle,
     this.currentTranscript = '',
+    this.studentTranscript = '',
     this.messages = const [],
     this.errorMessage = '',
     this.selectedScenarioId,
@@ -108,6 +112,7 @@ class VoiceTutorState {
   VoiceTutorState copyWith({
     TutorState? status,
     String? currentTranscript,
+    String? studentTranscript,
     List<ChatMessage>? messages,
     String? errorMessage,
     int? selectedScenarioId,
@@ -121,6 +126,7 @@ class VoiceTutorState {
     return VoiceTutorState(
       status: status ?? this.status,
       currentTranscript: currentTranscript ?? this.currentTranscript,
+      studentTranscript: studentTranscript ?? this.studentTranscript,
       messages: messages ?? this.messages,
       errorMessage: errorMessage ?? this.errorMessage,
       selectedScenarioId: clearScenario ? null : (selectedScenarioId ?? this.selectedScenarioId),
@@ -173,6 +179,9 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
   StudentUtterance? _utterance; // právě nahrávaná (mezi activityStart a activityEnd)
   StudentUtterance? _lastUtterance; // poslední ukončená, k ní patří živý přepis
   final List<StudentUtterance> _pendingUtterances = [];
+
+  // Průběžný přepis řeči studenta. Null, když hovor neběží (nebo chybí API klíč).
+  LiveCaptionClient? _captions;
 
   // Úvodní replika tutora; pošle se po 1 s, pokud student nezačal mluvit sám.
   String? _pendingOpener;
@@ -436,6 +445,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
       errorMessage: '',
       messages: [],
       currentTranscript: '',
+      studentTranscript: '',
       completedCards: const [],
       lessonCards: const [],
       lessonFinished: false,
@@ -619,6 +629,9 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
 
       // Zaregistrování callbacků pro zpracování zpráv z klienta
       _setupClientCallbacks(client);
+      _captions = ref.read(liveCaptionClientProvider)
+        ?..onChanged = _onCaptionChanged
+        ..connect();
 
       // 2. Aktivace nahrávání mikrofonu
       try {
@@ -872,6 +885,9 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
   /// a frustraci a předá repliku k uložení – uloží se, až doběhne i opravný přepis.
   void _flushUserTranscript() {
     final utterance = _lastUtterance;
+    // Student v téhle replice po odmlce pokračuje, uzavře se až po jejím konci. Pauza ji dřív
+    // uzavřela uprostřed řeči a další přepis pak přepsal začátek, který už byl v bublině.
+    if (utterance != null && identical(utterance, _utterance)) return;
     if (utterance != null && !utterance.liveDone) {
       utterance.liveDone = true;
       utterance.insertIndex ??= state.messages.length;
@@ -956,8 +972,11 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
       ..recentTutorLines = _recentTutorLines();
     _pendingUtterances.add(utterance);
     _utterance = utterance;
+    final captions = _captions;
+    if (captions != null) utterance.captions.add(captions.start());
     for (final chunk in _preRoll.drain()) {
       utterance.addUnsent(chunk);
+      captions?.addAudio(chunk);
     }
   }
 
@@ -977,6 +996,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
     if (previous != null && !identical(previous, pending) && !previous.liveDone && !previous.saved) {
       // Tutor ještě neodpověděl: pokračování patří do stejného tahu i stejné repliky
       previous.reopen();
+      previous.captions.addAll(pending.captions);
       previous.voicedMs += pending.voicedMs;
       for (final chunk in unsent) {
         previous.addAudio(chunk);
@@ -985,6 +1005,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
       pending.markSettled();
       _utterance = previous;
     }
+    _showLiveUtterance();
 
     if (state.status == TutorState.thinking) {
       // Rozpracovanou odpověď tutora activityStart zruší. Lhůta na odpověď běží dál:
@@ -1001,6 +1022,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
     if (utterance == null || _activityOpen) return;
     L.i('🔇 $reason');
     _utterance = null;
+    _captions?.end();
     utterance.cancelVerification();
     _pendingUtterances.remove(utterance);
     utterance.saved = true;
@@ -1059,15 +1081,16 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
     if (!_activityOpen) return;
     _activityOpen = false;
     client?.sendActivityEnd();
+    _captions?.end();
 
     final utterance = _utterance;
     _utterance = null;
     if (utterance == null) return;
     utterance.endedAt = DateTime.now();
     _lastUtterance = utterance;
+    _showUtteranceText(utterance);
     if (utterance.correctionDone) {
       // Krátká replika má přepis už z ověření
-      _showUtteranceText(utterance);
       _trySaveUtterance(utterance);
     } else {
       _startCorrection(utterance);
@@ -1116,38 +1139,48 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
   Future<String?> _verifyShortUtterance(StudentUtterance utterance) =>
       _correctedTranscript(utterance, withContext: false);
 
-  /// Ukáže v bublině repliky nejlepší známý přepis. Když bublina ještě není
-  /// (živý přepis nepřišel vůbec), vloží ji před odpověď tutora.
+  /// Průběžný přepis pokročil: text se hned ukáže, dokud ho nenahradí opravný přepis.
+  void _onCaptionChanged(LiveCaption caption) {
+    final utterance = _pendingUtterances.where((u) => u.captions.contains(caption)).firstOrNull;
+    if (utterance == null) return;
+    identical(utterance, _utterance) ? _showLiveUtterance() : _showUtteranceText(utterance);
+  }
+
+  /// Ukáže, co student právě říká. Dokud není jisté, že jde o řeč (viz [_confirmedSpeechMs]),
+  /// nic se neukazuje. Replika, ve které student po odmlce pokračuje, se vrátí z historie
+  /// mezi rozpracované, takže její bublina dál roste.
+  void _showLiveUtterance() {
+    final utterance = _utterance;
+    if (!_activityOpen || utterance == null) return;
+    final finished = utterance.message;
+    utterance.message = null;
+    state = state.copyWith(
+      studentTranscript: utterance.shownText,
+      messages: finished == null ? null : state.messages.where((m) => !identical(m, finished)).toList(),
+    );
+  }
+
+  /// Ukáže v bublině domluvené repliky nejlepší známý přepis. Když bublina ještě není,
+  /// přidá ji na konec, nebo před odpověď tutora, pokud ten už začal.
   void _showUtteranceText(StudentUtterance utterance) {
-    if (!ref.mounted) return;
-    final text = utterance.finalText;
+    // Přepis může doběhnout až po konci lekce, na obrazovce už je zase výběr hovoru
+    if (!ref.mounted || utterance.sessionId != _currentSessionId) return;
+    final text = utterance.shownText;
+    if (text.isEmpty) return;
+
     final messages = List<ChatMessage>.from(state.messages);
-    final message = utterance.message;
-    final index = message == null ? -1 : messages.indexWhere((m) => identical(m, message));
+    final index = messages.indexWhere((m) => identical(m, utterance.message));
+    if (index >= 0 && messages[index].text == text) return;
 
-    if (text.isEmpty) {
-      // Opravný přepis v nahrávce neslyšel řeč: bublina s výmyslem živého přepisu zmizí
-      if (index >= 0 && utterance.correctionDone) {
-        messages.removeAt(index);
-        utterance.message = null;
-        state = state.copyWith(messages: messages);
-      }
-      return;
-    }
-
+    final message = ChatMessage(text, isUser: true);
     if (index >= 0) {
-      if (messages[index].text == text) return;
-      messages[index] = ChatMessage(text, isUser: true);
-      utterance.message = messages[index];
+      messages[index] = message;
     } else {
-      // Dokud může přijít živý přepis, bublinu vytvoří on
-      if (!utterance.liveDone) return;
-      final at = (utterance.insertIndex ?? messages.length).clamp(0, messages.length);
-      final inserted = ChatMessage(text, isUser: true);
-      messages.insert(at, inserted);
-      utterance.message = inserted;
+      messages.insert((utterance.insertIndex ?? messages.length).clamp(0, messages.length), message);
     }
-    state = state.copyWith(messages: messages);
+    utterance.message = message;
+    // Ve stejném okamžiku zmizí z rozpracovaných, pokud student mezitím nezačal další repliku
+    state = state.copyWith(messages: messages, studentTranscript: _utterance == null ? '' : null);
   }
 
   /// Uloží repliku studenta do DB, jakmile je znám živý i opravný přepis.
@@ -1157,6 +1190,9 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
     _pendingUtterances.remove(utterance);
 
     final text = utterance.finalText;
+    if (utterance.captions.isNotEmpty) {
+      L.d('Průběžný přepis repliky: "${utterance.captions.map((c) => c.text).join(' ')}"');
+    }
     if (text.isEmpty && utterance.liveText.trim().isNotEmpty) {
       L.i('Replika bez řeči (ruch), neukládám živý přepis "${utterance.liveText.trim()}".');
     }
@@ -1257,34 +1293,23 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
 
     final isNewTurn = _currentUserTranscript.isEmpty;
     _currentUserTranscript += cleanChunk;
-    final liveText = _currentUserTranscript.trim();
 
-    // Hotový opravný přepis má v bublině přednost před živým (a ruch bez řeči bublinu nemá)
     final utterance = _lastUtterance;
-    if (utterance != null && !utterance.saved) utterance.liveText = liveText;
-    final shown = utterance != null && utterance.correctionDone ? utterance.finalText : liveText;
-
-    final newMessages = List<ChatMessage>.from(state.messages);
-    final previous = utterance?.message;
-    final index = previous == null ? -1 : newMessages.indexWhere((m) => identical(m, previous));
-    ChatMessage? message;
-    if (shown.isEmpty) {
-      if (index >= 0) newMessages.removeAt(index);
-    } else {
-      message = ChatMessage(shown, isUser: true);
-      if (index >= 0) {
-        newMessages[index] = message;
-      } else if (!isNewTurn && newMessages.isNotEmpty && newMessages.last.isUser) {
-        // Rozpracovaná replika studenta se průběžně přepisuje v poslední bublině
-        newMessages[newMessages.length - 1] = message;
-      } else {
-        newMessages.add(message);
-      }
+    if (utterance != null) {
+      // Uložená replika už má opravný přepis, pozdní kousek živého na ní nic nemění
+      if (utterance.saved) return;
+      utterance.liveText += cleanChunk;
+      identical(utterance, _utterance) ? _showLiveUtterance() : _showUtteranceText(utterance);
+      _trySaveUtterance(utterance);
+      return;
     }
-    if (utterance != null && !utterance.saved) utterance.message = message;
-    state = state.copyWith(messages: newMessages);
 
-    if (utterance != null) _trySaveUtterance(utterance);
+    // Přepis bez nahrané repliky: průběžně se přepisuje v poslední bublině
+    final messages = List<ChatMessage>.from(state.messages);
+    if (!isNewTurn && (messages.lastOrNull?.isUser ?? false)) messages.removeLast();
+    state = state.copyWith(
+      messages: [...messages, ChatMessage(_currentUserTranscript.trim(), isUser: true)],
+    );
   }
 
   /// Detekce, že začala téct audio data z AI.
@@ -1664,6 +1689,9 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
         L.e('Chyba při zastavování audia', e, stack);
       }
 
+      _captions?.disconnect();
+      _captions = null;
+
       // Odpojení WebSocket klienta a odregistrování všech callbacků,
       // aby žádný zpožděný stream event (onDone, onError) nemohl měnit stav po konci session.
       if (ref.mounted) {
@@ -1779,6 +1807,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
           status: TutorState.idle,
           messages: const [],
           currentTranscript: '',
+          studentTranscript: '',
           clearScenario: true,
           lessonMode: false,
         );
@@ -1826,6 +1855,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
     for (final utterance in List.of(_pendingUtterances)) {
       L.w('Opravný přepis nedoběhl, ukládám živý přepis repliky.');
       utterance.correctionDone = true;
+      _showUtteranceText(utterance);
       _trySaveUtterance(utterance);
     }
   }
@@ -2155,6 +2185,8 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
         } else {
           _preRoll.add(data);
         }
+        // Průběžný přepis dostává repliku od začátku, mimo ni zvuk zahodí
+        _captions?.addAudio(data);
       }
     } else if (state.status == TutorState.speaking) {
       if (_turnCompleteReceived && !_audio.isPlaying) {

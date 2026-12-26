@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/gemini_models.dart';
 import 'gemini_live_client.dart';
 import 'gemini_batch_client.dart';
+import 'live_caption_client.dart';
 import '../audio/audio_providers.dart';
 import '../../core/config_providers.dart';
 
@@ -22,6 +23,15 @@ final geminiLiveClientProvider = Provider<GeminiLiveClient?>((ref) {
   // Zajištění úkladu při zavření obrazovky nebo změně nastavení
   ref.onDispose(() => client.disconnect());
   
+  return client;
+});
+
+/// Průběžný přepis řeči studenta v hovoru, null bez API klíče.
+final liveCaptionClientProvider = Provider<LiveCaptionClient?>((ref) {
+  final apiKey = ref.watch(apiKeyProvider);
+  if (apiKey == null || apiKey.isEmpty) return null;
+  final client = LiveCaptionClient(apiKey);
+  ref.onDispose(client.disconnect);
   return client;
 });
 

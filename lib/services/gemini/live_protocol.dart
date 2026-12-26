@@ -1,11 +1,17 @@
 /// Formát zpráv Gemini Live API: co aplikace posílá a co odpovídá server.
 ///
 /// Jen čisté funkce bez spojení a bez Flutteru, aby se stejným nastavením hovoru mohl
-/// pracovat i nástroj `tool/prompt_eval`. Spojení řídí `GeminiLiveClient`.
+/// pracovat i nástroj `tool/prompt_eval`. Spojení řídí `GeminiLiveClient` (hovor)
+/// a `LiveCaptionClient` (průběžný přepis řeči studenta).
 library;
 
 import 'dart:convert';
 import 'dart:typed_data';
+
+/// Adresa spojení s Live API. Klíč v ní být musí, jinde v adresách požadavků nesmí
+/// (hlídá `test/architecture_test.dart`).
+Uri liveSocketUri(String apiKey) => Uri.parse(
+    'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$apiKey');
 
 // ── Odchozí zprávy ──────────────────────────────────────────────────────────
 
@@ -47,6 +53,27 @@ Map<String, dynamic> liveSetupMessage({
           'turnCoverage': 'TURN_INCLUDES_ONLY_ACTIVITY',
         },
         ...extraFields,
+      }
+    };
+
+/// Úvodní nastavení průběžného přepisu řeči studenta. Model jen přepisuje a neodpovídá.
+///
+/// [languageCodes] jsou jazyky, které má v řeči čekat (student je v jedné větě míchá).
+/// Začátek a konec řeči ohlašuje aplikace, stejně jako u hovoru.
+Map<String, dynamic> liveCaptionSetupMessage({
+  required String modelName,
+  required List<String> languageCodes,
+}) =>
+    {
+      'setup': {
+        'model': 'models/$modelName',
+        'generationConfig': {
+          'responseModalities': ['TEXT'],
+        },
+        'realtimeInputConfig': {
+          'automaticActivityDetection': {'disabled': true},
+        },
+        'inputAudioTranscription': {'languageCodes': languageCodes},
       }
     };
 
@@ -134,6 +161,14 @@ final class LiveStudentTranscript implements LiveServerEvent {
   LiveStudentTranscript(this.text);
 }
 
+/// Dosavadní odhad toho, co student právě říká. Každý další nahrazuje předchozí, konečné
+/// znění přijde jako [LiveStudentTranscript]. Posílá ho jen model pro průběžný přepis.
+final class LiveStudentInterim implements LiveServerEvent {
+  final String text;
+
+  LiveStudentInterim(this.text);
+}
+
 /// Kousek přepisu řeči tutora.
 final class LiveTutorTranscript implements LiveServerEvent {
   final String text;
@@ -202,6 +237,9 @@ Iterable<LiveServerEvent> parseLiveServerMessage(Map<dynamic, dynamic> message) 
 
 Iterable<LiveServerEvent> _parseServerContent(Map<dynamic, dynamic> content) sync* {
   if (content['interrupted'] == true) yield LiveSignal.interrupted;
+
+  final interim = (content['interimInputTranscription'] ?? content['interim_input_transcription'])?['text'];
+  if (interim is String) yield LiveStudentInterim(interim);
 
   final studentText = (content['inputTranscription'] ?? content['input_transcription'])?['text'];
   if (studentText is String) yield LiveStudentTranscript(studentText);
