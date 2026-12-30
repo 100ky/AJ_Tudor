@@ -194,11 +194,32 @@ Vrať VÝHRADNĚ validní JSON bez jakéhokoliv markdown formátování dle sch�
 
   // ── Konverzace mimo hlasového tutora ────────────────────────────────────
 
-  /// Úvodní zpráva gramatického drilu (na zadané téma, nebo na opakující se chyby).
-  static String drillKickoff([String? topicHint]) =>
-      (topicHint != null && topicHint.isNotEmpty)
-          ? 'Ahoj Tutore! Chci si procvičit téma: "$topicHint". Krátce mi česky vysvětli pravidlo a dej mi 3 české věty k přeložení do angličtiny.'
-          : 'Ahoj Tutore! Začni prosím nový gramatický dril na mé opakující se chyby. Vyber jednu z mých slabin, stručně mi česky vysvětli pravidlo a dej mi 3 české věty k přeložení do angličtiny.';
+  /// Zadání jednoho kola gramatického drilu.
+  ///
+  /// Model vysvětlí pravidlo na chybě studenta [error] a vymyslí [newSentences] nových vět.
+  /// [returning] jsou očíslované řádky s větami, které student minule nezvládl. Vypíše je
+  /// aplikace, model o nich jen musí vědět.
+  static String drillRound({
+    required bool first,
+    required int newSentences,
+    String? error,
+    List<String> returning = const [],
+  }) => [
+        first ? 'Začni dril.' : 'Další kolo.',
+        if (error != null)
+          'Student v hovoru chyboval: $error\n'
+              'V `reply` mu ji připomeň a stručně česky na ní vysvětli pravidlo, které za ní je: '
+              '2 až 3 věty a jeden další anglický příklad. Vyjdi z vysvětlení v závorce, jiná pravidla nepřidávej.'
+        else if (first)
+          'V `reply` stručně česky vysvětli pravidlo: 2 až 3 věty a jeden anglický příklad.'
+        else
+          'V `reply` stačí jedna krátká věta, pravidlo znovu nevysvětluj.',
+        'Do `newSentences` dej nové věty na stejné pravidlo${error == null ? '' : ', ale o něčem jiném než ta chyba'}, '
+            'počet: $newSentences.',
+        if (returning.isNotEmpty)
+          'Tyhle věty se studentovi minule nepovedly a aplikace mu je teď zadá znovu. '
+              'Do `newSentences` je nedávej a nic k nim nenapovídej:\n${returning.join('\n')}',
+      ].join('\n');
 
   /// Textové pokračování konverzace nad uloženou lekcí v historii.
   static String sessionFollowUp({

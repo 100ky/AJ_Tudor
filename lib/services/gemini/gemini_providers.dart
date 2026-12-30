@@ -42,13 +42,17 @@ GeminiBatchClient? _batchClient(Ref ref, {required List<String> models, required
   return GeminiBatchClient(apiKey, models: models, task: task);
 }
 
-/// Klient pro krátké úlohy, na kterých záleží: příprava tématu, scénáře, dril, chat nad lekcí
+/// Klient pro krátké úlohy, na kterých záleží: příprava tématu, scénáře, chat nad lekcí
 /// a kartičky. Začíná modelem vybraným v nastavení.
 final geminiBatchClientProvider = Provider<GeminiBatchClient?>((ref) => _batchClient(
       ref,
       models: {ref.watch(modelProvider), ...GeminiModels.quality}.toList(),
       task: GeminiTask.short,
     ));
+
+/// Klient drilu. Model z nastavení se ho netýká, důvod je u [GeminiModels.interactive].
+final geminiDrillClientProvider = Provider<GeminiBatchClient?>(
+    (ref) => _batchClient(ref, models: GeminiModels.interactive, task: GeminiTask.interactive));
 
 /// Klient pro rozbor dokončené lekce. Model z nastavení se ho netýká.
 final geminiAnalysisClientProvider = Provider<GeminiBatchClient?>(

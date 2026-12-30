@@ -14,6 +14,7 @@ import 'tables/scenarios.dart';
 import 'tables/flashcards.dart';
 import 'tables/session_issues.dart';
 import 'tables/topic_history.dart';
+import 'tables/drill_history.dart';
 
 part 'app_database.g.dart';
 
@@ -21,7 +22,17 @@ part 'app_database.g.dart';
 /// 
 /// Obsahuje definice všech tabulek a zajišťuje připojení k souboru databáze.
 /// Tabulky jsou importovány z oddělených souborů v adresáři 'tables/'.
-@DriftDatabase(tables: [Sessions, Transcripts, UserProfiles, ErrorLogs, Scenarios, Flashcards, SessionIssues, TopicHistory])
+@DriftDatabase(tables: [
+  Sessions,
+  Transcripts,
+  UserProfiles,
+  ErrorLogs,
+  Scenarios,
+  Flashcards,
+  SessionIssues,
+  TopicHistory,
+  DrillHistory,
+])
 class AppDatabase extends _$AppDatabase {
   /// Inicializuje databázi a otevírá připojení k souboru.
   AppDatabase() : super(_openConnection());
@@ -37,7 +48,7 @@ class AppDatabase extends _$AppDatabase {
   /// v telefonu převede (nové tabulky i sloupce doplní [_upgrade] samo) a převod ověří
   /// `test/data/database/app_database_test.dart`.
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

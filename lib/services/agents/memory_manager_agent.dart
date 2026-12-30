@@ -375,7 +375,7 @@ class MemoryManagerAgent {
         .read(topicHistoryRepositoryProvider)
         .replaceForSession(sessionId, session?.startedAt ?? DateTime.now(), topics);
 
-    // Zvládnuté chyby z profilu zmizí, tutor ani dril je už neprocvičují
+    // Zvládnuté chyby z profilu zmizí, tutor je už neprocvičuje
     if (resolvedErrors.isNotEmpty) {
       final removed = await profileRepo.removeResolvedErrors(resolvedErrors);
       L.i('Zvládnuté chyby: z profilu odstraněno $removed z ${pastErrors.length}.');

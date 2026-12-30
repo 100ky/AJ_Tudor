@@ -59,7 +59,7 @@ abstract final class GeminiModels {
   // ── Řady podle úlohy: první model je hlavní, další jsou záložní ───────────
 
   /// Úlohy, kterých je za den pár a záleží na jejich kvalitě: rozbor lekce, témata, scénáře,
-  /// dril, chat a kartičky. Od nejlepších modelů k flash-lite s vyšším denním limitem.
+  /// chat a kartičky. Od nejlepších modelů k flash-lite s vyšším denním limitem.
   static const List<String> quality = [flash3_8, helium, flash3_6, flashLite3_5, flashLite3_1];
 
   /// Časté úlohy na pozadí: režisér hovoru (každé tři repliky), záložní rozhodčí kartiček
@@ -70,7 +70,11 @@ abstract final class GeminiModels {
   /// 3.6 Flash, který zrovna připravil téma, a na rozbor lekce 39 už večer nezbyl.
   static const List<String> background = [flashLite3_5, flashLite3_1];
 
-  /// Krátké úlohy, na které student čeká: překlad slova a hodnocení výslovnosti.
+  /// Krátké úlohy, na které student čeká: překlad slova, hodnocení výslovnosti a dril.
+  ///
+  /// V drilu je každá odpověď studenta jeden dotaz a 20 za den by vystačilo na pět kol. Ve
+  /// zkoušce 30. 12. 2026 poznal flash-lite všechny chybné překlady a odpovídal většinou do
+  /// 3 s, 3.8 Flash byl přetížený a neodpověděl ani jednou z 9 pokusů.
   static const List<String> interactive = [flashLite3_5, flashLite3_1, flash3_6, flash3_8];
 
   /// Opravný přepis repliky, modely s audio vstupem. Přepisuje se každá replika, proto je

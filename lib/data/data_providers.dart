@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'database/app_database.dart';
 import 'models/flashcard_stats.dart';
+import 'repositories/drill_repository.dart';
 import 'repositories/flashcard_repository.dart';
 import 'repositories/profile_repository.dart';
 import 'repositories/scenario_repository.dart';
@@ -36,6 +37,11 @@ final scenarioRepositoryProvider = Provider<ScenarioRepository>((ref) {
 /// Kartičky Smart Flashcards a jejich SRS opakování.
 final flashcardRepositoryProvider = Provider<FlashcardRepository>((ref) {
   return FlashcardRepository(ref.watch(databaseProvider));
+});
+
+/// Věty, které student v Drilu překládal.
+final drillRepositoryProvider = Provider<DrillRepository>((ref) {
+  return DrillRepository(ref.watch(databaseProvider));
 });
 
 /// Evidence témat probraných v lekcích (podklad pro plánovač témat).
@@ -84,6 +90,11 @@ final sessionIssuesProvider =
 /// Kartičky připravené k dnešnímu opakování.
 final dueFlashcardsProvider = StreamProvider<List<Flashcard>>((ref) {
   return ref.watch(flashcardRepositoryProvider).watchDueFlashcards();
+});
+
+/// Nezvládnuté věty z Drilu, které jsou dnes na řadě.
+final dueDrillSentencesProvider = StreamProvider<List<DrilledSentence>>((ref) {
+  return ref.watch(drillRepositoryProvider).watchDue();
 });
 
 /// Všechny uložené kartičky od nejnovější (pro prohlížeč kartiček).

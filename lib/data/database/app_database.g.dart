@@ -4626,6 +4626,340 @@ class TopicHistoryCompanion extends UpdateCompanion<TopicHistoryEntry> {
   }
 }
 
+class $DrillHistoryTable extends DrillHistory
+    with TableInfo<$DrillHistoryTable, DrilledSentence> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DrillHistoryTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _czechMeta = const VerificationMeta('czech');
+  @override
+  late final GeneratedColumn<String> czech = GeneratedColumn<String>(
+    'czech',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _focusMeta = const VerificationMeta('focus');
+  @override
+  late final GeneratedColumn<String> focus = GeneratedColumn<String>(
+    'focus',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _practisedAtMeta = const VerificationMeta(
+    'practisedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> practisedAt = GeneratedColumn<DateTime>(
+    'practised_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nextReviewAtMeta = const VerificationMeta(
+    'nextReviewAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> nextReviewAt = GeneratedColumn<DateTime>(
+    'next_review_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    czech,
+    focus,
+    practisedAt,
+    nextReviewAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'drill_history';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DrilledSentence> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('czech')) {
+      context.handle(
+        _czechMeta,
+        czech.isAcceptableOrUnknown(data['czech']!, _czechMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_czechMeta);
+    }
+    if (data.containsKey('focus')) {
+      context.handle(
+        _focusMeta,
+        focus.isAcceptableOrUnknown(data['focus']!, _focusMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_focusMeta);
+    }
+    if (data.containsKey('practised_at')) {
+      context.handle(
+        _practisedAtMeta,
+        practisedAt.isAcceptableOrUnknown(
+          data['practised_at']!,
+          _practisedAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_practisedAtMeta);
+    }
+    if (data.containsKey('next_review_at')) {
+      context.handle(
+        _nextReviewAtMeta,
+        nextReviewAt.isAcceptableOrUnknown(
+          data['next_review_at']!,
+          _nextReviewAtMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {czech};
+  @override
+  DrilledSentence map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DrilledSentence(
+      czech: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}czech'],
+      )!,
+      focus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}focus'],
+      )!,
+      practisedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}practised_at'],
+      )!,
+      nextReviewAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}next_review_at'],
+      ),
+    );
+  }
+
+  @override
+  $DrillHistoryTable createAlias(String alias) {
+    return $DrillHistoryTable(attachedDatabase, alias);
+  }
+}
+
+class DrilledSentence extends DataClass implements Insertable<DrilledSentence> {
+  /// České zadání. Stejná věta je tu jen jednou.
+  final String czech;
+
+  /// Co věta procvičuje: druh chyby (`ErrorCategory.id`), nebo téma, které si student vybral.
+  final String focus;
+
+  /// Kdy ji student naposledy překládal.
+  final DateTime practisedAt;
+
+  /// Den, od kterého se má vrátit; null, když ji student zvládl.
+  final DateTime? nextReviewAt;
+  const DrilledSentence({
+    required this.czech,
+    required this.focus,
+    required this.practisedAt,
+    this.nextReviewAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['czech'] = Variable<String>(czech);
+    map['focus'] = Variable<String>(focus);
+    map['practised_at'] = Variable<DateTime>(practisedAt);
+    if (!nullToAbsent || nextReviewAt != null) {
+      map['next_review_at'] = Variable<DateTime>(nextReviewAt);
+    }
+    return map;
+  }
+
+  DrillHistoryCompanion toCompanion(bool nullToAbsent) {
+    return DrillHistoryCompanion(
+      czech: Value(czech),
+      focus: Value(focus),
+      practisedAt: Value(practisedAt),
+      nextReviewAt: nextReviewAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nextReviewAt),
+    );
+  }
+
+  factory DrilledSentence.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DrilledSentence(
+      czech: serializer.fromJson<String>(json['czech']),
+      focus: serializer.fromJson<String>(json['focus']),
+      practisedAt: serializer.fromJson<DateTime>(json['practisedAt']),
+      nextReviewAt: serializer.fromJson<DateTime?>(json['nextReviewAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'czech': serializer.toJson<String>(czech),
+      'focus': serializer.toJson<String>(focus),
+      'practisedAt': serializer.toJson<DateTime>(practisedAt),
+      'nextReviewAt': serializer.toJson<DateTime?>(nextReviewAt),
+    };
+  }
+
+  DrilledSentence copyWith({
+    String? czech,
+    String? focus,
+    DateTime? practisedAt,
+    Value<DateTime?> nextReviewAt = const Value.absent(),
+  }) => DrilledSentence(
+    czech: czech ?? this.czech,
+    focus: focus ?? this.focus,
+    practisedAt: practisedAt ?? this.practisedAt,
+    nextReviewAt: nextReviewAt.present ? nextReviewAt.value : this.nextReviewAt,
+  );
+  DrilledSentence copyWithCompanion(DrillHistoryCompanion data) {
+    return DrilledSentence(
+      czech: data.czech.present ? data.czech.value : this.czech,
+      focus: data.focus.present ? data.focus.value : this.focus,
+      practisedAt: data.practisedAt.present
+          ? data.practisedAt.value
+          : this.practisedAt,
+      nextReviewAt: data.nextReviewAt.present
+          ? data.nextReviewAt.value
+          : this.nextReviewAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DrilledSentence(')
+          ..write('czech: $czech, ')
+          ..write('focus: $focus, ')
+          ..write('practisedAt: $practisedAt, ')
+          ..write('nextReviewAt: $nextReviewAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(czech, focus, practisedAt, nextReviewAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DrilledSentence &&
+          other.czech == this.czech &&
+          other.focus == this.focus &&
+          other.practisedAt == this.practisedAt &&
+          other.nextReviewAt == this.nextReviewAt);
+}
+
+class DrillHistoryCompanion extends UpdateCompanion<DrilledSentence> {
+  final Value<String> czech;
+  final Value<String> focus;
+  final Value<DateTime> practisedAt;
+  final Value<DateTime?> nextReviewAt;
+  final Value<int> rowid;
+  const DrillHistoryCompanion({
+    this.czech = const Value.absent(),
+    this.focus = const Value.absent(),
+    this.practisedAt = const Value.absent(),
+    this.nextReviewAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DrillHistoryCompanion.insert({
+    required String czech,
+    required String focus,
+    required DateTime practisedAt,
+    this.nextReviewAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : czech = Value(czech),
+       focus = Value(focus),
+       practisedAt = Value(practisedAt);
+  static Insertable<DrilledSentence> custom({
+    Expression<String>? czech,
+    Expression<String>? focus,
+    Expression<DateTime>? practisedAt,
+    Expression<DateTime>? nextReviewAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (czech != null) 'czech': czech,
+      if (focus != null) 'focus': focus,
+      if (practisedAt != null) 'practised_at': practisedAt,
+      if (nextReviewAt != null) 'next_review_at': nextReviewAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DrillHistoryCompanion copyWith({
+    Value<String>? czech,
+    Value<String>? focus,
+    Value<DateTime>? practisedAt,
+    Value<DateTime?>? nextReviewAt,
+    Value<int>? rowid,
+  }) {
+    return DrillHistoryCompanion(
+      czech: czech ?? this.czech,
+      focus: focus ?? this.focus,
+      practisedAt: practisedAt ?? this.practisedAt,
+      nextReviewAt: nextReviewAt ?? this.nextReviewAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (czech.present) {
+      map['czech'] = Variable<String>(czech.value);
+    }
+    if (focus.present) {
+      map['focus'] = Variable<String>(focus.value);
+    }
+    if (practisedAt.present) {
+      map['practised_at'] = Variable<DateTime>(practisedAt.value);
+    }
+    if (nextReviewAt.present) {
+      map['next_review_at'] = Variable<DateTime>(nextReviewAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DrillHistoryCompanion(')
+          ..write('czech: $czech, ')
+          ..write('focus: $focus, ')
+          ..write('practisedAt: $practisedAt, ')
+          ..write('nextReviewAt: $nextReviewAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -4637,6 +4971,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $FlashcardsTable flashcards = $FlashcardsTable(this);
   late final $SessionIssuesTable sessionIssues = $SessionIssuesTable(this);
   late final $TopicHistoryTable topicHistory = $TopicHistoryTable(this);
+  late final $DrillHistoryTable drillHistory = $DrillHistoryTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4650,6 +4985,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     flashcards,
     sessionIssues,
     topicHistory,
+    drillHistory,
   ];
 }
 
@@ -8122,6 +8458,200 @@ typedef $$TopicHistoryTableProcessedTableManager =
       TopicHistoryEntry,
       PrefetchHooks Function({bool sessionId})
     >;
+typedef $$DrillHistoryTableCreateCompanionBuilder =
+    DrillHistoryCompanion Function({
+      required String czech,
+      required String focus,
+      required DateTime practisedAt,
+      Value<DateTime?> nextReviewAt,
+      Value<int> rowid,
+    });
+typedef $$DrillHistoryTableUpdateCompanionBuilder =
+    DrillHistoryCompanion Function({
+      Value<String> czech,
+      Value<String> focus,
+      Value<DateTime> practisedAt,
+      Value<DateTime?> nextReviewAt,
+      Value<int> rowid,
+    });
+
+class $$DrillHistoryTableFilterComposer
+    extends Composer<_$AppDatabase, $DrillHistoryTable> {
+  $$DrillHistoryTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get czech => $composableBuilder(
+    column: $table.czech,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get focus => $composableBuilder(
+    column: $table.focus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get practisedAt => $composableBuilder(
+    column: $table.practisedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get nextReviewAt => $composableBuilder(
+    column: $table.nextReviewAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$DrillHistoryTableOrderingComposer
+    extends Composer<_$AppDatabase, $DrillHistoryTable> {
+  $$DrillHistoryTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get czech => $composableBuilder(
+    column: $table.czech,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get focus => $composableBuilder(
+    column: $table.focus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get practisedAt => $composableBuilder(
+    column: $table.practisedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get nextReviewAt => $composableBuilder(
+    column: $table.nextReviewAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DrillHistoryTableAnnotationComposer
+    extends Composer<_$AppDatabase, $DrillHistoryTable> {
+  $$DrillHistoryTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get czech =>
+      $composableBuilder(column: $table.czech, builder: (column) => column);
+
+  GeneratedColumn<String> get focus =>
+      $composableBuilder(column: $table.focus, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get practisedAt => $composableBuilder(
+    column: $table.practisedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get nextReviewAt => $composableBuilder(
+    column: $table.nextReviewAt,
+    builder: (column) => column,
+  );
+}
+
+class $$DrillHistoryTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $DrillHistoryTable,
+          DrilledSentence,
+          $$DrillHistoryTableFilterComposer,
+          $$DrillHistoryTableOrderingComposer,
+          $$DrillHistoryTableAnnotationComposer,
+          $$DrillHistoryTableCreateCompanionBuilder,
+          $$DrillHistoryTableUpdateCompanionBuilder,
+          (
+            DrilledSentence,
+            BaseReferences<_$AppDatabase, $DrillHistoryTable, DrilledSentence>,
+          ),
+          DrilledSentence,
+          PrefetchHooks Function()
+        > {
+  $$DrillHistoryTableTableManager(_$AppDatabase db, $DrillHistoryTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DrillHistoryTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DrillHistoryTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DrillHistoryTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> czech = const Value.absent(),
+                Value<String> focus = const Value.absent(),
+                Value<DateTime> practisedAt = const Value.absent(),
+                Value<DateTime?> nextReviewAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DrillHistoryCompanion(
+                czech: czech,
+                focus: focus,
+                practisedAt: practisedAt,
+                nextReviewAt: nextReviewAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String czech,
+                required String focus,
+                required DateTime practisedAt,
+                Value<DateTime?> nextReviewAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DrillHistoryCompanion.insert(
+                czech: czech,
+                focus: focus,
+                practisedAt: practisedAt,
+                nextReviewAt: nextReviewAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DrillHistoryTable, DrilledSentence>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $DrillHistoryTable,
+                    DrilledSentence
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DrillHistoryTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $DrillHistoryTable,
+      DrilledSentence,
+      $$DrillHistoryTableFilterComposer,
+      $$DrillHistoryTableOrderingComposer,
+      $$DrillHistoryTableAnnotationComposer,
+      $$DrillHistoryTableCreateCompanionBuilder,
+      $$DrillHistoryTableUpdateCompanionBuilder,
+      (
+        DrilledSentence,
+        BaseReferences<_$AppDatabase, $DrillHistoryTable, DrilledSentence>,
+      ),
+      DrilledSentence,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -8142,4 +8672,6 @@ class $AppDatabaseManager {
       $$SessionIssuesTableTableManager(_db, _db.sessionIssues);
   $$TopicHistoryTableTableManager get topicHistory =>
       $$TopicHistoryTableTableManager(_db, _db.topicHistory);
+  $$DrillHistoryTableTableManager get drillHistory =>
+      $$DrillHistoryTableTableManager(_db, _db.drillHistory);
 }

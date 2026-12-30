@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import '../../core/gemini_models.dart';
 import '../../core/utils/logger.dart';
+import '../../data/models/chat_message.dart';
 import 'gemini_rest_core.dart';
 import 'model_waterfall.dart';
 
@@ -32,10 +33,15 @@ enum GeminiTask {
   /// vždy prvním modelem řady.
   long(receiveTimeout: Duration(seconds: 45), startWithLastWorking: false),
 
-  /// Krátká úloha: téma, dril, chat, kartičky. Zaseknutý model se přeskočí dřív (příprava
+  /// Krátká úloha: téma, chat, kartičky. Zaseknutý model se přeskočí dřív (příprava
   /// tématu 8. 11. čekala na 3.8 Flash 45 s, než 3.6 Flash téma připravil za 7 s) a začíná se
   /// modelem, který naposledy odpověděl.
-  short(receiveTimeout: Duration(seconds: 20), startWithLastWorking: true);
+  short(receiveTimeout: Duration(seconds: 20), startWithLastWorking: true),
+
+  /// Úloha, při které student čeká na každou odpověď: dril. Ve zkoušce 30. 12. 2026 odpovídal
+  /// flash-lite většinou do 3 s, nejdéle 10 s, a část dotazů se zasekla. Začíná se vždy prvním
+  /// modelem řady: po výpadku flash-lite by jinak dril zůstal na modelu s 20 dotazy denně.
+  interactive(receiveTimeout: Duration(seconds: 15), startWithLastWorking: false);
 
   const GeminiTask({required this.receiveTimeout, required this.startWithLastWorking});
 
@@ -80,6 +86,8 @@ class GeminiBatchClient {
 
   /// Pošle zprávu [text] a vrátí odpověď prvního modelu, který odpoví.
   ///
+  /// [history] jsou předchozí zprávy konverzace od nejstarší, uživatel a model se v nich
+  /// střídají. Server si mezi dotazy nic nepamatuje: o čem historie mlčí, to model neví.
   /// [responseSchema] je volitelné schéma pro vynucení strukturovaného JSON výstupu,
   /// [systemPrompt] systémová instrukce. Když neodpoví žádný model, vyhodí
   /// [GeminiOverloadedException], bez sítě [GeminiNetworkException].
@@ -88,14 +96,29 @@ class GeminiBatchClient {
   /// dokumentace radí nechat výchozí hodnotu, jinak se zhoršuje uvažování.
   Future<String> sendMessage(
     String text, {
+    List<ChatMessage> history = const [],
     Map<String, dynamic>? responseSchema,
     String? systemPrompt,
   }) async {
+    final contents = [
+      for (final message in [...history, ChatMessage(text, isUser: true)])
+        {
+          'role': message.isUser ? 'user' : 'model',
+          'parts': [
+            {'text': message.text}
+          ]
+        }
+    ];
     final result = await _waterfall.run(
       models,
       (model) {
         L.i('Zkouším model: $model...');
-        return _callApi(model: model, text: text, responseSchema: responseSchema, systemPrompt: systemPrompt);
+        return _callApi(
+          model: model,
+          contents: contents,
+          responseSchema: responseSchema,
+          systemPrompt: systemPrompt,
+        );
       },
       startWithLastWorking: task.startWithLastWorking,
       // Chybu 400 nebo prázdnou odpověď jiný model nevyřeší, má se o ní dozvědět volající
@@ -119,11 +142,11 @@ class GeminiBatchClient {
   /// Zavolá `generateContent` jednoho modelu a vrátí text odpovědi.
   Future<String> _callApi({
     required String model,
-    required String text,
+    required List<Map<String, dynamic>> contents,
     Map<String, dynamic>? responseSchema,
     String? systemPrompt,
   }) async {
-    final thinkingLevel = task == GeminiTask.short ? GeminiModels.shortTaskThinkingLevel[model] : null;
+    final thinkingLevel = task == GeminiTask.long ? null : GeminiModels.shortTaskThinkingLevel[model];
     final generationConfig = <String, dynamic>{
       if (responseSchema != null) ...{
         'responseMimeType': 'application/json',
@@ -139,14 +162,7 @@ class GeminiBatchClient {
             {'text': systemPrompt}
           ]
         },
-      'contents': [
-        {
-          'role': 'user',
-          'parts': [
-            {'text': text}
-          ]
-        }
-      ],
+      'contents': contents,
       if (generationConfig.isNotEmpty) 'generationConfig': generationConfig,
     };
 

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:aj_tudor/core/config_providers.dart';
 import 'package:aj_tudor/core/gemini_models.dart';
+import 'package:aj_tudor/data/models/chat_message.dart';
 import 'package:aj_tudor/services/gemini/gemini_batch_client.dart';
 import 'package:aj_tudor/services/gemini/gemini_providers.dart';
 import 'package:aj_tudor/services/gemini/gemini_rest_core.dart';
@@ -84,6 +85,37 @@ void main() {
       expect(api.bodies.single.keys, ['contents']);
     });
 
+    test('the whole conversation goes to the server, not only the last message', () async {
+      await client(GeminiTask.short).sendMessage(
+        'I am hungry.',
+        history: [
+          ChatMessage('Začni dril.', isUser: true),
+          ChatMessage('Přelož: Mám hlad.', isUser: false),
+        ],
+      );
+
+      expect(api.bodies.single['contents'], [
+        {
+          'role': 'user',
+          'parts': [
+            {'text': 'Začni dril.'}
+          ]
+        },
+        {
+          'role': 'model',
+          'parts': [
+            {'text': 'Přelož: Mám hlad.'}
+          ]
+        },
+        {
+          'role': 'user',
+          'parts': [
+            {'text': 'I am hungry.'}
+          ]
+        },
+      ]);
+    });
+
     test('an overloaded model is replaced by the next one', () async {
       api.reply = (model) => model == 'a' ? throw httpError(503) : textResponse('odpověď $model');
 
@@ -91,7 +123,7 @@ void main() {
       expect(api.models, ['a', 'b']);
     });
 
-    test('a short task starts with the last working model, a long one always with the main one', () async {
+    test('a short task starts with the last working model, the others always with the main one', () async {
       api.reply = (model) => model == 'a' ? throw httpError(503) : textResponse('odpověď $model');
       await client(GeminiTask.short).sendMessage('Ahoj');
       // Model a se mezitím vzpamatoval: odpověděl jiné úloze
@@ -100,8 +132,9 @@ void main() {
 
       api.models.clear();
       await client(GeminiTask.short).sendMessage('Ahoj');
+      await client(GeminiTask.interactive).sendMessage('Ahoj');
       await client(GeminiTask.long).sendMessage('Ahoj');
-      expect(api.models, ['b', 'a']);
+      expect(api.models, ['b', 'a', 'a']);
     });
 
     test('the model picked in settings is used even after another model answered another task', () async {
@@ -209,6 +242,14 @@ void main() {
       expect(client.task, GeminiTask.long);
     });
 
+    test('the drill starts on flash-lite whatever the settings say', () async {
+      final client = (await container(savedModel: GeminiModels.flash3_8)).read(geminiDrillClientProvider)!;
+
+      expect(client.models, GeminiModels.interactive);
+      expect(client.models.first, GeminiModels.flashLite3_5);
+      expect(client.task, GeminiTask.interactive);
+    });
+
     test('background tasks run only on flash-lite and leave the 20 requests a day to the analysis', () async {
       // 24. 11. začal zápis starších lekcí na 3.6 Flash a na rozbor lekce 39 nezbyl limit
       final background = await container();
@@ -222,6 +263,7 @@ void main() {
         final withoutKey = await container(key: key);
         for (final provider in [
           geminiBatchClientProvider,
+          geminiDrillClientProvider,
           geminiAnalysisClientProvider,
           geminiDirectorClientProvider,
           geminiBackgroundClientProvider,

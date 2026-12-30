@@ -43,11 +43,11 @@ lib/
 ├── data/                  # Datová vrstva (Drift ORM, SQLite)
 │   ├── database/          # Schéma Drift (AppDatabase, tabulky)
 │   ├── models/            # Datové modely, SRS plánovač opakování kartiček a věta s výrazem z kartičky (sentence_highlight.dart)
-│   ├── repositories/      # Repozitáře: lekce, profil studenta, scénáře, kartičky, evidence témat
+│   ├── repositories/      # Repozitáře: lekce, profil studenta, scénáře, kartičky, věty z Drilu, evidence témat
 │   └── data_providers.dart  # Providery databáze, repozitářů a datových streamů
 ├── features/              # Složka pro každou záložku aplikace: obrazovka skládá layout, části jsou ve widgets/, akce v *_controller.dart
 │   ├── call/              # Hovor: výběr druhu hovoru, živý přepis, hlasová vlna a ovládání
-│   ├── drill/             # Dril: gramatická cvičebna (GrammarDrillController)
+│   ├── drill/             # Dril: překlad vět na nejčastější chybu (GrammarDrillController), čtení odpovědi modelu (DrillReply)
 │   ├── flashcards/        # Kartičky: FlashcardsController, průběh opakování (ReviewSession), výslovnost, odpověď studenta (CardAnswer)
 │   ├── progress/          # Pokrok: statistiky, grafy, přehled chyb a slovíček
 │   │   └── history/       # Historie lekcí a detail lekce (SessionDetailController)
@@ -73,7 +73,7 @@ lib/
 - Texty promptů jsou jen v `services/prompt/`.
 - Názvy modelů Gemini patří jen do `core/gemini_models.dart`. Služba si vezme řadu podle úlohy (`GeminiModels.quality`, `background`, `interactive`…): první model je hlavní, další jsou záložní.
 - Volání Gemini REST API jdou přes `GeminiRestCore` (`services/gemini/gemini_rest_core.dart`), které třídí chyby. Modely střídá a přetížené dočasně vynechává `ModelWaterfall` (`services/gemini/model_waterfall.dart`), vlastní smyčku přes modely služba nemá. Vlastní `Dio` jinde nevytvářejte. Výjimkou je `NewsFeedService`: zprávy stahuje z cizích webů a společný klient by jim poslal API klíč. API klíč posílá v hlavičce `x-goog-api-key`, do adresy požadavku nepatří (adresa se dostává do textu výjimek a tím do logu).
-- Bezplatná úroveň má u `gemini-3.8-flash` a `gemini-3.6-flash` jen 20 požadavků denně, u flash-lite modelů 500 a u `gemini-3.8-flash-tts` 10. Často volané úlohy (režisér, překlad slov, výslovnost) proto začínají flash-lite modely a 3.8 Flash zůstává pro rozbor po lekci, přípravu témat a scénáře. Opravný přepis běží u každé repliky studenta, proto taky začíná flash-lite a 3.6 Flash je až poslední záloha (dřív začínal 3.6 Flash a jedna lekce spotřebovala celý jeho denní limit). Vyčerpaný denní limit (odpověď 429 s `PerDay`) vyřadí model ve všech službách až do obnovy kvóty (půlnoc pacifického času, u nás 9:00), minutový limit na minutu.
+- Bezplatná úroveň má u `gemini-3.8-flash` a `gemini-3.6-flash` jen 20 požadavků denně, u flash-lite modelů 500 a u `gemini-3.8-flash-tts` 10. Často volané úlohy (režisér, překlad slov, výslovnost, dril) proto začínají flash-lite modely a 3.8 Flash zůstává pro rozbor po lekci, přípravu témat a scénáře. Opravný přepis běží u každé repliky studenta, proto taky začíná flash-lite a 3.6 Flash je až poslední záloha (dřív začínal 3.6 Flash a jedna lekce spotřebovala celý jeho denní limit). Vyčerpaný denní limit (odpověď 429 s `PerDay`) vyřadí model ve všech službách až do obnovy kvóty (půlnoc pacifického času, u nás 9:00), minutový limit na minutu.
 - Test leží ve stejné složce jako kód, který ověřuje: k `lib/X/y.dart` patří `test/X/y_test.dart`. Nový případ přidejte do existujícího souboru.
 - Soubor v `lib/` by neměl mít víc než zhruba 600 řádků. Výjimkou je generovaný `app_database.g.dart` a `system_prompt_builder.dart`.
 
@@ -217,7 +217,7 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 - [ ] Hlasová lekce: klepnutí na vlnu hned na začátku delší odpovědi, tutor zůstane potichu a na další větu normálně odpoví
 - [ ] Nahlášení problému v detailu lekce (tlačítkem i vlajkou u repliky)
 - [ ] Hlasová lekce: věta se dvěma chybami (tutor je opraví postupně, vždy jednu), tutor se neutíná uprostřed věty
-- [ ] První spuštění po aktualizaci na schéma 6 (předtím si udělejte zálohu): historie lekcí, kartičky i profil zůstaly
+- [ ] První spuštění po aktualizaci na schéma 8 (předtím si udělejte zálohu): historie lekcí, kartičky i profil zůstaly
 - [ ] Překlad slova (klepnutí) a fráze (podržení a tažení) v textu tutora i studenta, rozšíření fráze o sousední slovo, uložení do kartiček tlačítkem. Slovo z repliky studenta se uloží bez věty. U slova, které kartičku už má, je „Tuhle kartičku už máš“
 - [ ] Hovor s puštěným rádiem v místnosti: tutor odpoví i bez úplného ticha a na rádio nereaguje, v logu lekce je řádek s 📻
 - [ ] Připravené téma: před hovorem jsou v nabídce tři témata (z minulých lekcí s datem lekce, náhodné, ze zpráv), hovor začne vybraným a jeho název je v hlavičce. U tématu z minulé lekce tutor ví, co v ní student říkal. „Jiná zpráva“ dá jinou zprávu a po hovoru se za použité téma připraví nové
@@ -233,7 +233,8 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 - [ ] Lekce: řádek „Lekce s kartičkami“ ukáže výrazy, tutor je projde jeden po druhém: řekne česky výraz a krátkou větu a student větu řekne anglicky. Na „nevím“ řekne výraz a zopakuje českou větu, na zážitky se neptá. Na obrazovce je „Lekce: N/10 výrazů“, po posledním výrazu nebo po 15 minutách tutor lekci uzavře a nabídne pokec
 - [ ] Rozbor lekce: nové kartičky mají krátký výraz jako ve slovníku („depend on“, ne „it depends“), chyba jen v gramatice kartičku nedostane
 - [ ] Kartičky v hovoru: výraz z dnešní kartičky řečený sám od sebe, i v jiném tvaru („it depends on“ u „depend on“), ukáže „Kartička splněna v hovoru“, po konci hovoru přijde souhrn a kartička zmizí z dnešního opakování; zopakování po tutorovi kartičku nesplní
-- [ ] Chat nad lekcí (detail lekce v záložce Pokrok) a gramatický dril
+- [ ] Chat nad lekcí (detail lekce v záložce Pokrok)
+- [ ] Dril: „Spustit gramatický dril“ vysvětlí pravidlo na jedné z chyb z hovorů a zadá na něj věty. Tutor opraví tu větu, kterou student překládal, a uzná i jiný správný překlad. Po otázce zůstane na řadě stejná věta. Po poslední je výsledek a „Další věty“, nezvládnutá věta se vrátí za dva dny
 - [ ] Připomínky: zapnutí se zeptá na povolení, notifikace přijde v nastavený čas (může se o pár minut opozdit) i po restartu telefonu
 - [ ] Nastavení: přepínače, úroveň angličtiny, přidání a smazání faktu „O mně“
 - [ ] Záloha a import: po obnově jsou data vidět hned bez restartu aplikace, poškozený nebo cizí soubor se odmítne a data zůstanou
@@ -284,3 +285,8 @@ Historie úprav včetně hotových bodů a podrobností z rozborů lekcí je v [
 
 16. **Kartičky smazané chybnou deduplikací (do října 2026) se samy nevrátí.** Jejich chyby mají dál příznak `in_flashcard`. Vynulování by vrátilo i chyby vyřazené záměrně, proto zatím neproběhlo.
 17. **Posudek odpovědí na kartičky** (`CardAnswerJudge`) ještě neběžel se skutečným modelem. Vyzkoušet ho na několika desítkách odpovědí: synonymum, překlep, jiná předložka, jiný čas a úplně špatná odpověď.
+
+**Dril**
+
+18. **Dril někdy odmítne správný překlad.** Když věta zní jinak než právě vysvětlené pravidlo, oba flash-lite modely ji označí za chybu a za dva dny se zbytečně vrátí: „Petr is in a meeting.“ po výkladu „at a meeting“, „We go swimming often.“ po výkladu o příslovci před slovesem (`docs/historie.md`). Vyzkoušet posouzení zvláštním dotazem, který výklad nevidí.
+19. **Dril na telefonu ještě neběžel.** Projít celý dril a sledovat, jestli nové věty procvičují vysvětlené pravidlo a jestli zní česky („Jsi dobrý v mluvení anglicky?“). U časů může být zadání dvojznačné: „Ztratil klíče od auta.“ jde přeložit minulým i předpřítomným časem a tutor má uznat obojí.

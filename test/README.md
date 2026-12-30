@@ -21,13 +21,14 @@ test/
 │   └── config_providers_test.dart                        # Model pro chat: uložená volba, nástupce modelu, který z nabídky zmizel, řady modelů k sobě sedí
 ├── data/                                                 # Databáze, modely a repozitáře
 │   ├── database/
-│   │   └── app_database_test.dart                        # Převod databáze ze starších verzí: schéma z července 2026, databáze z telefonu (schéma 5), přerušený převod, jednorázová oprava kartiček
+│   │   └── app_database_test.dart                        # Převod databáze ze starších verzí: schéma z července 2026, databáze z telefonu (schéma 5 a 6), přerušený převod, jednorázová oprava kartiček
 │   ├── models/
 │   │   ├── progress_trends_test.dart                     # Co se zlepšuje: chyby podle druhu (průměr i počty), podíl řeči, gramatický cíl lekce
 │   │   ├── sentence_highlight_test.dart                  # Výraz z kartičky ve větě i v jiném tvaru: podtržení na rubu, věta s mezerou na líc, věta pro lekci
 │   │   ├── skill_profile_test.dart                       # Profil dovedností: chyby na 100 slov, slova na chybu, historie pro graf, lepší/stejně/horší
 │   │   └── srs_scheduler_test.dart                       # SRS plánovač (intervaly, mastery, meze)
 │   └── repositories/
+│       ├── drill_repository_test.dart                    # Věty z Drilu: kdy se nezvládnutá vrátí, pořadí, jen k vybranému tématu, poslední procvičené
 │       ├── flashcard_repository_test.dart                # Kartičky: duplicity (i při současném uložení), SRS hodnocení, návrat naučených kartiček, statistiky, heuristiky
 │       ├── profile_repository_test.dart                  # Paměť, slovní zásoba, chyby, fakta „O mně“, připravené téma
 │       ├── scenario_repository_test.dart                 # Scénáře (náhrada naplánovaných, vlastní scénář zůstává, použití, smazání)
@@ -48,8 +49,9 @@ test/
 │   ├── drill/                                            # Dril
 │   │   ├── widgets/
 │   │   │   └── drill_input_bar_test.dart                 # Bublina „tutor přemýšlí“ nepřeteče na úzkém displeji
-│   │   ├── drill_screen_test.dart                        # Gramatická cvičebna a interaktivní dril
-│   │   └── grammar_drill_controller_test.dart            # Controller drilu (výběr chyb, start, odeslání, reset)
+│   │   ├── drill_reply_test.dart                         # Čtení odpovědi modelu v drilu: výsledky vět, nové věty jen v novém kole nebo na prosbu, řešení skrytá před modelem, rozbitá odpověď
+│   │   ├── drill_screen_test.dart                        # Gramatická cvičebna: co se procvičuje a co se vrací, výsledek a další věty, nový pokus po chybě
+│   │   └── grammar_drill_controller_test.dart            # Controller drilu: výběr druhu chyby, každé kolo z jiné chyby, celá konverzace pro model, výsledky a pořadí vět, věty z minula, dotaz bez odpovědi, restart
 │   ├── flashcards/                                       # Kartičky
 │   │   ├── widgets/
 │   │   │   └── srs_rating_bar_test.dart                  # Termíny na tlačítkách hodnocení odpovídají plánovači
@@ -69,6 +71,7 @@ test/
 │   │   │   └── transcript_bubble_test.dart               # Replika v historii: stejný text obou stran, nahlášení problému vlajkou i podržením
 │   │   └── progress_screen_test.dart                     # Přehled pokroku, co se zlepšuje (víc je líp), na čem pracovat, rozbalovací podrobnosti, souhrn
 │   └── settings/                                         # Profil
+│       ├── profile_settings_controller_test.dart         # Reset paměti: co smaže a co zůstane
 │       └── settings_screen_test.dart                     # Nastavení API klíče, připomínky a povolení notifikací (vzhled je jen tmavý), čitelné popisky na úzkém displeji
 ├── helpers/                                              # Pomůcky pro ostatní testy
 │   └── fake_gemini.dart                                  # Falešné REST jádro, API klíč, odpovědi a chyby Gemini pro ostatní testy
@@ -94,7 +97,7 @@ test/
 │   ├── gemini/
 │   │   ├── card_answer_judge_test.dart                   # Posudek odpovědi na kartičku (tvar dotazu, chyby, bez klíče)
 │   │   ├── flashcard_generation_service_test.dart        # Kartičky z chyb, migrace starých zadání, překlad
-│   │   ├── gemini_batch_client_test.dart                 # Tvar dotazu, záložní modely, krátká a dlouhá úloha, bez sítě, zaseknuté spojení, klienti podle úlohy
+│   │   ├── gemini_batch_client_test.dart                 # Tvar dotazu i s konverzací, záložní modely, druhy úloh, bez sítě, zaseknuté spojení, klienti podle úlohy
 │   │   ├── gemini_live_client_test.dart                  # Zprávy pro server i ze serveru, ztišený tah tutora, vynucený reconnect, spojení, které se do 10 s nepřipraví, další řeč až po potvrzení konce předchozí, souvislý hovor (token a komprese v nastavení spojení, navázání po výpadku, server ještě drží staré spojení, odmítnutí serverem, přetížený server)
 │   │   ├── gemini_rest_core_test.dart                    # Třídění chyb, dekódování JSON, API klíč v hlavičce místo adresy
 │   │   ├── gemini_tts_service_test.dart                  # Gemini TTS, audio cache, zvuk z WAV odpovědi (bez hlavičky a C2PA)

@@ -5,7 +5,7 @@ import '../../../core/config_providers.dart';
 import '../../../core/gemini_models.dart';
 import '../../../core/widgets/glass_container.dart';
 
-/// Volba modelu pro textový chat (hlasový mód má vlastní model).
+/// Volba modelu pro textové úlohy. Hlasový mód a dril mají vlastní modely.
 class ChatModelSection extends ConsumerWidget {
   const ChatModelSection({super.key});
 
@@ -16,7 +16,7 @@ class ChatModelSection extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Hlasový mód používá automaticky model optimalizovaný pro zvuk.',
+            'Platí pro témata, scénáře, kartičky a chat nad lekcí. Hlasový mód a Dril mají vlastní modely.',
             style: AppTheme.font(
               fontSize: 13,
               color: AppTheme.textSecondary,

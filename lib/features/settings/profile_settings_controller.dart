@@ -25,10 +25,12 @@ class ProfileSettingsController {
     return _ref.read(profileRepositoryProvider).removeUserFact(fact);
   }
 
-  /// Vymaže vše, co si tutor o studentovi pamatuje, včetně pokroku a evidence témat.
+  /// Vymaže vše, co si tutor o studentovi pamatuje, včetně pokroku, evidence témat
+  /// a nezvládnutých vět z Drilu.
   Future<void> resetMemory() async {
     await _ref.read(profileRepositoryProvider).resetUserMemory();
     await _ref.read(topicHistoryRepositoryProvider).clearAll();
+    await _ref.read(drillRepositoryProvider).clearAll();
     try {
       await _ref.read(sharedPreferencesProvider).remove(TopicHistoryBackfill.doneKey);
     } catch (_) {}

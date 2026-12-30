@@ -50,10 +50,27 @@ void main() {
       expect(TaskPrompts.pronunciationRequest('give up'), contains('"give up"'));
     });
 
-    test('drillKickoff targets a topic or recurring errors', () {
-      expect(TaskPrompts.drillKickoff('present perfect'), contains('"present perfect"'));
-      expect(TaskPrompts.drillKickoff(), contains('opakující se chyby'));
-      expect(TaskPrompts.drillKickoff(''), contains('opakující se chyby'));
+    test('drillRound asks for new sentences and names those that come back', () {
+      final first = TaskPrompts.drillRound(first: true, newSentences: 3);
+      expect(first, contains('vysvětli pravidlo'));
+      expect(first, contains('stejné pravidlo, počet: 3.'));
+      expect(first, isNot(contains('chyboval')));
+      expect(first, isNot(contains('nepovedly')));
+
+      final next = TaskPrompts.drillRound(first: false, newSentences: 1, returning: ['4. Mám hlad.', '5. Mám žízeň.']);
+      expect(next, contains('pravidlo znovu nevysvětluj'));
+      expect(next, contains('stejné pravidlo, počet: 1.'));
+      expect(next, endsWith('4. Mám hlad.\n5. Mám žízeň.'));
+    });
+
+    test('drillRound explains the rule on one error of the student in every round', () {
+      for (final first in [true, false]) {
+        final round = TaskPrompts.drillRound(first: first, newSentences: 3, error: '„in YouTube“ → „on YouTube“ (platformy)');
+        expect(round, contains('Student v hovoru chyboval: „in YouTube“ → „on YouTube“ (platformy)\n'));
+        expect(round, contains('jiná pravidla nepřidávej.'));
+        expect(round, contains('o něčem jiném než ta chyba, počet: 3.'));
+        expect(round, isNot(contains('znovu nevysvětluj')));
+      }
     });
 
     test('sessionFollowUp includes topic, level, history and the new message', () {

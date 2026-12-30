@@ -330,18 +330,42 @@ void main() {
   });
 
   group('SystemPromptBuilder - Grammar Drill & Personal Facts Tests', () {
-    test('buildGrammarDrillPrompt formats drill trainer instructions', () {
+    test('buildGrammarDrillPrompt tells what to practise and what is already in the drill', () {
       final prompt = SystemPromptBuilder.buildGrammarDrillPrompt(
-        recurringErrors: 'Present perfect simple vs continuous',
+        focus: 'Předložky',
         targetLevel: 'B1',
-        vocabulary: '["since", "for", "already"]',
+        sentences: ['1. Mám hlad. (přeložená správně)', '2. V pondělí pracuju. (čeká na překlad)'],
+        pastSentences: ['Záleží to na počasí.', 'Čekám na autobus.'],
       );
 
-      expect(prompt.contains('Jsi AJ Tudor – gramatický trenér pro české studenty angličtiny.'), true);
-      expect(prompt.contains('Present perfect simple vs continuous'), true);
-      expect(prompt.contains('B1'), true);
-      expect(prompt.contains('since'), true);
-      expect(prompt.contains('FORMÁT CVIČENÍ:'), true);
+      expect(prompt, startsWith('Jsi AJ Tudor – gramatický trenér pro české studenty angličtiny.'));
+      expect(prompt, contains('ÚROVEŇ STUDENTA: **B1**\nCO DRIL PROCVIČUJE: **Předložky**\n'));
+      expect(prompt, contains('VĚTY Z MINULÝCH DRILŮ:\n- Záleží to na počasí.\n- Čekám na autobus.\n'));
+      expect(prompt, contains('VĚTY V TOMHLE DRILU:\n1. Mám hlad. (přeložená správně)\n2. V pondělí pracuju.'));
+    });
+
+    test('buildGrammarDrillPrompt leaves out what is not known yet', () {
+      final prompt = SystemPromptBuilder.buildGrammarDrillPrompt(focus: 'Podmínkové věty', targetLevel: 'A2');
+
+      expect(prompt, isNot(contains('VĚTY Z MINULÝCH DRILŮ:')));
+      expect(prompt, isNot(contains('VĚTY V TOMHLE DRILU:')));
+      expect(prompt, contains('CO DRIL PROCVIČUJE: **Podmínkové věty**\n\nNOVÉ VĚTY (`newSentences`):'));
+    });
+
+    test('the drill reply names the mistake and judges it before it talks to the student', () {
+      final schema = SystemPromptBuilder.getDrillReplySchema();
+      expect((schema['properties'] as Map).keys, ['results', 'reply', 'newSentences']);
+      expect(schema['required'], ['results', 'reply', 'newSentences']);
+      final result = schema['properties']['results']['items'] as Map;
+      expect((result['properties'] as Map).keys, ['student', 'sentence', 'mistake', 'verdict']);
+      expect(result['properties']['verdict']['enum'], ['right', 'typo', 'wrong']);
+      expect(result['required'], ['student', 'sentence', 'mistake', 'verdict']);
+    });
+
+    test('a new drill sentence starts with the English, which uses the practised rule', () {
+      final sentence = SystemPromptBuilder.getDrillReplySchema()['properties']['newSentences']['items'] as Map;
+      expect((sentence['properties'] as Map).keys, ['english', 'czech']);
+      expect(sentence['required'], ['english', 'czech']);
     });
 
     test('getRandomPersonalFact returns non-empty Czech personal fact about Tudor', () {

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aj_tudor/data/database/app_database.dart';
+import 'package:aj_tudor/data/models/chat_message.dart';
 import 'package:aj_tudor/features/flashcards/card_front_resolver.dart';
 import 'package:aj_tudor/services/gemini/gemini_batch_client.dart';
 
@@ -12,6 +13,7 @@ class _PendingBatchClient extends GeminiBatchClient {
   @override
   Future<String> sendMessage(
     String text, {
+    List<ChatMessage> history = const [],
     Map<String, dynamic>? responseSchema,
     String? systemPrompt,
   }) {

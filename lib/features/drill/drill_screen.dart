@@ -8,6 +8,7 @@ import 'grammar_drill_controller.dart';
 import '../chat/chat_bubble.dart';
 import 'widgets/drill_empty_state.dart';
 import 'widgets/drill_input_bar.dart';
+import 'widgets/drill_summary.dart';
 
 /// Obrazovka pro interaktivní gramatický dril a textové cvičení s AI.
 ///
@@ -63,12 +64,27 @@ class _DrillScreenState extends ConsumerState<DrillScreen> {
   /// Odešle zprávu / řešení překladu tutorovi.
   void _sendMessage() {
     final text = _textController.text.trim();
-    if (text.isEmpty) return;
+    // Než tutor odpoví, nic se neodesílá a rozepsaný text zůstane v poli
+    if (text.isEmpty || ref.read(grammarDrillControllerProvider).isLoading) return;
     if (!_ensureApiKey()) return;
 
     HapticFeedback.lightImpact();
     _textController.clear();
     _drill.send(text);
+  }
+
+  /// Vyžádá si další věty ve stejném drilu.
+  void _nextRound() {
+    if (!_ensureApiKey()) return;
+    HapticFeedback.mediumImpact();
+    _drill.nextRound();
+  }
+
+  /// Pošle znovu dotaz, na který tutor neodpověděl.
+  void _retry() {
+    if (!_ensureApiKey()) return;
+    HapticFeedback.lightImpact();
+    _drill.retry();
   }
 
   /// Resetuje konverzaci drilu.
@@ -82,6 +98,8 @@ class _DrillScreenState extends ConsumerState<DrillScreen> {
     final drill = ref.watch(grammarDrillControllerProvider);
     final profile = ref.watch(userProfileProvider).value;
     final level = profile?.targetLevel ?? 'B1';
+    final focus = ref.watch(drillFocusProvider);
+    final returning = ref.watch(dueDrillSentencesProvider).value?.length ?? 0;
 
     // Posun na konec po každé nové zprávě
     ref.listen(grammarDrillControllerProvider, (previous, next) {
@@ -132,7 +150,8 @@ class _DrillScreenState extends ConsumerState<DrillScreen> {
             Expanded(
               child: (drill.messages.isEmpty && !drill.isLoading)
                   ? DrillEmptyState(
-                      errors: drillFocusErrors(profile?.recurringErrors),
+                      focus: focus,
+                      returning: returning,
                       level: level,
                       isLoading: drill.isLoading,
                       onStart: () => _startDrill(),
@@ -143,7 +162,16 @@ class _DrillScreenState extends ConsumerState<DrillScreen> {
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                       children: [
                         for (final message in drill.messages) ChatBubble(message: message),
-                        if (drill.isLoading) const DrillThinkingBubble(),
+                        if (drill.isLoading)
+                          const DrillThinkingBubble()
+                        else if (drill.canRetry)
+                          Container(
+                            alignment: Alignment.centerLeft,
+                            padding: const EdgeInsets.fromLTRB(4, 4, 4, 14),
+                            child: OutlinedButton(onPressed: _retry, child: const Text('Zkusit znovu')),
+                          )
+                        else if (drill.allAnswered)
+                          DrillSummary(sentences: drill.sentences, onNext: _nextRound),
                       ],
                     ),
             ),

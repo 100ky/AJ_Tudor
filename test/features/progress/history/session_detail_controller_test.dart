@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:aj_tudor/data/data_providers.dart';
 import 'package:aj_tudor/data/database/app_database.dart';
+import 'package:aj_tudor/data/models/chat_message.dart';
 import 'package:aj_tudor/data/repositories/session_repository.dart';
 import 'package:aj_tudor/features/progress/history/session_detail_controller.dart';
 import 'package:aj_tudor/services/agents/scenario_planner_agent.dart';
@@ -19,6 +20,7 @@ class _FakeBatchClient extends GeminiBatchClient {
   @override
   Future<String> sendMessage(
     String text, {
+    List<ChatMessage> history = const [],
     Map<String, dynamic>? responseSchema,
     String? systemPrompt,
   }) async {

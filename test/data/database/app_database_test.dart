@@ -154,7 +154,19 @@ void main() {
 
   test('a new database matches the table definitions', () async {
     await withApp((db) => db.validateDatabaseSchema());
-    expect(userVersion(), 6);
+    expect(userVersion(), 8);
+  });
+
+  test('a database from December 2026 (schema 6) gets the table with the drill history', () async {
+    await withApp((db) => db.into(db.sessions).insert(SessionsCompanion.insert(startedAt: DateTime(2026, 12, 26))));
+    raw('DROP TABLE drill_history; PRAGMA user_version = 6;');
+
+    await withApp((db) async {
+      await db.validateDatabaseSchema();
+      expect(await db.select(db.drillHistory).get(), isEmpty);
+      expect(await db.select(db.sessions).get(), hasLength(1));
+    });
+    expect(userVersion(), 8);
   });
 
   test('a database from the first version gets the missing tables and columns and keeps its data', () async {
@@ -175,7 +187,7 @@ void main() {
       expect(error.inFlashcard, isFalse);
       expect(await db.select(db.flashcards).get(), isEmpty);
     });
-    expect(userVersion(), 6);
+    expect(userVersion(), 8);
   });
 
   test('a database repaired by the previous versions opens with all its data', () async {
@@ -194,7 +206,7 @@ void main() {
       expect((card.backText, card.masteryScore, card.repetitionCount), ('I went there yesterday.', 0.6, 3));
       expect((await db.select(db.errorLogs).getSingle()).inFlashcard, isTrue);
     });
-    expect(userVersion(), 6);
+    expect(userVersion(), 8);
   });
 
   test('an upgrade interrupted halfway finishes at the next start', () async {
@@ -206,7 +218,7 @@ void main() {
     ''');
 
     await withApp((db) => db.validateDatabaseSchema());
-    expect(userVersion(), 6);
+    expect(userVersion(), 8);
   });
 
   test('the upgrade keeps the best of duplicate cards and marks what is already in cards', () async {
@@ -233,7 +245,7 @@ void main() {
       expect(await db.select(db.flashcards).get(), hasLength(2));
       expect((await db.select(db.errorLogs).getSingle()).inFlashcard, isTrue);
     });
-    expect(userVersion(), 6);
+    expect(userVersion(), 8);
   });
 
   test('the repairs do not run again at every start', () async {

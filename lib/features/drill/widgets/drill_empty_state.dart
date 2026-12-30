@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
 import '../../../core/app_theme.dart';
-import '../../../core/widgets/glass_container.dart';
+import '../../../core/utils/czech_plural.dart';
+import '../../../core/widgets/grouped_section.dart';
+import '../../../data/database/app_database.dart';
+import '../grammar_drill_controller.dart';
 
-/// Prázdný stav drilu: zaměření na chyby studenta a rychlé spuštění.
+/// Prázdný stav drilu: co se dnes procvičí a rychlé spuštění.
 class DrillEmptyState extends StatelessWidget {
-  final List<String> errors;
+  /// Nejčastější chyba studenta; null, dokud žádná není.
+  final DrillFocus? focus;
+
+  /// Kolik nezvládnutých vět se dnes vrací z minula.
+  final int returning;
   final String level;
   final bool isLoading;
 
@@ -16,7 +23,8 @@ class DrillEmptyState extends StatelessWidget {
 
   const DrillEmptyState({
     super.key,
-    required this.errors,
+    required this.focus,
+    required this.returning,
     required this.level,
     required this.isLoading,
     required this.onStart,
@@ -55,7 +63,7 @@ class DrillEmptyState extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'Tutor ti zadá 3 krátké české věty k překladu zaměřené na tvé chyby, ihned je zkontroluje a vysvětlí gramatická pravidla.',
+              'Tutor ti vysvětlí pravidlo, zadá 3 krátké české věty k překladu a hned je opraví. Co se nepovede, za pár dní vrátí.',
               textAlign: TextAlign.center,
               style: AppTheme.font(
                 fontSize: 13.5,
@@ -65,8 +73,7 @@ class DrillEmptyState extends StatelessWidget {
             ),
             const SizedBox(height: 18),
 
-            // Karta zaměření drilu
-            _FocusCard(errors: errors, level: level),
+            _FocusSection(focus: focus, returning: returning, level: level),
 
             const SizedBox(height: 18),
 
@@ -123,78 +130,71 @@ class DrillEmptyState extends StatelessWidget {
   }
 }
 
-class _FocusCard extends StatelessWidget {
-  final List<String> errors;
+/// Co dril procvičí: druh chyby, čerstvé příklady z hovorů a věty, které se vracejí.
+class _FocusSection extends StatelessWidget {
+  /// Kolik chyb z hovorů se ukáže jako příklad.
+  static const int _examples = 3;
+
+  final DrillFocus? focus;
+  final int returning;
   final String level;
 
-  const _FocusCard({required this.errors, required this.level});
+  const _FocusSection({required this.focus, required this.returning, required this.level});
 
   @override
   Widget build(BuildContext context) {
-    return GlassContainer(
-      padding: const EdgeInsets.all(16),
-      borderRadius: BorderRadius.circular(16),
-      color: AppTheme.surface,
-      border: Border.all(color: AppTheme.hairline),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    final focus = this.focus;
+    final muted = AppTheme.font(fontSize: 13.5, color: AppTheme.textSecondary, height: 1.4);
+    return GroupedSection(
+      children: [
+        _row([
           Text(
-            'Zaměření pro úroveň $level',
-            style: AppTheme.font(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w500,
-              color: AppTheme.textSecondary,
-            ),
+            focus?.label ?? 'Běžná gramatika',
+            style: AppTheme.font(fontSize: 16, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
           ),
-          const SizedBox(height: 10),
-          if (errors.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            focus == null
+                ? 'Zatím nemáš nasbírané chyby z hlasových lekcí. Tutor vybere, co na úrovni $level dělá potíže nejčastěji.'
+                : 'Tvoje nejčastější chyba z posledních hovorů',
+            style: muted,
+          ),
+        ]),
+        if (focus != null)
+          for (final error in focus.errors.take(_examples)) _row(_example(error)),
+        if (returning > 0)
+          _row([
             Text(
-              'Tvé zaznamenané opakující se chyby:',
-              style: AppTheme.font(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                color: AppTheme.textSecondary,
-              ),
+              'Z minula se ti vrací $returning ${czechPlural(returning, 'věta', 'věty', 'vět')}.',
+              style: muted,
             ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: errors.map((e) {
-                final clean = e.length > 50 ? '${e.substring(0, 48)}...' : e;
-                return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: AppTheme.surfaceRaised,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: AppTheme.error.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Text(
-                    clean,
-                    style: AppTheme.font(
-                      fontSize: 12,
-                      color: AppTheme.textPrimary,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ] else ...[
-            Text(
-              'Zatím nemáš nasbírané chyby z hlasových lekcí. Tutor pro tebe vybere typické gramatické jevy pro úroveň $level.',
-              style: AppTheme.font(
-                fontSize: 13,
-                color: AppTheme.onSurface,
-                height: 1.4,
-              ),
-            ),
-          ],
-        ],
-      ),
+          ]),
+      ],
     );
   }
+
+  static List<Widget> _example(ErrorLog error) => [
+        Text(
+          error.userSaid,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: AppTheme.font(
+            fontSize: 13.5,
+            color: AppTheme.error,
+            decoration: TextDecoration.lineThrough,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          error.correctForm,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: AppTheme.font(fontSize: 14.5, fontWeight: FontWeight.w500, color: AppTheme.textPrimary),
+        ),
+      ];
+
+  static Widget _row(List<Widget> children) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+      );
 }

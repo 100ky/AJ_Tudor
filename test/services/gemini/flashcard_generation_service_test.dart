@@ -1,6 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aj_tudor/data/database/app_database.dart';
+import 'package:aj_tudor/data/models/chat_message.dart';
 import 'package:aj_tudor/data/repositories/flashcard_repository.dart';
 import 'package:aj_tudor/data/repositories/session_repository.dart';
 import 'package:aj_tudor/services/gemini/flashcard_generation_service.dart';
@@ -14,6 +15,7 @@ class _FakeBatchClient extends GeminiBatchClient {
   @override
   Future<String> sendMessage(
     String text, {
+    List<ChatMessage> history = const [],
     Map<String, dynamic>? responseSchema,
     String? systemPrompt,
   }) async {
