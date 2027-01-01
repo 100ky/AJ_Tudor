@@ -49,5 +49,8 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Databáze stažená z telefonu a zálohy aplikace obsahují skutečné lekce
+*.sqlite*
+
 # Případy pro test promptu tutora obsahují skutečné repliky z lekcí
 tool/prompt_eval/private/

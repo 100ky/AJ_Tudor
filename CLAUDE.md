@@ -2,11 +2,13 @@
 
 Struktura projektu, pravidla a kontrola změn jsou v `README.md`, testy v `test/README.md`. Zápisy o změnách a rozborech lekcí patří do `docs/historie.md` (nejnovější nahoře), do `README.md` jen návod a otevřené body.
 
+Repozitář je veřejný. Do dokumentace, komentářů, testů, promptů ani do zpráv commitů nepatří, o čem student v lekci mluvil (jména, práce, domov, záliby) ani jak dobře anglicky umí. Piš jen, co bylo v aplikaci špatně a jak se to opravilo, příklady si vymysli. Skutečné repliky smí být jen v `tool/prompt_eval/private/`, kterou git ignoruje.
+
 ## Rozbor nahlášené lekce z telefonu
 
 Uživatel napíše třeba „chat z 9. 10. se pokazil, analyzuj ho“. Telefon je spárovaný přes bezdrátové ladění a aplikace běží jako debug build (`run-as` jinak nefunguje).
 
-- adb: `/c/Users/tosma/AppData/Local/Android/Sdk/platform-tools/adb.exe` (není v PATH), balíček `com.tudor.aj_tudor`.
+- adb: `$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe` (není v PATH), balíček `com.tudor.aj_tudor`.
 - Data aplikace jsou v `app_flutter/` (`getApplicationDocumentsDirectory`):
   - `db.sqlite`: lekce `sessions`, přepis `transcripts`, chyby `error_logs` a problémy nahlášené v historii `session_issues` (`note`, nepovinně `transcript_id` repliky).
   - `logs/sessions/session_<id>.log`: log jedné lekce od startu hovoru do konce rozboru po lekci. Hlavička obsahuje datum, řádky jen čas. Bez hlučných řádků o audio chuncích. Drží se posledních 30.
@@ -15,7 +17,7 @@ Uživatel napíše třeba „chat z 9. 10. se pokazil, analyzuj ho“. Telefon j
 Stažení do scratchpadu (Git Bash):
 
 ```bash
-ADB=/c/Users/tosma/AppData/Local/Android/Sdk/platform-tools/adb.exe
+ADB="$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe"
 "$ADB" exec-out run-as com.tudor.aj_tudor cat app_flutter/db.sqlite > db.sqlite
 "$ADB" shell run-as com.tudor.aj_tudor ls app_flutter/logs/sessions
 "$ADB" exec-out run-as com.tudor.aj_tudor cat app_flutter/logs/sessions/session_7.log > session_7.log

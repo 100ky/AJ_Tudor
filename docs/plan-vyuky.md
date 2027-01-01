@@ -29,14 +29,14 @@ Hovor kartičky plní i opakuje. Jak je to udělané:
 - Splněná kartička dostane „Dobré“, na displeji se ukáže „Kartička splněna v hovoru“ a po konci hovoru souhrn.
 - Rozbor po lekci zařadí výrazy, na které se student zeptal, mezi chyby typu „vocabulary“ a dá je na začátek. Kartičky vzniknou nejvýš z prvních 6 a jen s cílem do 4 slov. Ostatní chyby jdou do logu chyb.
 
-- Ruční test 7. 11. (lekce 22, 15 minut o práci): v hovoru se splnily 3 kartičky (work on, need to fix, plan to refactor) a posunuly se na 9. a 11. 11. Režisér jednou vpletl „find a workaround“, rada výraz neobsahovala a tutor ho neřekl. Rozbor po lekci přidal 4 kartičky, mezi nimi „propojení → connection“ z otázky „jak se řekne“. Rozbor ale běžel na flash-lite (3.8 Flash byl přetížený, 3.6 Flash vyčerpaný opravným přepisem) a jedna kartička je špatně („trávit týdně na → spend a week on“).
+- Ruční test 7. 11. (lekce 22, 15 minut): v hovoru se splnily 3 kartičky (work on, need to fix, plan to refactor) a posunuly se na 9. a 11. 11. Režisér jednou vpletl „find a workaround“, rada výraz neobsahovala a tutor ho neřekl. Rozbor po lekci přidal 4 kartičky, mezi nimi „propojení → connection“ z otázky „jak se řekne“. Rozbor ale běžel na flash-lite (3.8 Flash byl přetížený, 3.6 Flash vyčerpaný opravným přepisem) a jedna kartička je špatně („trávit týdně na → spend a week on“).
 
 Původní zadání:
 
 - **Zásoba pro režiséra:** na začátku hovoru dostane až 15 kartiček, které jdou dnes na opakování. Vybírá si z nich ty, které sedí k aktuálnímu tématu, a tutorovi našeptá situaci, ve které je student přirozeně použije. Kartičku, která k tématu nesedí, netlačí. Přirozený hovor má přednost, realisticky jedna kartička za 2–3 minuty.
 - **Splnění kartičky:** student výraz řekne sám a správně. Aplikace porovná opravný přepis repliky s cílovým výrazem a ověří, že ho tutor v předchozích tazích sám neřekl, protože zopakování po tutorovi („Zkus to říct: …“) se nepočítá. Splněná kartička dostane hodnocení „Dobré“ (interval ×2) a dnes už v kartičkách nebude. Kontrola nepotřebuje další volání modelu.
 - **Špatné použití kartičku nepenalizuje:** tutor opraví jako obvykle a kartička zůstane na dnešek. Hovor ji jen může splnit.
-- **Kartičky z „jak se řekne“:** výrazy, na které se student v hovoru zeptal česky („mashed potatoes“, „winterize the boat“, „dried apple slices“), se stanou kartičkami. Dnes končí jen v seznamu slovíček v profilu. Strop kolem 6 nových kartiček na lekci včetně kartiček z chyb.
+- **Kartičky z „jak se řekne“:** výrazy, na které se student v hovoru zeptal česky („mashed potatoes“, „winterize“, „dried apple slices“), se stanou kartičkami. Dnes končí jen v seznamu slovíček v profilu. Strop kolem 6 nových kartiček na lekci včetně kartiček z chyb.
 - **Po lekci** se ukáže „N kartiček splněno v hovoru“.
 - **Ověření:** nové případy v testu promptu. Režisér má kartičku vplést přirozeně, nesmí vzniknout výslech a po opravě dál mlčí.
 
@@ -67,7 +67,7 @@ Jak je to udělané:
 
 **Lekce podle druhu kartičky (8. 11., po lekci 23).** V lekci 23 tutor po první odpovědi výraz hned prozradil (u „not prepared“ a „take a sick day“) a student správně poznamenal, že větu z kartičky si doslova nepamatuje a dá se říct i jinak. Proto:
 - Kartička má druh (`CardKind`): slovíčko, nebo gramatika. Gramatika je útržek opravené věty s pomocným slovesem, záporem nebo zájmenem (didn't relax, not prepared, be created for, had a busy week), nebo s gramatickou poznámkou v češtině („přepsal (minulý čas)“). Ostatní kartičky jsou slovíčka (winterized, take a sick day, unwind). Typ chyby v databázi se na to nehodí („winterized“ je tam gramatika).
-- Slovíčko se tutor ptá česky jako kartička („Jak řekneš ‚zazimovat‘? Co děláš s lodí před zimou?“) a uzná i jiný tvar. Podobný výraz pochválí, zmíní výraz z kartičky a jde dál bez drilu. Neznámé slovíčko řekne a nechá zopakovat.
+- Slovíčko se tutor ptá česky jako kartička („Jak řekneš ‚zazimovat‘? Co děláš s chatou před zimou?“) a uzná i jiný tvar. Podobný výraz pochválí, zmíní výraz z kartičky a jde dál bez drilu. Neznámé slovíčko řekne a nechá zopakovat.
 - Gramatiku tutor procvičí situací a uzná jakoukoli správnou větu vlastními slovy.
 - Splnění posoudí `LessonCardJudge` (flash-lite, jeden požadavek na repliku v lekci, jen když doslovné porovnání nic nenašlo). Funkce (tools) Live API se nepoužívají, kvůli nim dřív zamrzal zvuk. Test rozhodčího (`tool/prompt_eval/lesson_judge.dart`, 10 replik): 10 z 10.
 - Anglické znění gramatické kartičky tutor nedostane, jen českou stranu: v testu ho jinak vkládal do otázek („…but you are not prepared?“) a vyžadoval ho, i když student řekl správnou větu vlastními slovy. Průběh lekce mu aplikace u gramatiky hlásí taky česky.
@@ -80,7 +80,7 @@ Jak je to udělané:
 
 Body 1, 3, 4 a 5 jsou v kódu od 7. 11. Body 2 a 6 mění prompt pokecu a 8. 11. testem neprošly (viz níže), prompt pokecu zůstává ve verzi ze 7. 11.
 
-1. **Gramatický cíl lekce.** Místo pasivního seznamu deseti starých chyb jedna věc na lekci (u studenta nejčastěji minulý čas, -s ve 3. osobě, předložky at/on/in). Tutor volí témata, ve kterých se přirozeně objeví (minulý čas: víkend, co se stalo v práci). V Lekci povinně, v pokecu nejvýš jako lehký směr.
+1. **Gramatický cíl lekce.** Místo pasivního seznamu deseti starých chyb jedna věc na lekci (třeba minulý čas nebo předložky at/on/in). Tutor volí témata, ve kterých se přirozeně objeví (minulý čas: víkend, co se stalo v práci). V Lekci povinně, v pokecu nejvýš jako lehký směr.
    *Hotovo jen v Lekci:* cíl je nejčastější gramatický druh chyby (čas, tvar slovesa, předložka, slovosled) z posledních 5 lekcí s rozborem podle druhů. Tutor podle něj volí situace k výrazům, chyby v něm opravuje vždy a při uzavření řekne, jak šel. Záložka Lekce cíl ukáže. V pokecu zatím ne, prompt pokecu se tím nemění.
    *Od 30. 12. i v Drilu:* student překládá krátké věty na stejný druh chyby a nezvládnutá věta se mu za dva dny vrátí.
 2. **Nechat studenta opravit se sám.** Nejdřív nápověda („Jak by to bylo v minulosti?“), hotová věta až když na to nepřijde. Prompt to u gramatiky chce, ale tutor skoro vždycky rovnou řekne správnou větu. Zpřísnit a ověřit testem.
@@ -88,9 +88,9 @@ Body 1, 3, 4 a 5 jsou v kódu od 7. 11. Body 2 a 6 mění prompt pokecu a 8. 11.
    *Hotovo:* rozbor dává každé chybě `category` (`ErrorCategory`: čas, tvar slovesa, předložka, vazba a slovosled, volba slova, české slovo, výslovnost, ostatní) a ukládá ji do `error_logs.category`. Karta „Co se zlepšuje“ v Pokroku porovná chyby na lekci v posledních 3 lekcích se 3 předtím. Starší lekce druhy neznají, takže srovnání se naplní až s dalšími lekcemi.
 4. **Podíl řeči studenta.** Aplikace už počítá slova studenta i tutora. Zobrazit a hlídat, aby student mluvil aspoň polovinu času (v lekci 19 měl tutor dlouhé odpovědi).
    *Hotovo:* rozbor po lekci spočítá slova z uloženého přepisu (`sessions.student_words`, `tutor_words`). Podíl je v detailu lekce a v kartě „Co se zlepšuje“. Když student měl méně než polovinu, rozbor napíše tutorovi do sebekritiky na příště, ať mimo opravy mluví kratčeji. Upozornění během hovoru zatím není, to by znamenalo další pokyn tutorovi a test.
-5. **Stálejší odhad úrovně.** Úroveň v profilu skáče mezi A2 a B1 podle jedné lekce a tutor mění styl. Průměr z posledních ~5 lekcí.
-   *Hotovo:* každá lekce si uloží odhad rozboru (`sessions.estimated_level`, krátké lekce ne) a profil dostane nejčastější odhad z posledních 5 lekcí, při shodě ten novější. Od 8. 11. se úroveň odhaduje jen z lekcí, kde student řekl aspoň 150 slov (lekce 23 měla 58 slov, hlavně zopakované věty, a úroveň spadla na A2).
-   *Profil dovedností (8. 11.):* rozbor navíc ukládá jemnější úroveň (B1−, B1, B1+) s jednou větou proč a počet replik studenta. Karta „Co se zlepšuje“ ukazuje u poslední lekce chyby v gramatice a ve slovní zásobě na 100 slov, slova na repliku a podíl řeči, vedle průměr 4 lekcí předtím (`SkillProfile`). Úroveň pro tutora zůstává hrubá (A1–B2).
+5. **Stálejší odhad úrovně.** Úroveň v profilu se měnila podle jedné lekce a tutor s ní měnil styl. Průměr z posledních ~5 lekcí.
+   *Hotovo:* každá lekce si uloží odhad rozboru (`sessions.estimated_level`, krátké lekce ne) a profil dostane nejčastější odhad z posledních 5 lekcí, při shodě ten novější. Od 8. 11. se úroveň odhaduje jen z lekcí, kde student řekl aspoň 150 slov (lekce 23 měla 58 slov, hlavně zopakované věty, a úroveň kvůli ní spadla).
+   *Profil dovedností (8. 11.):* rozbor navíc ukládá jemnější úroveň (třeba B1−, B1, B1+) s jednou větou proč a počet replik studenta. Karta „Co se zlepšuje“ ukazuje u poslední lekce chyby v gramatice a ve slovní zásobě na 100 slov, slova na repliku a podíl řeči, vedle průměr 4 lekcí předtím (`SkillProfile`). Úroveň pro tutora zůstává hrubá (A1–B2).
 6. **Kratší prompt tutora.** Kolem 20 tisíc znaků se zpracovává při každém tahu. Zkrátit opakovaná pravidla a velká písmena (dokumentace Gemini radí vyhýbat se přehnaně důraznému jazyku) a ověřit testem.
 
 **Test bodů 2 a 6 (8. 11.):** prompt zkrácený z 20 787 na 13 232 znaků (bez profilu z 14 645 na 7 437) s nápovědou místo hotové věty u času a tvaru slovesa. Celý test (63 případů po dvou odpovědích, rozhodčí `gemini-3.5-flash-lite`): rozhodčí 91 % → 76 %, oprava chyby 88 → 50 %, česká věta 91 → 73 %, pokračování po opravě 63 → 38 %, odpověď na dotaz 67 → 40 %. Lepší jen čekání, držení tématu a povzbuzení. Proto se nenasadil.
