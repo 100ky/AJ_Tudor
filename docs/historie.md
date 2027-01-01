@@ -349,8 +349,6 @@ Na telefonu proběhla krátká lekce 44 (bez úprav pro zvuk v pozadí) a lekce 
 - **Kontext po každém vynuceném reconnectu:** obnova spojení kvůli limitu tokenů, signálu `goAway` nebo zacyklení na řídicích tokenech kontext hovoru neobnovovala. Nové spojení znalo jen systémový prompt a tutor se v lekci 18 zeptal „Would you like to continue the conversation in English?“. `GeminiLiveClient.forceReconnect` teď agentovi ohlásí výpadek stejně jako spadlé spojení. Agent pak po připojení kontext obnoví a obnovu započítá do „Reconnecty“ v souhrnu lekce (dřív tam byla 0, i když proběhly dvě).
 - **Zbytečný druhý reconnect:** počítadlo tokenů se po novém spojení nevynulovalo a `turnComplete` se zpracoval dřív než `usageMetadata` ze stejné zprávy. Agent proto 20 s po první obnově spojení viděl ještě starých 25 701 tokenů a spojení obnovil znovu. Teď se počítadlo s každým spojením nuluje a spotřeba se zpracuje před koncem tahu.
 
----
-
 ## Úpravy po ručním testu (9.–11. 10. 2026)
 
 Úpravy vzešly z rozboru logů hlasových lekcí z telefonu a z gramatického drilu. Počet testů vzrostl z 333 na 405.
@@ -370,8 +368,6 @@ Na telefonu proběhla krátká lekce 44 (bez úprav pro zvuk v pozadí) a lekce 
 - **Bublina „Tutor vyhodnocuje…“ v drilu** na úzkém displeji (360 dp) přetékala o 24 px. Text se teď zalomí.
 - **Rub kartičky:** slovíčko uložené z překladu mělo jako „Nápovědu a vysvětlení“ jen větu tutora („Z věty tutora: …“), a ta se na rubu ukázala ještě jednou. Teď se ukládá bez vysvětlení. Rub ukazuje „Vysvětlení“: krátké české vysvětlení výrazu, které při prvním opakování připraví Gemini (`CardExplanationResolver`) a uloží ho ke kartičce. Stejně se doplní i starší kartičky se zástupným textem. Původní věta zůstává dole a slova z kartičky jsou v ní podtržená (`highlightRanges` v `sentence_highlight.dart` najde celý výraz, nebo jednotlivá slova i v běžných tvarech jako *takes* nebo *taking*).
 
----
-
 ## Úpravy po ručním testu (2. 10. 2026)
 
 Úpravy vzešly z prvního testu na telefonu. Počet testů vzrostl z 321 na 333.
@@ -383,8 +379,6 @@ Na telefonu proběhla krátká lekce 44 (bez úprav pro zvuk v pozadí) a lekce 
 - **Přepis v cizím jazyce:** STT Gemini Live občas přepíše anglickou řeč do jiného jazyka (španělštiny, hindštiny…), i když model studentovi rozumí. Je to známá chyba na straně Google. Pro konverzační model se jazyk přepisu nastavit nedá, `languageCodes` podporuje jen `gemini-3.5-transcribe-live`. Bublina proto může ukázat nesmysl. Rozbor lekce takové repliky ignoruje. `MemoryManagerAgent` navíc neuloží chybu, jejíž text obsahuje ¿ ¡ ñ nebo nelatinkové písmo, aby z ní nevznikla kartička.
 - **Log do souboru:** ladicí verze zapisuje výstup loggeru `L` i do `logs/latest.log` (viz *Kontrola změn*).
 
----
-
 ## Refaktoring struktury (říjen 2026)
 
 Refaktoring proběhl ve větvi `refactor/structure` ve čtyřech fázích. Schéma databáze ani migrace se neměnily. Počet testů vzrostl z 210 na 321.
@@ -395,6 +389,7 @@ Refaktoring proběhl ve větvi `refactor/structure` ve čtyřech fázích. Sché
 - **D, obrazovky:** logika obrazovek je v controllerech a části obrazovek ve `widgets/`. Z `VoiceTutorAgent` se vyčlenila detekce řeči, časovače, metriky, analýza přepisu a pokyny během hovoru.
 
 ### Změny chování
+
 - **Opravená ztráta kartiček:** deduplikace kartiček při startu aplikace mazala všechny kartičky kromě jedné. Chyba je v kódu od 17. 9. 2026 a je i v `main`. Teď se z kartiček se stejnou anglickou stranou ponechá ta nejlépe naučená a ostatní kartičky zůstanou.
 - HTTP 500 od Gemini se všude bere jako přetížení a zkusí se další model. Dřív to platilo jen u překladu.
 - Překlad a výslovnost po odmítnutém API klíči (401/403) už nezkoušejí další modely. Uživatel vidí stejnou chybu jako dřív, jen odpadnou zbytečné požadavky.

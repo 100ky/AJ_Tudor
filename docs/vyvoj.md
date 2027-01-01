@@ -2,22 +2,18 @@
 
 Struktura a pravidla projektu, spuštění, cesta zvuku v hovoru, kontrola změn, ruční test na telefonu a otevřené body. Krátké představení aplikace je v [`README.md`](../README.md).
 
----
+## Klíčové vlastnosti
 
-## 🌟 Klíčové vlastnosti
+- **Real-time hlasová konverzace (A2A).** Obousměrný WebSocket přenos surového PCM audia přímo do modelu Gemini Live (výchozí `gemini-4-live`, ve zkoušce začal odpovídat do půl sekundy).
+- **Multi-agentní systém:**
+  - **Voice Tutor Agent.** Řídí živý hlasový dialog, místní detekci řeči (VAD), která serveru ohlašuje začátek a konec řeči studenta, průběžný a opravný přepis replik studenta a ochranu proti repetici.
+  - **Memory Manager Agent.** Po skončení lekce asynchronně analyzuje transkript pomocí *Structured Outputs (JSON)*, sleduje chyby, slovní zásobu a aplikuje Ebbinghausovu křivku zapomínání.
+- **Inteligentní telemetrie chyb & Memory Pruning.** Po skončení hovoru `MemoryManagerAgent` přes *Structured Outputs (JSON)* provede detailní rozbor chyb, extrahuje nová slovíčka, odnaučuje zvládnuté jevy a automaticky vytváří kartičky (Smart Flashcards) k procvičení.
+- **Smart Flashcards s opakováním (SRS).** Kartička se otočí až po pokusu o odpověď (hlasem s hodnocením výslovnosti, napsáním, nebo „Nevím“), takže ji nejde ohodnotit bez zkoušení. Na líci je české zadání a věta z hovoru s mezerou, na rubu se uzná i správná odpověď jinými slovy („computer“ místo „PC“).
+- **Sledování pokroku & Statistika.** Přehledné grafy (`fl_chart`), vývoj plynulosti (fluency score), historie lekcí a kartotéka chyb.
+- **Lokální offline persistence.** Lokální SQLite databáze přes `Drift`, bezpečné ukládání API klíče přes `flutter_secure_storage`.
 
-- 🎙️ **Real-time hlasová konverzace (A2A)**: Obousměrný WebSocket přenos surového PCM audia přímo do modelu Gemini Live (výchozí `gemini-4-live`, ve zkoušce začal odpovídat do půl sekundy).
-- 🤖 **Multi-agentní systém**:
-  - **Voice Tutor Agent**: Řídí živý hlasový dialog, místní detekci řeči (VAD), která serveru ohlašuje začátek a konec řeči studenta, průběžný a opravný přepis replik studenta a ochranu proti repetici.
-  - **Memory Manager Agent**: Po skončení lekce asynchronně analyzuje transkript pomocí *Structured Outputs (JSON)*, sleduje chyby, slovní zásobu a aplikuje Ebbinghausovu křivku zapomínání.
-- 📝 **Inteligentní telemetrie chyb & Memory Pruning**: Po skončení hovoru `MemoryManagerAgent` přes *Structured Outputs (JSON)* provede detailní rozbor chyb, extrahuje nová slovíčka, odnaučuje zvládnuté jevy a automaticky vytváří kartičky (Smart Flashcards) k procvičení.
-- 🗂️ **Smart Flashcards s opakováním (SRS)**: Kartička se otočí až po pokusu o odpověď (hlasem s hodnocením výslovnosti, napsáním, nebo „Nevím“), takže ji nejde ohodnotit bez zkoušení. Na líci je české zadání a věta z hovoru s mezerou, na rubu se uzná i správná odpověď jinými slovy („computer“ místo „PC“).
-- 📊 **Sledování pokroku & Statistika**: Přehledné grafy (`fl_chart`), vývoj plynulosti (fluency score), historie lekcí a kartotéka chyb.
-- 💾 **Lokální offline persistence**: Lokální SQLite databáze přes `Drift`, bezpečné ukládání API klíče přes `flutter_secure_storage`.
-
----
-
-## 🏗️ Architektura a technologie
+## Architektura a technologie
 
 | Složka | Co v ní je |
 |---|---|
@@ -65,6 +61,7 @@ lib/
 ```
 
 ### Pravidla struktury
+
 - Závislosti vedou jedním směrem: `features → services → data → core`. Nižší vrstva nikdy neimportuje vyšší.
 - Aplikace má jen tmavý vzhled („Noční studio“). Barvy a písmo berte z `AppTheme` (`AppTheme.font`, `textPrimary`, `surface`…), sdílené prvky z `core/widgets/`. Obsah patří do skupin řádků (`GroupedSection`), ne do samostatných barevných karet. Barva jen pro význam: stav hlasové vlny a lepší/horší u čísel. Ikona ovládacího prvku má vždy popisek nebo `tooltip`.
 - Widgety nevolají AI ani nezapisují do databáze přímo. Jde to přes controller ve složce obrazovky, přes službu nebo přes agenta. Data z databáze čtou přes `StreamProvider`y v `data/data_providers.dart`.
@@ -78,17 +75,17 @@ lib/
 - Soubor v `lib/` by neměl mít víc než zhruba 600 řádků. Výjimkou je generovaný `app_database.g.dart` a `system_prompt_builder.dart`.
 
 ### Použité balíčky (Dependencies)
-- **State Management**: `flutter_riverpod`
-- **Database & Storage**: `drift`, `sqlite3`, `flutter_secure_storage`, `shared_preferences`
-- **Audio Pipeline**: `record` (PCM 16-bit 16kHz mono), `flutter_pcm_sound` (PCM 16-bit 24kHz mono)
-- **Networking & AI**: `web_socket_channel` (Gemini Live WebSocket), `dio` (REST API pro analýzy)
-- **UI & Grafy**: `fl_chart`, `google_fonts` (Hanken Grotesk), `wakelock_plus`
 
----
+- **State Management:** `flutter_riverpod`
+- **Database & Storage:** `drift`, `sqlite3`, `flutter_secure_storage`, `shared_preferences`
+- **Audio Pipeline:** `record` (PCM 16-bit 16kHz mono), `flutter_pcm_sound` (PCM 16-bit 24kHz mono)
+- **Networking & AI:** `web_socket_channel` (Gemini Live WebSocket), `dio` (REST API pro analýzy)
+- **UI & Grafy:** `fl_chart`, `google_fonts` (Hanken Grotesk), `wakelock_plus`
 
-## 🚀 Jak aplikaci spustit
+## Jak aplikaci spustit
 
 ### 1. Požadavky
+
 - [Flutter SDK](https://docs.flutter.dev/get-started/install) 3.47 nebo novější s Dartem 3.13 (ověřeno na Flutteru 3.47.5 s Dartem 3.13.4)
 - Android Studio / VS Code s Flutter rozšířením. V Android Studiu nastavte cestu k Flutter SDK (např. `C:\flutter`) v *Settings → Languages & Frameworks → Flutter*.
 - Android zařízení (fyzické zařízení je doporučeno pro testování mikrofonu a zvuku)
@@ -96,35 +93,39 @@ lib/
 - Na Windows potřebují pluginy symbolické odkazy. Když Flutter ohlásí „Building with plugins requires symlink support“, zapněte Režim pro vývojáře (*Nastavení → Systém → Pro vývojáře*).
 
 ### 2. Instalace závislostí
+
 ```bash
 flutter pub get
 ```
 
 ### 3. Generování kódu (Drift)
+
 Pokud měníte databázové tabulky, zvyšte `schemaVersion` v `data/database/app_database.dart` a vygenerujte kód. Chybějící tabulky a sloupce se v telefonu doplní při prvním otevření samy, jiné změny přidejte do `_upgrade` a otestujte v `test/data/database/app_database_test.dart`.
+
 ```bash
 dart run build_runner build --delete-conflicting-outputs
 ```
 
 ### 4. Spuštění aplikace
+
 ```bash
 flutter run
 ```
 
 ### 5. Nastavení API klíče v aplikaci
+
 Po prvním spuštění přejděte na záložku **Profil** (Nastavení) a vložte svůj **Gemini API klíč**. Následně můžete okamžitě zahájit hlasovou konverzaci.
 
 ### 6. Záloha dat
+
 Lekce, kartičky a nastavení zálohuje Android na účet Google, když je v telefonu záloha zapnutá, a po nové instalaci je vrátí. API klíč v záloze není, po obnově ho vložte znovu. Obnova funguje jen u aplikace podepsané stejným klíčem, ladicí verze sestavená na jiném počítači má jiný. Ruční zálohu do souboru vytvoříte v **Profil → Zálohování a obnova dat**.
 
 Co se zálohuje, určují v `android/app/src/main/res/xml/` soubory `backup_rules.xml` (Android 11 a starší) a `data_extraction_rules.xml` (novější). Shodu obou seznamů a jméno databáze hlídá `backup_service_test.dart`.
 
----
+## Jak funguje Gemini Live Audio Pipeline
 
-## 🎙️ Jak funguje Gemini Live Audio Pipeline
-
-1. **Vstup (Mikrofon)**: Aplikace snímá mikrofon na 16 000 Hz, 16-bit PCM Mono.
-2. **Streaming do AI**: Každý audio blok je zakódován do Base64 a odeslán přes WebSocket ve formátu:
+1. **Vstup (Mikrofon).** Aplikace snímá mikrofon na 16 000 Hz, 16-bit PCM Mono.
+2. **Streaming do AI.** Každý audio blok je zakódován do Base64 a odeslán přes WebSocket ve formátu:
    ```json
    {
      "realtimeInput": {
@@ -135,26 +136,24 @@ Co se zálohuje, určují v `android/app/src/main/res/xml/` soubory `backup_rule
      }
    }
    ```
-3. **Výstup z AI**: Model v reálném čase vrací 24 000 Hz PCM audio chunky a STT textový přepis. Když student tutora ztiší klepnutím na vlnu, server o tom neví a odpověď posílá dál. Aplikace proto její zbytek zahodí (`silenceCurrentTurn`).
-4. **Ruční detekce řeči**: Serverová detekce řeči je vypnutá (`automaticActivityDetection.disabled`). Začátek a konec řeči studenta určuje místní detekce (`SpeechActivityDetector`) a aplikace je serveru ohlašuje zprávami `activityStart` a `activityEnd`. Replika se začne nahrávat po 200 ms souvislého hlasu, krátký ruch (klepnutí, nádech, dozvuk reproduktoru) ji tedy ani nezačne. Serveru se pošle (`activityStart` a dosud nahraný zvuk) až od 0,7 s hlasu. Kratší replika („yes“, ale i zakašlání nebo „hm“) se během ticha po ní ověří opravným přepisem. Tudorovi se pošle, jen když v ní je řeč, jinak se zahodí, takže na ruch nereaguje. Zvuk se posílá jen mezi `activityStart` a `activityEnd`, zhruba půl sekundy úvodu před zjištěnou řečí doplní `PreRollBuffer`. Konec řeči nastane po tichu „trpělivost učitele + 0,5 s“ a model pak hned odpoví. Pauza rozpracovanou řeč neukončí, po obnovení může student větu dokončit. Server oba signály potvrzuje zprávou `voiceActivity`. Začátek další řeči i s jejím zvukem odejde až po potvrzení konce té předchozí, nejpozději po 3 s, protože dřív poslaný `activityStart` server zahodí a na řeč už neodpoví. Když server konec řeči do 3 s nepotvrdí, tah se ztratil a spojení se obnoví hned. Jinak se obnoví, když model do 11 s od první nezodpovězené repliky neodpoví, a tutor pak na poslední repliku hned odpoví. Další replika studenta („Haló?“) lhůtu nevynuluje, jen modelu dá na odpověď aspoň 5 s. Uprostřed řeči studenta se spojení neobnoví.
-5. **Přepis řeči studenta**: Replika (`StudentUtterance`) má tři přepisy, které se postupně nahradí:
+3. **Výstup z AI.** Model v reálném čase vrací 24 000 Hz PCM audio chunky a STT textový přepis. Když student tutora ztiší klepnutím na vlnu, server o tom neví a odpověď posílá dál. Aplikace proto její zbytek zahodí (`silenceCurrentTurn`).
+4. **Ruční detekce řeči.** Serverová detekce řeči je vypnutá (`automaticActivityDetection.disabled`). Začátek a konec řeči studenta určuje místní detekce (`SpeechActivityDetector`) a aplikace je serveru ohlašuje zprávami `activityStart` a `activityEnd`. Replika se začne nahrávat po 200 ms souvislého hlasu, krátký ruch (klepnutí, nádech, dozvuk reproduktoru) ji tedy ani nezačne. Serveru se pošle (`activityStart` a dosud nahraný zvuk) až od 0,7 s hlasu. Kratší replika („yes“, ale i zakašlání nebo „hm“) se během ticha po ní ověří opravným přepisem. Tudorovi se pošle, jen když v ní je řeč, jinak se zahodí, takže na ruch nereaguje. Zvuk se posílá jen mezi `activityStart` a `activityEnd`, zhruba půl sekundy úvodu před zjištěnou řečí doplní `PreRollBuffer`. Konec řeči nastane po tichu „trpělivost učitele + 0,5 s“ a model pak hned odpoví. Pauza rozpracovanou řeč neukončí, po obnovení může student větu dokončit. Server oba signály potvrzuje zprávou `voiceActivity`. Začátek další řeči i s jejím zvukem odejde až po potvrzení konce té předchozí, nejpozději po 3 s, protože dřív poslaný `activityStart` server zahodí a na řeč už neodpoví. Když server konec řeči do 3 s nepotvrdí, tah se ztratil a spojení se obnoví hned. Jinak se obnoví, když model do 11 s od první nezodpovězené repliky neodpoví, a tutor pak na poslední repliku hned odpoví. Další replika studenta („Haló?“) lhůtu nevynuluje, jen modelu dá na odpověď aspoň 5 s. Uprostřed řeči studenta se spojení neobnoví.
+5. **Přepis řeči studenta.** Replika (`StudentUtterance`) má tři přepisy, které se postupně nahradí:
    - **Průběžný** přibývá, už když student mluví. Hlasový model přepis studenta pošle až po konci jeho řeči, proto má průběžný přepis vlastní spojení s modelem `gemini-transcribe-live-1` (`LiveCaptionClient`) a dostává stejný zvuk jako tutor. Text se ukáže od 0,7 s hlasu, kdy je jisté, že jde o řeč. Hovor na něm nezávisí: když spojení nejde navázat, text se ukáže až po konci řeči. Spojení vydrží nejdéle 10 minut, další se naváže samo.
    - **Živý** posílá hlasový model a občas ho zapíše jiným jazykem („¿Qué?“). Použije se, jen když průběžný chybí.
    - **Opravný** platí nejvíc a ukládá se do databáze. Zvuk celé repliky se po jejím konci přepíše znovu přes `SpeechTranscriptionService` s pokynem, že student mluví česky nebo anglicky. Na jeden model čeká nejvýš 9 s, aby se při zaseknutí stihl zkusit další, celý přepis má 20 s. Když selže, uloží se průběžný nebo živý. Konec lekce na rozpracované přepisy počká nejvýš 8 s.
 
    Text, který student jednou viděl, už nezmizí, ani při pauze uprostřed věty nebo po výpadku spojení. Krátký živý přepis (nejvýš dvě slova) se proto ukáže, až když ho opravný potvrdí: na ruch si ho hlasový model vymýšlí. Průběžný přepis na ruch neposílá nic.
-6. **Skryté pokyny**: Rady režiséra (`VoiceDirectorAgent`) a další pokyny během hovoru jdou jako `clientContent`. Taková zpráva podle dokumentace Live API přeruší odpověď, kterou model právě generuje, proto pokyny čekají ve frontě a odešlou se až po `turnComplete` tutora. Hned se posílá jen „Změnit téma“, kde je přerušení záměr. Když otázka tutora přesáhne 15 slov, dostane stejnou cestou připomenutí, ať se ptá kratšími (`topic_question.dart`). Neplatí to v lekci s kartičkami a na úrovni B2.
-7. **Souvislý hovor (výchozí stav zapnuto od 17. 11.)**: přepínač v Nastavení, platí od příští lekce. Logiku drží `LiveSessionContinuity` (`services/gemini/live_session_continuity.dart`).
+6. **Skryté pokyny.** Rady režiséra (`VoiceDirectorAgent`) a další pokyny během hovoru jdou jako `clientContent`. Taková zpráva podle dokumentace Live API přeruší odpověď, kterou model právě generuje, proto pokyny čekají ve frontě a odešlou se až po `turnComplete` tutora. Hned se posílá jen „Změnit téma“, kde je přerušení záměr. Když otázka tutora přesáhne 15 slov, dostane stejnou cestou připomenutí, ať se ptá kratšími (`topic_question.dart`). Neplatí to v lekci s kartičkami a na úrovni B2.
+7. **Souvislý hovor (výchozí stav zapnuto od 17. 11.):** přepínač v Nastavení, platí od příští lekce. Logiku drží `LiveSessionContinuity` (`services/gemini/live_session_continuity.dart`).
    - Spojení pošle v `setup` pole `sessionResumption` a `contextWindowCompression`. Server pak posílá `sessionResumptionUpdate` s tokenem. Bere se jen token označený `resumable`, jinak platí předchozí.
    - Tokenem se navazuje po výpadku sítě, po zavření spojení pro nečinnost během pauzy, po `goAway`, po návratu z pozadí, po zásahu watchdogu a když spojení není do 10 s připravené (`setupTimeout`). Nové spojení pak shrnutí nedostane. Zůstala-li poslední replika studenta bez odpovědi, tutor dostane pokyn odpovědět na ni (`LiveTutorPrompts.answerAfterResume`).
    - Bez tokenu, se shrnutím jako dosud, začíná spojení obnovené proto, že model neodpovídá nebo že se zacyklil na řídicích tokenech. Na zaseknutý hovor nemá smysl navazovat. Podle spotřeby tokenů se spojení neobnovuje: kontext zkracuje server a z čísla v `usageMetadata` se jeho velikost poznat nedá.
    - Když server navázání odmítne, protože předchozí spojení ještě drží (kód 1008, „already connected to an existing client“, typicky po výpadku sítě), token se zahodí a nové spojení se shrnutím se naváže hned. Na uvolnění starého spojení se nečeká, v lekci 33 trvalo přes 18 s.
    - Když server spojení zavře s kódem dřív, než potvrdí nastavení, ubírá se postupně: nejdřív token, pak komprese, nakonec i žádost o token. Lekce pak běží jako bez souvislého hovoru a důvod je v logu („Souvislý hovor: server odmítl…“). Zavření bez kódu je síť a token zůstává.
-8. **Odchod do jiné aplikace**: Hovor se pozastaví a pokračuje se klepnutím na Pokračovat. Android aplikaci na pozadí ztlumí mikrofon a asi po 5 s jí odřízne síť. Pokusy o spojení tam proto selžou, pozastavený hovor ale neukončí a po návratu se spojení naváže samo. Při odchodu se lekce předběžně uzavře a zapíše k rozboru. Když Android aplikaci mezitím ukončí, rozbor proběhne po dalším spuštění.
+8. **Odchod do jiné aplikace.** Hovor se pozastaví a pokračuje se klepnutím na Pokračovat. Android aplikaci na pozadí ztlumí mikrofon a asi po 5 s jí odřízne síť. Pokusy o spojení tam proto selžou, pozastavený hovor ale neukončí a po návratu se spojení naváže samo. Při odchodu se lekce předběžně uzavře a zapíše k rozboru. Když Android aplikaci mezitím ukončí, rozbor proběhne po dalším spuštění.
 
----
-
-## 🧪 Kontrola změn
+## Kontrola změn
 
 Před každým commitem spusťte:
 
@@ -196,6 +195,7 @@ find lib -name "*.dart" ! -name "*.g.dart" -exec wc -l {} + | sort -rn | head
 Změny systémového promptu hlasového tutora se ověřují na skutečných replikách z lekcí přes `tool/prompt_eval/` (návod v `tool/prompt_eval/README.md`). Před změnou se uloží výchozí běh a po změně se porovná.
 
 ### Log z telefonu
+
 Výpis z konzole je na sdílení obvykle moc dlouhý. Ladicí verze proto ukládá log i do souboru v úložišti aplikace. Stáhnete ho v Git Bash:
 
 ```bash
@@ -209,6 +209,7 @@ Každá hlasová lekce má navíc vlastní log `logs/sessions/session_<id>.log`,
 API klíč se do logu nedostane: logger v každém řádku nahradí hodnotu parametru `key=` i samotný klíč (`AIza…`) hvězdičkami.
 
 ### Ruční test na zařízení
+
 Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné volání Gemini. Po větších změnách projděte na telefonu:
 
 - [ ] Hlasová lekce: start, pauza a obnovení (i přes překlad slova), stop
@@ -252,13 +253,12 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 - [ ] Souvislý hovor v lekci delší než 15 minut: spojení se samo neobnovuje (`Reconnecty: 0` v souhrnu na konci logu lekce) a tutor ví, co zaznělo na začátku
 - [ ] Reset paměti, jen pokud vám nevadí přijít o to, co si Tudor pamatuje
 
----
-
-## 📋 Otevřené body
+## Otevřené body
 
 Historie úprav včetně hotových bodů a podrobností z rozborů lekcí je v [`historie.md`](historie.md), plán výuky v [`plan-vyuky.md`](plan-vyuky.md).
 
 **Kód**
+
 1. **Rozdělit `voice_tutor_agent.dart` (přes 2300 řádků).** Hovor řídí tucet příznaků (`_activityOpen`, `_awaitingResponse`, `_reconnectPending`, `_openerDue`…) vedle stavu na displeji a velká část oprav jsou souběhy mezi nimi. Vytáhnout řízení tahů do stavového automatu v čistém Dartu (události dovnitř, akce ven, bez Riverpodu a bez hodin) a do `services/agents/voice_tutor/` vyčlenit spuštění a ukončení lekce a zpracování zvuku z mikrofonu. Log lekce obsahuje čas i všechny události, takže by šel převést na vstup automatu a nahlášená lekce by se stala regresním testem. Dělat až po úspěšném ručním testu.
 2. **Přechod na Flutter 3.50** (Dart 3.14). Material je v něm samostatný balíček `material_ui` a `package:flutter/material.dart`, který importuje asi 80 souborů, je zastaralý. Přepsat importy najednou s novým SDK, pak půjde `xml` 7.2 a zmizí `AppTheme._withAppFont`. Verzi Flutteru změnit i v CI.
 3. **Release build pro denní používání.** Log do souboru a řádky `[VAD]` a `[DEBUG]` jsou vázané na `kDebugMode`, proto na telefonu běží pomalejší ladicí verze. Log by šel zapínat nastavením a sdílet z detailu lekce.

@@ -1,10 +1,8 @@
-# 🧪 Testovací sada AJ Tudor
+# Testovací sada AJ Tudor
 
 Tato složka obsahuje komplexní sadu automatizovaných unit, widget a integračních testů pro aplikaci **AJ Tudor**.
 
----
-
-## 📂 Struktura testů
+## Struktura testů
 
 Složka kopíruje `lib/`: soubor `lib/X/y.dart` ověřuje `test/X/y_test.dart`. V Dartu je to běžná zvyklost a test ke kódu se podle ní najde bez hledání. Umístění hlídá `architecture_test.dart`. Do nainstalované aplikace se testy nedostanou.
 
@@ -130,16 +128,16 @@ test/
 └── README.md                                             # Tento průvodce testováním
 ```
 
----
-
-## 🚀 Jak spouštět testy
+## Jak spouštět testy
 
 ### 1. Spuštění všech testů
+
 ```bash
 flutter test
 ```
 
 ### 2. Spuštění konkrétní skupiny testů
+
 ```bash
 # Pouze testy jedné záložky, třeba Hovoru
 flutter test test/features/call/
@@ -161,6 +159,7 @@ flutter test test/core/
 ```
 
 ### 3. Spuštění konkrétního testovacího souboru
+
 ```bash
 # Obrazovky
 flutter test test/features/call/call_screen_test.dart
@@ -179,31 +178,30 @@ flutter test test/services/system/backup_service_test.dart
 ```
 
 ### 4. Spuštění testů s generováním coverage reportu
+
 ```bash
 flutter test --coverage
 ```
+
 Report se vygeneruje do `coverage/lcov.info`. Pro vizualizaci v HTML lze použít nástroj `genhtml`:
+
 ```bash
 genhtml coverage/lcov.info -o coverage/html
 ```
 
----
+## Použité testovací knihovny a postupy
 
-## 🛠️ Použité testovací knihovny a postupy
-
-- **`flutter_test`**: Oficiální testovací framework Flutteru pro unit a widget testy.
-- **`mocktail`**: Typově bezpečný mocking framework bez nutnosti generování kódu (`build_runner`).
-- **`flutter_riverpod`**: Pro testování providerů s `ProviderScope` overrides.
-- **`drift/native.dart`**: In-memory SQLite (`NativeDatabase.memory()`) pro reálné a deterministické testy databáze bez mockování dotazů.
-- **Nekonečné animace (Repeating Tickers)**:
+- **`flutter_test`:** oficiální testovací framework Flutteru pro unit a widget testy.
+- **`mocktail`:** typově bezpečný mocking framework bez nutnosti generování kódu (`build_runner`).
+- **`flutter_riverpod`:** pro testování providerů s `ProviderScope` overrides.
+- **`drift/native.dart`:** in-memory SQLite (`NativeDatabase.memory()`) pro reálné a deterministické testy databáze bez mockování dotazů.
+- **Nekonečné animace (Repeating Tickers):**
   - Komponenty jako `FluidVoiceWave` nebo obrazovky s blikajícím kurzorem mají opakující se tickery (`.repeat()`).
   - V těchto testech se **nepoužívá** `tester.pumpAndSettle()`, nýbrž časově omezené pumpování `await tester.pump(const Duration(milliseconds: 300))`.
-- **Vyprázdnění Drift časovačů (`drainTimers`)**:
+- **Vyprázdnění Drift časovačů (`drainTimers`):**
   - Drift plánuje makro-timer při uzavření streamů. Na konci testů je strom odpojen a vyprázdněn pomocí `drainTimers(tester)`.
 
----
-
-## ✍️ Šablona pro psaní nových testů
+## Šablona pro psaní nových testů
 
 Při psaní nového widget testu s Riverpodem a Driftem postupujte podle tohoto vzoru:
 
