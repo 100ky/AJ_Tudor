@@ -20,8 +20,8 @@ void main() {
   final lesson = PastLesson(
     sessionId: 42,
     startedAt: DateTime(2026, 12, 4, 21, 51),
-    topic: 'Králík Dobas a jeho zvyky',
-    summary: 'Student mluvil o králíkovi.',
+    topic: 'Kocour Macek a jeho zvyky',
+    summary: 'Student mluvil o kocourovi.',
   );
   final news = TopicNews(
     headline: 'Escaped tiger recaptured alive in India',
@@ -36,7 +36,7 @@ void main() {
     test('keeps all offered topics and the chosen one through the database', () {
       final selection = TopicSelection(
         topics: {
-          TopicKind.past: topic(TopicKind.past, 'Králík Dobas', areaId: 'zvirata', lesson: lesson),
+          TopicKind.past: topic(TopicKind.past, 'Kocour Macek', areaId: 'zvirata', lesson: lesson),
           TopicKind.random: topic(TopicKind.random, 'Stroj času'),
           TopicKind.news: topic(TopicKind.news, 'Uprchlý tygr', news: news),
         },
@@ -91,12 +91,12 @@ void main() {
   });
 
   test('the caption says where the topic comes from', () {
-    expect(topic(TopicKind.past, 'Dobas', areaId: 'zvirata', lesson: lesson).caption(preparedAt),
+    expect(topic(TopicKind.past, 'Macek', areaId: 'zvirata', lesson: lesson).caption(preparedAt),
         'Z minulých lekcí · 4. 12.');
     // Téma uložené starší verzí aplikace lekci nezná
-    expect(topic(TopicKind.past, 'Dobas', areaId: 'zvirata').caption(preparedAt),
+    expect(topic(TopicKind.past, 'Macek', areaId: 'zvirata').caption(preparedAt),
         'Z minulých lekcí · Zvířata a mazlíčci');
-    expect(topic(TopicKind.past, 'Dobas').caption(preparedAt), 'Z minulých lekcí');
+    expect(topic(TopicKind.past, 'Macek').caption(preparedAt), 'Z minulých lekcí');
     expect(topic(TopicKind.random, 'Stroj času').caption(preparedAt), 'Náhodné');
     expect(topic(TopicKind.news, 'Tygr', news: news).caption(preparedAt), 'Ze zpráv · BBC News, včera');
     expect(news.publishedLabel(DateTime(2026, 12, 12, 23)), 'dnes');

@@ -10,10 +10,10 @@ void main() {
           'I like the clever plans.',
           'Okay, thank you.',
           // Student po tutorovi opakuje opravenou větu
-          'He was cuddling with me.',
-          'he was cuddling with me.',
+          'She was waiting for me.',
+          'she was waiting for me.',
         ]),
-        ['I like the clever plans.', 'He was cuddling with me.'],
+        ['I like the clever plans.', 'She was waiting for me.'],
       );
     });
 

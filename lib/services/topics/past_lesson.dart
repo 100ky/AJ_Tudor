@@ -3,7 +3,7 @@ class PastLesson {
   final int sessionId;
   final DateTime startedAt;
 
-  /// O čem jste mluvili (názvy z evidence témat), např. „Domácí cvičení a lukostřelba“.
+  /// O čem jste mluvili (názvy z evidence témat), např. „Domácí cvičení a plavání“.
   final String topic;
 
   /// Souhrn celé lekce z rozboru.

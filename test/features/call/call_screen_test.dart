@@ -510,15 +510,15 @@ void main() {
         topicState: TopicPreparationState(
           selection: TopicSelection(topics: {
             TopicKind.past: PreparedTopic(
-              title: 'Jak se má králík Dobas po návštěvě veterináře a co všechno už zase jí',
-              openerEn: 'How is Dobas doing?',
+              title: 'Jak se má kocour Macek po návštěvě veterináře a co všechno už zase jí',
+              openerEn: 'How is Macek doing?',
               rationale: '',
               preparedAt: now,
               areaId: 'zvirata',
               lesson: PastLesson(
                 sessionId: 42,
                 startedAt: DateTime(2026, 12, 4, 21),
-                topic: 'Králík Dobas a jeho zvyky',
+                topic: 'Kocour Macek a jeho zvyky',
                 summary: '',
               ),
             ),
@@ -550,7 +550,7 @@ void main() {
       expect(find.text('Nové téma se nepřipravilo.'), findsOneWidget);
       expect(find.text('Připravit'), findsOneWidget);
       // Úvodní větu a výměnu ukazuje jen vybrané téma
-      expect(find.text('„How is Dobas doing?“'), findsOneWidget);
+      expect(find.text('„How is Macek doing?“'), findsOneWidget);
       expect(find.text('„Have you heard about the escaped tiger?“'), findsNothing);
 
       await tester.ensureVisible(find.text('Uprchlý tygr'));
@@ -558,7 +558,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('„Have you heard about the escaped tiger?“'), findsOneWidget);
-      expect(find.text('„How is Dobas doing?“'), findsNothing);
+      expect(find.text('„How is Macek doing?“'), findsNothing);
       expect(find.text('Jiná zpráva'), findsOneWidget);
 
       await drainTimers(tester);

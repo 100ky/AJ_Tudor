@@ -13,7 +13,7 @@ class TopicHistory extends Table {
   /// Klíč oblasti z katalogu (TopicCatalog), např. "cestovani".
   TextColumn get area => text()();
 
-  /// Konkrétní téma česky, např. „Výlet do Toulovcových Maštalí“.
+  /// Konkrétní téma česky, např. „Výlet do Adršpašských skal“.
   TextColumn get title => text()();
 
   /// Kdo téma otevřel: student, tutor, nebo neznámo (zpětně doplněné lekce).

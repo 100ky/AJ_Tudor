@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:aj_tudor/services/agents/voice_tutor/topic_question.dart';
 
 void main() {
-  // Skutečné otázky z lekce 46
+  // Otázka s rozjezdem je moc dlouhá, druhá je delší, ale srozumitelná
   const long = 'Spot on! Since you prefer avoiding the commercial rush, what kind of relaxing activities '
       'do you like to focus on during your days off instead?';
   const readable = 'Even if you do it at the last minute! Do you still have to wrap everything, or is that part finished too?';
@@ -14,7 +14,7 @@ void main() {
     });
 
     test('takes the longest question of the turn', () {
-      expect(longestQuestionWords("It's a relief, isn't it? What did you buy for your wife this year?"), 9);
+      expect(longestQuestionWords("It's a relief, isn't it? What did you buy for your family this year?"), 9);
     });
 
     test('a quoted sentence, a request to repeat and a Czech hint are not questions about the topic', () {

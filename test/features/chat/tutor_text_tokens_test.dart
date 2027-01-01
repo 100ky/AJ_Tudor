@@ -38,7 +38,7 @@ void main() {
     });
 
     test('a Czech name does not turn an English sentence into Czech', () {
-      expect(selectable('Hi Tomáš, how are you today?'), ['Hi', 'how', 'are', 'you', 'today']);
+      expect(selectable('Hi Jiří, how are you today?'), ['Hi', 'how', 'are', 'you', 'today']);
     });
 
     test('a colon separates a Czech lead-in from an English sentence', () {

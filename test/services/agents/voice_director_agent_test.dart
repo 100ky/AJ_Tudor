@@ -334,7 +334,7 @@ void main() {
         targetLevel: 'B1',
         userFacts: null,
         recentTopics: null,
-        scenarioContext: 'At the vet with Dobas.',
+        scenarioContext: 'At the vet with Macek.',
         onWhisperReady: (_, _) {},
       );
 
@@ -353,12 +353,12 @@ void main() {
         targetLevel: 'B1',
         userFacts: null,
         recentTopics: null,
-        scenarioContext: 'At the vet with Dobas.',
+        scenarioContext: 'At the vet with Macek.',
         onWhisperReady: (_, _) {},
       );
 
       expect(capturedPrompts[0], contains('ROLE-PLAY SCÉNÁŘ'));
-      expect(capturedPrompts[0], contains('At the vet with Dobas.'));
+      expect(capturedPrompts[0], contains('At the vet with Macek.'));
       expect(capturedPrompts[0], isNot(contains('TVÉ POSLEDNÍ RADY TUTOROVI')));
       expect(capturedPrompts[1], contains('TVÉ POSLEDNÍ RADY TUTOROVI'));
       expect(capturedPrompts[1], contains('Whisper 1'));

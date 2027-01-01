@@ -34,7 +34,7 @@ void main() {
     final sessionId = await db.into(db.sessions).insert(SessionsCompanion.insert(startedAt: day));
     await db.into(db.userProfiles).insert(UserProfilesCompanion.insert(
           id: const Value(1),
-          memoryBriefing: const Value('Mluví o lodi.'),
+          memoryBriefing: const Value('Mluví o cestování.'),
           recurringErrors: const Value('["in this moment"]'),
         ));
     await db.into(db.topicHistory).insert(

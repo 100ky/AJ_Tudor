@@ -32,7 +32,7 @@ class SpeechTranscriptionService {
   static const int longAudioSeconds = 7;
 
   /// Přepis na nejvýš dvě slova z nahrávky delší než [longAudioSeconds] je podezřelý:
-  /// flash-lite v lekci 25 přepsal 13 s řeči („I work with AI. The AI explain me…“) jako „Hm,“.
+  /// flash-lite v lekci 25 přepsal 13 s řeči jako „Hm,“.
   /// Pak se zkusí další model a krátký přepis platí, jen když ho nikdo nepřekoná.
   static bool isSuspiciouslyShort(String transcript, int pcmBytes) {
     return wordCount(transcript) <= 2 && pcmBytes >= longAudioSeconds * 32000;
@@ -43,7 +43,7 @@ class SpeechTranscriptionService {
       transcript.split(RegExp(r'\s+')).where((w) => RegExp(r'\w', unicode: true).hasMatch(w)).length;
 
   /// Zda se přepis krátké repliky vejde do [voicedMs] hlasu: tři slova a další slovo
-  /// na každých 150 ms. 9. 11. mikrofon zachytil 240 ms hlasu ženy, která vedle telefonovala,
+  /// na každých 150 ms. 9. 11. mikrofon zachytil 240 ms cizího hlasu v místnosti
   /// a model z toho podle otázky tutora vymyslel větu o devíti slovech.
   static bool fitsVoicedTime(String transcript, int voicedMs) => wordCount(transcript) <= 3 + voicedMs ~/ 150;
 

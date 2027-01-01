@@ -158,7 +158,7 @@ class StudentUtterance {
   /// Podezřele krátký opravný přepis dlouhé nahrávky (viz
   /// [SpeechTranscriptionService.isSuspiciouslyShort]) prohraje s delším textem.
   /// Služba ho vrátí, když ho žádný jiný model nepřekoná, a 24. 11. (lekce 39) tak
-  /// „He will help us with redesign Power BI reports.“ z 12 s zvuku nahradilo jen „he“.
+  /// celou větu z 12 s zvuku nahradilo jen „he“.
   String get finalText {
     final corrected = correctedText?.trim();
     if (!correctionDone || corrected == null) return _heardText;

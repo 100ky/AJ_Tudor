@@ -56,8 +56,8 @@ void main() {
         record(1, 'prace', 3),
         record(2, 'prace', 2),
         record(3, 'technologie', 1),
-        record(4, 'cestovani', 6, 'Výlet do Toulovcových Maštalí'),
-        record(5, 'zvirata', 0, 'Králík Dobas'),
+        record(4, 'cestovani', 6, 'Výlet do Adršpašských skal'),
+        record(5, 'zvirata', 0, 'Kocour Macek'),
       ];
       final plan = TopicPlanner.plan(records, now: now, random: Random(2));
       final offered = plan.offers.map((o) => o.area.id).toList();
@@ -69,8 +69,8 @@ void main() {
       expect(offered, contains('cestovani'));
       final travel = plan.offers.firstWhere((o) => o.area.id == 'cestovani');
       expect(travel.isNew, isFalse);
-      expect(travel.recentTitles, ['Výlet do Toulovcových Maštalí']);
-      expect(travel.describe(now), contains('k zopakování, naposledy před 6 dny (Výlet do Toulovcových Maštalí)'));
+      expect(travel.recentTitles, ['Výlet do Adršpašských skal']);
+      expect(travel.describe(now), contains('k zopakování, naposledy před 6 dny (Výlet do Adršpašských skal)'));
     });
 
     test('one of three offered areas is always new while new areas remain', () {

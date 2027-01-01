@@ -142,7 +142,7 @@ List<TutorTextToken> tokenizeTutorText(String text) {
     if (_sentenceEnd.hasMatch(display)) sentenceSegment = nextSegment++;
   }
 
-  // Jedno české slovo v anglické větě je spíš jméno („Hi Tomáš“), česká věta jich má víc
+  // Jedno české slovo v anglické větě je spíš jméno („Hi Jiří“), česká věta jich má víc
   bool isCzechSegment(int segment) {
     final czech = czechWordCount[segment] ?? 0;
     return czech >= 2 || (czech > 0 && czech * 2 >= (wordCount[segment] ?? 0));

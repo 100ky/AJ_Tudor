@@ -62,13 +62,13 @@ void main() {
 
     test('odbočení k jídlu nebo koníčkům, o kterých řeč nebyla, se pozná', () {
       // Lekce 19: po české větě o projektu tutor uhnul k odpočinku a detektivkám
-      const context = 'Do you ever get feedback from the users of your SaaS project?\nNikdo to zatím nechce.';
+      const context = 'Do you ever get feedback from the users of your app?\nZatím ne.';
       expect(classicTopicDrift('How do you usually relax after work, maybe with a good detective show?', context),
           containsAll(['relax', 'detective']));
       expect(classicTopicDrift('Did you cook something special for the party?', context), ['cook']);
       // Když o jídle mluví student, téma smí pokračovat
       expect(classicTopicDrift('What did your dad cook?', 'My dad cooked garlic soup.'), isEmpty);
-      expect(classicTopicDrift('Is anyone using your SaaS yet?', context), isEmpty);
+      expect(classicTopicDrift('Is anyone using your app yet?', context), isEmpty);
     });
 
     test('znovu položená otázka se pozná, nová ne', () {

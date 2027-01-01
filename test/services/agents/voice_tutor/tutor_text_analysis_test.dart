@@ -92,7 +92,7 @@ void main() {
 
   group('isRepairRequest', () {
     test('tutor asking the student to repeat what they said', () {
-      // Lekce 36: student smrkal, tutor třikrát chtěl zopakovat odpověď
+      // Lekce 36: studenta něco vyrušilo, tutor třikrát chtěl zopakovat odpověď
       expect(isRepairRequest("I'm sorry, I didn't quite catch that. Could you please repeat your last answer in English?"),
           isTrue);
       expect(isRepairRequest("I'm sorry, I couldn't understand that. Could you please repeat your answer in English?"),

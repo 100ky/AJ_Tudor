@@ -60,7 +60,7 @@ void main() {
 
   test('a two-word transcript of a long recording asks the next model', () async {
     // Lekce 25: flash-lite přepsal 13 s řeči jako „Hm,“
-    final answers = [textResponse('Hm,'), textResponse('I work with AI. The AI explain me this hard loss.')];
+    final answers = [textResponse('Hm,'), textResponse('I read a long book. The author explain me the whole story.')];
     when(() => api.generateContent(
           apiKey: any(named: 'apiKey'),
           model: any(named: 'model'),
@@ -68,7 +68,7 @@ void main() {
         )).thenAnswer((_) async => answers.removeAt(0));
     final longAudio = List<int>.filled(13 * 32000, 0);
 
-    expect(await serviceWithKey('key').transcribe(longAudio), 'I work with AI. The AI explain me this hard loss.');
+    expect(await serviceWithKey('key').transcribe(longAudio), 'I read a long book. The author explain me the whole story.');
     // Krátká nahrávka s krátkým přepisem je v pořádku, i zopakovaná dvě slova ze 4 s
     answerWith(() => textResponse('Yes.'));
     expect(await serviceWithKey('key').transcribe([1, 0, 2, 0]), 'Yes.');
@@ -107,7 +107,7 @@ void main() {
   });
 
   test('a short reply fits only a few words, a made-up sentence does not', () {
-    // 9. 11.: 240 ms hlasu ženy telefonující vedle a věta podle otázky tutora
+    // 9. 11.: 240 ms cizího hlasu v místnosti a věta podle otázky tutora
     expect(SpeechTranscriptionService.fitsVoicedTime('Eh, so, they were changing at the same time?', 240), isFalse);
     expect(SpeechTranscriptionService.fitsVoicedTime('Yes, I do.', 240), isTrue);
     expect(SpeechTranscriptionService.fitsVoicedTime('I think so, yes.', 300), isTrue);

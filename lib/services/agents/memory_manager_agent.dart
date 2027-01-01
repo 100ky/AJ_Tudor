@@ -84,7 +84,7 @@ class MemoryManagerAgent {
   static int countWords(String text) => _word.allMatches(text).length;
 
   /// Kolik slov musí student v lekci říct, aby se z ní odhadovala úroveň. Lekce 23 měla
-  /// 58 slov (hlavně zopakované věty) a úroveň v profilu spadla z ní na A2.
+  /// 58 slov (hlavně zopakované věty) a úroveň v profilu kvůli ní spadla.
   static const int minWordsForLevel = 150;
 
   /// Z kolika posledních lekcí se bere ustálená úroveň.

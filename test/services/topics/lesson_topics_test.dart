@@ -4,16 +4,16 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('topics from the analysis keep only catalog areas, without empty titles and duplicates', () {
     final topics = parseLessonTopics([
-      {'area': 'zvirata', 'title': ' Králík Dobas má průjem ', 'startedBy': 'tutor'},
-      {'area': 'zvirata', 'title': 'králík dobas má průjem', 'startedBy': 'student'},
-      {'area': 'domov', 'title': 'Uskladnění jablek ve sklepě', 'startedBy': 'kdosi'},
+      {'area': 'zvirata', 'title': ' Kocour Macek nechce jíst ', 'startedBy': 'tutor'},
+      {'area': 'zvirata', 'title': 'kocour macek nechce jíst', 'startedBy': 'student'},
+      {'area': 'domov', 'title': 'Malování obývacího pokoje', 'startedBy': 'kdosi'},
       {'area': 'neexistuje', 'title': 'Něco', 'startedBy': 'student'},
       {'area': 'sport', 'title': '', 'startedBy': 'student'},
       'není mapa',
     ]);
     expect(topics.map((t) => '${t.areaId}|${t.title}|${t.startedBy}'), [
-      'zvirata|Králík Dobas má průjem|tutor',
-      'domov|Uskladnění jablek ve sklepě|unknown',
+      'zvirata|Kocour Macek nechce jíst|tutor',
+      'domov|Malování obývacího pokoje|unknown',
     ]);
   });
 

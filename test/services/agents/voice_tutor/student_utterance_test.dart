@@ -48,7 +48,7 @@ void main() {
       // Lekce 39: flash-lite z 12 s zvuku vrátil jen „he“ a nahradil jím celou větu
       StudentUtterance long(String corrected) => StudentUtterance(sessionId: 1)
         ..addAudio(List.filled(12 * 32000, 0))
-        ..liveText = 'He will help us with redesign Power BI reports.'
+        ..liveText = 'He will help us with redesign the new website.'
         ..correctedText = corrected
         ..correctionDone = true;
       final short = StudentUtterance(sessionId: 1)
@@ -57,9 +57,9 @@ void main() {
         ..correctedText = 'Yes.'
         ..correctionDone = true;
 
-      expect(long('he').finalText, 'He will help us with redesign Power BI reports.');
-      expect(long('He will help us with redesigning Power BI reports.').finalText,
-          'He will help us with redesigning Power BI reports.');
+      expect(long('he').finalText, 'He will help us with redesign the new website.');
+      expect(long('He will help us with redesigning the new website.').finalText,
+          'He will help us with redesigning the new website.');
       expect(short.finalText, 'Yes.');
     });
 

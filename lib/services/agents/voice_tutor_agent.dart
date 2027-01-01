@@ -1173,9 +1173,9 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
 
   /// Ověří, že je v krátké replice řeč studenta: prázdný text znamená ruch.
   ///
-  /// Přepisuje se bez otázky tutora: 9. 11. z 240 ms hlasu ženy telefonující vedle
-  /// vznikla podle otázky tutora věta „Eh, so, they were changing at the same time?“
-  /// a Tudor na ni odpověděl. Délku přepisu kontroluje až [_finishShortUtterance].
+  /// Přepisuje se bez otázky tutora: 9. 11. z 240 ms cizího hlasu v místnosti
+  /// vznikla podle otázky tutora celá věta a Tudor na ni odpověděl. Délku přepisu
+  /// kontroluje až [_finishShortUtterance].
   Future<String?> _verifyShortUtterance(StudentUtterance utterance) =>
       _correctedTranscript(utterance, withContext: false);
 
@@ -1413,7 +1413,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
       if (similarity != null && !_lessonRunning) {
          if (isRepairRequest(finalTutorText)) {
            // Tutor studentovi opakovaně nerozumí: téma je v pořádku, jen se ztratilo
-           // porozumění (lekce 36: student smrkal a nové téma přišlo uprostřed živého)
+           // porozumění (lekce 36: studenta něco vyrušilo a nové téma přišlo uprostřed živého)
            L.w('Tutor potřetí žádá o zopakování (podobnost ${(similarity * 100).toInt()} %). Vracím ho k hovoru, téma neměním.');
            injectMidSessionGuidance(LiveTutorPrompts.breakRepairLoop);
          } else {
@@ -1497,7 +1497,7 @@ class VoiceTutorAgent extends Notifier<VoiceTutorState> with WidgetsBindingObser
         scenarioContext: activeScenario,
         onWhisperReady: (whisper, card) {
           // Rada se předá až po dalším tahu tutora. Když mezitím student promluvil
-          // víckrát, hovor je jinde (lekce 19: rada „přejdi na narozeniny“ dorazila
+          // víckrát, hovor je jinde (lekce 19: rada ke změně tématu dorazila
           // po pěti tazích, zrovna když se student loučil).
           final studentTurnsSince = _studentTurnCount - studentTurnsAtStart;
           if (studentTurnsSince > _maxStudentTurnsForWhisper) {

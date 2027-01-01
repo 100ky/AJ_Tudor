@@ -54,21 +54,21 @@ void main() {
   }
 
   test('older lessons are sorted into areas once, from their summaries', () async {
-    final work = await lesson('Práce v Power Platform a Project Water');
-    final hike = await lesson('Výlet do Toulovcových Maštalí');
+    final work = await lesson('Vývoj aplikací a Project Koala');
+    final hike = await lesson('Výlet do Adršpašských skal');
     answer({
       'sessions': [
         {
           'sessionId': work,
           'topics': [
-            {'area': 'prace', 'title': 'Project Water'},
-            {'area': 'technologie', 'title': 'Power Platform'},
+            {'area': 'prace', 'title': 'Project Koala'},
+            {'area': 'technologie', 'title': 'Vývoj aplikací'},
           ],
         },
         {
           'sessionId': hike,
           'topics': [
-            {'area': 'priroda', 'title': 'Výlet do Toulovcových Maštalí'},
+            {'area': 'priroda', 'title': 'Výlet do Adršpašských skal'},
           ],
         },
         {
@@ -89,7 +89,7 @@ void main() {
         systemPrompt: any(named: 'systemPrompt'),
         responseSchema: any(named: 'responseSchema'))).captured.single as String;
     expect(prompt, contains('#$hike ('));
-    expect(prompt, contains('Výlet do Toulovcových Maštalí'));
+    expect(prompt, contains('Výlet do Adršpašských skal'));
 
     // Podruhé se už nic neposílá
     await container.read(topicHistoryBackfillProvider).ensure();
@@ -100,16 +100,16 @@ void main() {
   test('lessons missing from a history that already has topics are added', () async {
     // 24. 11. doplnění selhalo, pak zapsal témata rozbor lekce 39 a neprázdná evidence
     // se brala jako hotová: 27 starších lekcí v ní chybělo a oblasti se nabízely jako nové
-    final rabbit = await lesson('Králík Dobas');
-    final hike = await lesson('Výlet do Toulovcových Maštalí');
+    final cat = await lesson('Kocour Macek');
+    final hike = await lesson('Výlet do Adršpašských skal');
     await TopicHistoryRepository(db)
-        .replaceForSession(rabbit, DateTime(2026, 11, 21), const [LessonTopic(areaId: 'zvirata', title: 'Dobas')]);
+        .replaceForSession(cat, DateTime(2026, 11, 21), const [LessonTopic(areaId: 'zvirata', title: 'Macek')]);
     answer({
       'sessions': [
         {
           'sessionId': hike,
           'topics': [
-            {'area': 'priroda', 'title': 'Výlet do Toulovcových Maštalí'},
+            {'area': 'priroda', 'title': 'Výlet do Adršpašských skal'},
           ],
         },
       ],
@@ -121,16 +121,16 @@ void main() {
         systemPrompt: any(named: 'systemPrompt'),
         responseSchema: any(named: 'responseSchema'))).captured.single as String;
     expect(request, contains('#$hike ('));
-    expect(request, isNot(contains('Dobas')));
+    expect(request, isNot(contains('Macek')));
     final topics = await TopicHistoryRepository(db).getAll();
-    expect(topics.map((t) => '${t.sessionId}:${t.areaId}'), unorderedEquals(['$rabbit:zvirata', '$hike:priroda']));
+    expect(topics.map((t) => '${t.sessionId}:${t.areaId}'), unorderedEquals(['$cat:zvirata', '$hike:priroda']));
     expect(prefs.getBool(TopicHistoryBackfill.doneKey), isTrue);
   });
 
   test('a history with all lessons is not backfilled', () async {
-    final id = await lesson('Králík Dobas');
+    final id = await lesson('Kocour Macek');
     await TopicHistoryRepository(db)
-        .replaceForSession(id, DateTime(2026, 11, 21), const [LessonTopic(areaId: 'zvirata', title: 'Dobas')]);
+        .replaceForSession(id, DateTime(2026, 11, 21), const [LessonTopic(areaId: 'zvirata', title: 'Macek')]);
 
     await container.read(topicHistoryBackfillProvider).ensure();
 

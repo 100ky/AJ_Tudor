@@ -140,7 +140,7 @@ void main() {
         mockGemini,
         (prompt) => isWildcard(prompt)
             ? {'topicTitle': 'Stroj času', 'openerEn': 'Past or future?', 'rationale': 'Divoká karta.'}
-            : {'topicTitle': 'Králík Dobas', 'openerEn': 'How is Dobas?', 'rationale': 'Návrat.', 'areaId': 'zvirata'},
+            : {'topicTitle': 'Kocour Macek', 'openerEn': 'How is Macek?', 'rationale': 'Návrat.', 'areaId': 'zvirata'},
       );
       late String newsPrompt;
       answerWith(newsGemini, (prompt) {
@@ -153,7 +153,7 @@ void main() {
       final state = container.read(topicPreparationAgentProvider);
       expect(state.isLoading, isFalse);
       expect(state.topics.map((kind, topic) => MapEntry(kind, topic.title)), {
-        TopicKind.past: 'Králík Dobas',
+        TopicKind.past: 'Kocour Macek',
         TopicKind.random: 'Stroj času',
         TopicKind.news: 'Zpráva dne',
       });
@@ -329,7 +329,7 @@ void main() {
       await profileRepo.updateUserMemory('Init');
       answerWith(
         mockGemini,
-        (prompt) => {'topicTitle': isWildcard(prompt) ? 'Stroj času' : 'Dobas', 'openerEn': 'Opener?'},
+        (prompt) => {'topicTitle': isWildcard(prompt) ? 'Stroj času' : 'Macek', 'openerEn': 'Opener?'},
       );
       final notifier = container.read(topicPreparationAgentProvider.notifier);
       await notifier.prepareTopics();
@@ -494,27 +494,27 @@ void main() {
       // Model dřív dostal jen oblasti a z nich vznikala obecná témata („Domácí práce a úklid“),
       // která student od náhodných nepoznal
       await profileRepo.updateUserMemory('Notes');
-      await addLesson('technologie', 'Stremio doplněk', daysAgo: 1);
+      await addLesson('technologie', 'Chytré hodinky', daysAgo: 1);
       final trip = await addLesson(
         'cestovani',
-        'Výlet do Toulovcových Maštalí',
+        'Výlet do Adršpašských skal',
         daysAgo: 9,
         said: ['Yes.', 'We walked ten kilometers in the forest.'],
       );
       late String prompt;
       answerWith(mockGemini, (systemPrompt) {
         prompt = systemPrompt;
-        return {'lessonNumber': 1, 'topicTitle': 'Maštale podruhé?', 'openerEn': 'Last week you told me…'};
+        return {'lessonNumber': 1, 'topicTitle': 'Skály podruhé?', 'openerEn': 'Last week you told me…'};
       });
 
       await container.read(topicPreparationAgentProvider.notifier).refreshTopic(TopicKind.past);
 
-      expect(prompt, contains('(před 9 dny), mluvili jste o: Výlet do Toulovcových Maštalí'));
-      expect(prompt, contains('Souhrn celé lekce: Souhrn: Výlet do Toulovcových Maštalí'));
+      expect(prompt, contains('(před 9 dny), mluvili jste o: Výlet do Adršpašských skal'));
+      expect(prompt, contains('Souhrn celé lekce: Souhrn: Výlet do Adršpašských skal'));
       expect(prompt, contains('- We walked ten kilometers in the forest.'));
       expect(prompt, isNot(contains('- Yes.')));
       // O včerejším tématu se mluvilo příliš nedávno
-      expect(prompt, isNot(contains('Stremio')));
+      expect(prompt, isNot(contains('Chytré hodinky')));
       final topic = container.read(topicPreparationAgentProvider).topic!;
       expect(topic.areaId, 'cestovani');
       expect(topic.lesson?.sessionId, trip);
@@ -537,7 +537,7 @@ void main() {
     test('another past topic comes from another area and starts over when all were offered', () async {
       await profileRepo.updateUserMemory('Notes');
       await addLesson('cestovani', 'Skotsko', daysAgo: 9);
-      await addLesson('sport', 'Lukostřelba', daysAgo: 9);
+      await addLesson('sport', 'Plavání', daysAgo: 9);
       final prompts = <String>[];
       answerWith(mockGemini, (prompt) {
         prompts.add(prompt);
@@ -557,10 +557,10 @@ void main() {
 
       expect(prompts, hasLength(3));
       expect(prompts[1], isNot(contains('Skotsko')));
-      expect(prompts[1], contains('mluvili jste o: Lukostřelba'));
+      expect(prompts[1], contains('mluvili jste o: Plavání'));
       // Obě oblasti už se nabízely: znovu od začátku, jen ne hned ta poslední
       expect(prompts[2], contains('mluvili jste o: Skotsko'));
-      expect(prompts[2], isNot(contains('Lukostřelba')));
+      expect(prompts[2], isNot(contains('Plavání')));
     });
   });
 }

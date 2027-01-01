@@ -778,7 +778,7 @@ void main() {
     });
   });
 
-  // Lekce 48: student si odskočil do jiné aplikace nadiktovat zprávu. Android té naší asi po pěti
+  // Lekce 48: student přešel během hovoru do jiné aplikace. Android té naší asi po pěti
   // vteřinách odřízl síť, klient marně zkusil pět připojení a pozastavený hovor skončil chybou.
   group('a call left for another app', () {
     Function(String)? errorCallback;
@@ -1545,7 +1545,7 @@ void main() {
 
     testWidgets('a short sound transcribed as a whole sentence is noise, checked without the tutor line',
         (tester) async {
-      // 9. 11.: z 240 ms hlasu ženy telefonující vedle vznikla věta podle otázky tutora
+      // 9. 11.: z 240 ms cizího hlasu v místnosti vznikla věta podle otázky tutora
       when(() => mockTranscriber.transcribe(any(), previousTutorLine: any(named: 'previousTutorLine')))
           .thenAnswer((_) async => 'Eh, so, they were changing at the same time?');
       final agent = container.read(voiceTutorAgentProvider.notifier);
@@ -1889,7 +1889,7 @@ void main() {
       await tester.pump();
       verifyNever(() => mockRepo.closeSession(any()));
 
-      correction.complete('Only one manager has Power BI.');
+      correction.complete('Only one manager has the report.');
       await tester.pump();
       await stop;
       // Úvodní replika tutora čeká 1 s po startu, ať po testu nezůstane časovač
@@ -1899,7 +1899,7 @@ void main() {
         () => mockRepo.addTranscript(
               sessionId: 123,
               speaker: 'user',
-              content: 'Only one manager has Power BI.',
+              content: 'Only one manager has the report.',
               timestamp: any(named: 'timestamp'),
             ),
         () => mockRepo.closeSession(123),
@@ -2186,7 +2186,7 @@ void main() {
         // doběhlo až během obnovy spojení. Stav se přepnul na thinking, nové spojení nedostalo
         // kontext a tutor studenta znovu pozdravil.
         await speakAndPause(tester);
-        userTranscript!('I think Power Automate slowing down the process.');
+        userTranscript!('I think the old printer slowing down the process.');
         await tester.pump(const Duration(seconds: 9));
 
         final check = Completer<String?>();
@@ -2210,7 +2210,7 @@ void main() {
               role: 'user',
               text: any(
                 named: 'text',
-                that: allOf(contains('Power Automate'), contains(LiveTutorPrompts.answerAfterReconnect)),
+                that: allOf(contains('the old printer'), contains(LiveTutorPrompts.answerAfterReconnect)),
               ),
               turnComplete: true,
             )).called(1);
@@ -2321,7 +2321,7 @@ void main() {
 
       testWidgets('a tutor asking for the third time to repeat is brought back to the talk, the topic stays',
           (tester) async {
-        // Lekce 36: student smrkal, tutor třikrát chtěl zopakovat odpověď. Změna tématu
+        // Lekce 36: studenta něco vyrušilo, tutor třikrát chtěl zopakovat odpověď. Změna tématu
         // a hned po ní i detekce frustrace z krátkých replik poslaly hovor jinam.
         final sentContent = <String>[];
         when(() => mockClient.sendClientContent(
@@ -2343,9 +2343,9 @@ void main() {
 
         await exchange('Hm.', "I'm sorry, I didn't quite catch that. Could you please repeat your last answer in English?");
         await exchange(
-            'Jsem akorát smrkal.', "I'm sorry, I couldn't understand that. Could you please repeat your answer in English?");
+            'Jsem akorát přemýšlel.', "I'm sorry, I couldn't understand that. Could you please repeat your answer in English?");
         await exchange(
-            'I am only smrkal.', "I'm sorry, I still didn't catch that. Could you please repeat your answer in English?");
+            'I am only přemýšlel.', "I'm sorry, I still didn't catch that. Could you please repeat your answer in English?");
 
         expect(sentContent.where((t) => t.contains(LiveTutorPrompts.breakRepairLoop)), hasLength(1));
         expect(sentContent.where((t) => t.contains(LiveTutorPrompts.changeTopicSilently)), isEmpty);
@@ -2393,7 +2393,7 @@ void main() {
           await exchange(tester, 'I went to the lake.', 'Nice! Who did you go with?');
           final whisperFromFirstTurn = director.whisperCallbacks.first;
 
-          await exchange(tester, 'With my wife.', 'Lovely! Was the water warm?');
+          await exchange(tester, 'With my friends.', 'Lovely! Was the water warm?');
           whisperFromFirstTurn('Ask about the boat.', null);
           await exchange(tester, 'Yes, quite warm.', 'Great!');
           expect(whisperSent('Ask about the boat.'), isTrue);
@@ -2423,13 +2423,13 @@ void main() {
         });
 
         testWidgets('a whisper that arrives after the student spoke twice is dropped', (tester) async {
-          // Lekce 19: rada „přejdi na narozeniny“ dorazila po pěti tazích, zrovna když se student loučil
+          // Lekce 19: rada ke změně tématu dorazila po pěti tazích, zrovna když se student loučil
           final agent = container.read(voiceTutorAgentProvider.notifier);
           await agent.startSession();
           await exchange(tester, 'I went to the lake.', 'Nice! Who did you go with?');
           final whisperFromFirstTurn = director.whisperCallbacks.first;
 
-          await exchange(tester, 'With my wife.', 'Lovely! Was the water warm?');
+          await exchange(tester, 'With my friends.', 'Lovely! Was the water warm?');
           await exchange(tester, 'Yes, quite warm.', 'Great! Anything else?');
           whisperFromFirstTurn('Ask about the boat.', null);
           await exchange(tester, 'Bye, good night.', 'Good night!');
@@ -2443,7 +2443,7 @@ void main() {
           final now = DateTime.now();
           when(() => mockTopicHistory.getAll()).thenAnswer((_) async => [
                 TopicRecord(
-                    sessionId: 1, areaId: 'technologie', title: 'Stremio doplněk', discussedAt: now.subtract(const Duration(days: 1))),
+                    sessionId: 1, areaId: 'technologie', title: 'Chytré hodinky', discussedAt: now.subtract(const Duration(days: 1))),
                 TopicRecord(sessionId: 2, areaId: 'cestovani', title: 'Výlet', discussedAt: now.subtract(const Duration(days: 6))),
               ]);
           final agent = container.read(voiceTutorAgentProvider.notifier)..selectScenario(-1, '__free_talk__');
@@ -2529,15 +2529,15 @@ void main() {
         testWidgets('a call about a topic from a past lesson tells the tutor what that lesson was about',
             (tester) async {
           final topic = PreparedTopic(
-            title: 'Star Wars Outlaws: jak to dopadlo?',
-            openerEn: 'Last week you told me about Star Wars Outlaws. What happened next?',
+            title: 'Galaxy Raiders: jak to dopadlo?',
+            openerEn: 'Last week you told me about Galaxy Raiders. What happened next?',
             rationale: '',
             preparedAt: DateTime(2026, 12, 26),
             areaId: 'technologie',
             lesson: PastLesson(
               sessionId: 46,
               startedAt: DateTime(2026, 12, 18, 18),
-              topic: 'Hraní hry Star Wars Outlaws',
+              topic: 'Hraní hry Galaxy Raiders',
               summary: 'Student řešil zradu herní postavy.',
             ),
           );
@@ -2567,7 +2567,7 @@ void main() {
 
           await tester.pump(const Duration(seconds: 1));
           final opener = verify(() => mockClient.sendText(captureAny())).captured.last as String;
-          expect(opener, contains('Last week you told me about Star Wars Outlaws.'));
+          expect(opener, contains('Last week you told me about Galaxy Raiders.'));
 
           // Po změně tématu už název v hlavičce neplatí
           await exchange(tester, 'I finished the story.', 'Great! Did you like the ending?');

@@ -23,8 +23,8 @@ void main() {
     expect(await repo.getAll(), isEmpty);
 
     await repo.replaceForSession(sessionId, when, const [
-      LessonTopic(areaId: 'zvirata', title: 'Králík Dobas a jeho zdraví', startedBy: 'tutor'),
-      LessonTopic(areaId: 'domov', title: 'Uskladnění sušených jablek ve sklepě'),
+      LessonTopic(areaId: 'zvirata', title: 'Kocour Macek a jeho zdraví', startedBy: 'tutor'),
+      LessonTopic(areaId: 'domov', title: 'Malování obývacího pokoje'),
     ]);
     var all = await repo.getAll();
     expect(all.map((t) => t.areaId), ['zvirata', 'domov']);
@@ -32,10 +32,10 @@ void main() {
     expect(all.first.sessionId, sessionId);
 
     // Opakovaný rozbor téže lekce témata nezdvojí
-    await repo.replaceForSession(sessionId, when, const [LessonTopic(areaId: 'zvirata', title: 'Králík Dobas')]);
+    await repo.replaceForSession(sessionId, when, const [LessonTopic(areaId: 'zvirata', title: 'Kocour Macek')]);
     all = await repo.getAll();
     expect(all, hasLength(1));
-    expect(all.single.title, 'Králík Dobas');
+    expect(all.single.title, 'Kocour Macek');
   });
 
   test('deleting a lesson deletes its topics', () async {
