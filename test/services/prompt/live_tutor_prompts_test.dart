@@ -49,7 +49,7 @@ void main() {
   });
 
   test('a whisper gives way to a topic the student brought up meanwhile', () {
-    // Lekce 36: student začal o monitoru a rada z dřívějška vrátila hovor k výletům
+    // Lekce 36: student začal o něčem novém a rada z dřívějška vrátila hovor zpátky
     for (final whisper in [
       LiveTutorPrompts.directorWhisper('Ask about the trip.'),
       LiveTutorPrompts.directorWhisper('Ask what he does when he feels ill.', cardTarget: 'take a sick day'),
@@ -124,7 +124,7 @@ void main() {
     );
     expect(change, contains('from one of these areas (Czech names): Dilemata a hypotetické otázky'));
     expect(change, contains('(do not go back to: Technologie a internet)'));
-    expect(change, isNot(contains('Power Platform')));
+    expect(change, isNot(contains('IT/app development')));
     expect(LiveTutorPrompts.changeTopicSilentlyTo(areas), contains('z jedné z těchto oblastí: Dilemata a hypotetické otázky'));
   });
 }

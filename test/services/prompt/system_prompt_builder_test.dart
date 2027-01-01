@@ -107,8 +107,8 @@ void main() {
     test('work and IT from the profile are not a topic to start, even when the memory recommends them', () {
       // V 22 z 34 lekcí otevřel práci nebo IT jako první tutor, často už úvodní replikou
       final prompt = SystemPromptBuilder.buildTutorPrompt(
-        userFacts: '["Pracuje jako vývojář aplikací v Power Platform"]',
-        memoryBriefing: 'Zaměř se výhradně na jeho kariéru, IT technologie a SaaS projekt.',
+        userFacts: '["Pracuje jako vývojář aplikací"]',
+        memoryBriefing: 'Zaměř se výhradně na jeho kariéru a IT technologie.',
       );
       expect(prompt, contains('Nezačínej z nich nová témata (práce a IT, programování'));
       expect(prompt, contains('když paměť doporučuje práci, IT nebo programování, téma nepoužij'));
@@ -179,8 +179,8 @@ void main() {
     });
 
     test('the lesson analysis does not steer the next lesson to work and IT', () {
-      // Lekce 37 a 38: briefing „zaměř se výhradně na kariéru, IT a SaaS projekt“ a kritika
-      // tutora za „zbytečné rozvíjení konverzace o králíkovi“ v role-play scénáři o králíkovi
+      // Lekce 37 a 38: briefing posílal další hovor výhradně k práci a IT a tutorovi vyčítal,
+      // že ve scénáři rozvíjel jeho hlavní téma
       final prompt = SystemPromptBuilder.buildAnalysisPrompt();
       expect(prompt, contains('Téma na příště NEDOPORUČUJ: vybírá ho aplikace podle evidence témat'));
       expect(prompt, contains('nikdy, ať se tutor soustředí „výhradně“'));
@@ -256,7 +256,7 @@ void main() {
       expect(prompt.contains('BEZPEČNOSTNÍ STOP-BIAS'), true);
       expect(prompt.contains('děti'), true);
       expect(prompt.contains('školní jídelna'), true);
-      // 21. 11.: po briefingu „výhradně IT“ vyšly všechny tři scénáře o SaaS, Power Apps a digitalizaci
+      // 21. 11.: po briefingu „výhradně IT“ vyšly všechny tři scénáře o IT
       expect(prompt, contains('nejvýš v jednom ze tří scénářů'));
       expect(prompt, isNot(contains('musí přímo navazovat na pokrok a kontext z minulých lekcí')));
     });
@@ -390,7 +390,7 @@ void main() {
       expect(prompt.contains('topicHealth'), true);
       expect(prompt.contains('whisperToTutor'), true);
       expect(prompt.contains('studentHint'), true);
-      // Lekce 18 a 19: režisér vracel hovor k jídlu a ke „dnešním“ narozeninám z profilu
+      // Lekce 18 a 19: režisér vracel hovor k faktům z profilu, bral je jako dnešní události
       // a radil tutorovi, ať po opravě „jde dál“
       expect(prompt, contains('Nevracej hovor k faktům z profilu'));
       expect(prompt, contains('Gramatiku a opravy neřešíš vůbec'));
@@ -529,28 +529,28 @@ void main() {
     // Včera IT a práce, před 6 dny výlet: IT a práce odpočívají, cestování se vrací
     final now = DateTime(2026, 11, 22, 18);
     final plan = TopicPlanner.plan([
-      TopicRecord(sessionId: 1, areaId: 'technologie', title: 'Stremio doplněk', discussedAt: now.subtract(const Duration(days: 1))),
-      TopicRecord(sessionId: 1, areaId: 'prace', title: 'Project Water', discussedAt: now.subtract(const Duration(days: 1))),
-      TopicRecord(sessionId: 2, areaId: 'cestovani', title: 'Výlet do Toulovcových Maštalí', discussedAt: now.subtract(const Duration(days: 6))),
+      TopicRecord(sessionId: 1, areaId: 'technologie', title: 'Chytré hodinky', discussedAt: now.subtract(const Duration(days: 1))),
+      TopicRecord(sessionId: 1, areaId: 'prace', title: 'Project Koala', discussedAt: now.subtract(const Duration(days: 1))),
+      TopicRecord(sessionId: 2, areaId: 'cestovani', title: 'Výlet do Adršpašských skal', discussedAt: now.subtract(const Duration(days: 6))),
     ], now: now, random: Random(7));
 
     test('the topic preparation picks a topic from the offered areas instead of the old lessons', () {
       final prompt = SystemPromptBuilder.buildTopicPreparationPrompt(
         targetLevel: 'B1',
         userFacts: '["Pracuje jako vývojář"]',
-        recentTranscriptsSnippet: 'Student: I work on Project Water.',
+        recentTranscriptsSnippet: 'Student: I work on Project Koala.',
         memoryBriefing: 'Zaměř se výhradně na IT.',
         dueCardsSample: const ['těšit se na → look forward to'],
         plan: plan,
       );
       expect(prompt, contains('VYBER TÉMA Z JEDNÉ Z TĚCHTO OBLASTÍ'));
-      expect(prompt, contains('Cestování a dovolená: k zopakování, naposledy před 6 dny (Výlet do Toulovcových Maštalí)'));
+      expect(prompt, contains('Cestování a dovolená: k zopakování, naposledy před 6 dny (Výlet do Adršpašských skal)'));
       expect(prompt, contains('NOVÁ oblast'));
       expect(prompt, contains('NEDÁVNO PROBRANÉ OBLASTI (teď je nenabízej): '));
       expect(prompt, contains('Technologie a internet'));
       expect(prompt, contains('Kvůli kartičce téma neměň'));
       // Přepisy minulých lekcí a paměť do výběru tématu nepatří
-      expect(prompt, isNot(contains('I work on Project Water')));
+      expect(prompt, isNot(contains('I work on Project Koala')));
       expect(prompt, isNot(contains('výhradně na IT')));
       expect(SystemPromptBuilder.getTopicPreparationResponseSchema()['properties']['areaId']['enum'], TopicCatalog.ids);
     });
@@ -561,7 +561,7 @@ void main() {
         recentErrors: 'doplnit minibar → refill the minibar',
         currentVocabulary: '[]',
         targetLevel: 'B1',
-        memoryBriefing: 'Zaměř se výhradně na IT a SaaS projekt.',
+        memoryBriefing: 'Zaměř se výhradně na IT projekty.',
         plan: plan,
       );
       expect(scenarios, contains('OBLASTI SCÉNÁŘŮ'));
@@ -583,10 +583,10 @@ void main() {
       final scenarioDirector = SystemPromptBuilder.buildDirectorPrompt(
         targetLevel: 'B1',
         plan: plan,
-        scenarioContext: 'At the vet with Dobas.',
+        scenarioContext: 'At the vet with Macek.',
       );
       expect(scenarioDirector, contains('ROLE-PLAY SCÉNÁŘ'));
-      expect(scenarioDirector, contains('At the vet with Dobas.'));
+      expect(scenarioDirector, contains('At the vet with Macek.'));
       expect(scenarioDirector, isNot(contains('KAM PŘI ZMĚNĚ TÉMATU')));
 
       final tutor = SystemPromptBuilder.buildTutorPrompt(plan: plan);
@@ -669,7 +669,7 @@ void main() {
         targetLevel: 'B1',
         now: now,
         lessons: [
-          notes(46, DateTime(2026, 12, 18, 18), 'Hraní hry Star Wars Outlaws', ['I play Star Wars Outlaws in this time.']),
+          notes(46, DateTime(2026, 12, 18, 18), 'Hraní hry Galaxy Raiders', ['I play Galaxy Raiders in this time.']),
           // Od včerejšího večera uteklo jen dvanáct hodin
           notes(47, DateTime(2026, 12, 25, 21), 'Kooperativní hry', const []),
         ],
@@ -678,10 +678,10 @@ void main() {
 
       expect(
         prompt,
-        contains('1. Lekce z 18. 12. (před 8 dny), mluvili jste o: Hraní hry Star Wars Outlaws\n'
+        contains('1. Lekce z 18. 12. (před 8 dny), mluvili jste o: Hraní hry Galaxy Raiders\n'
             '   Souhrn celé lekce: Souhrn lekce 46.\n'
             '   Co student řekl:\n'
-            '   - I play Star Wars Outlaws in this time.\n'
+            '   - I play Galaxy Raiders in this time.\n'
             '2. Lekce z 25. 12. (včera), mluvili jste o: Kooperativní hry\n'
             '   Souhrn celé lekce: Souhrn lekce 47.\n'),
       );
@@ -696,15 +696,15 @@ void main() {
         pastLesson: PastLesson(
           sessionId: 46,
           startedAt: DateTime(2026, 12, 18, 18),
-          topic: 'Hraní hry Star Wars Outlaws',
-          summary: 'Student hraje Star Wars Outlaws a řešil zradu herní postavy.',
+          topic: 'Hraní hry Galaxy Raiders',
+          summary: 'Student hraje Galaxy Raiders a řešil zradu herní postavy.',
         ),
       );
       expect(
         prompt,
         contains('MINULÁ LEKCE, NA KTEROU HOVOR NAVAZUJE (18. 12.):\n'
-            'Hraní hry Star Wars Outlaws\n'
-            'Student hraje Star Wars Outlaws a řešil zradu herní postavy.\n'),
+            'Hraní hry Galaxy Raiders\n'
+            'Student hraje Galaxy Raiders a řešil zradu herní postavy.\n'),
       );
       expect(prompt, contains('Nic si o ní nevymýšlej'));
       expect(SystemPromptBuilder.buildTutorPrompt(), isNot(contains('MINULÁ LEKCE')));

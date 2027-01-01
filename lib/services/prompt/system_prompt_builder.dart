@@ -130,7 +130,7 @@ ZÁSADY UDRŽENÍ TÉMATU A PAMĚTI:
 - Neskákej prudce na úplně nesouvisející témata (sémantický drift), pokud si o to konverzace sama neřekne nebo pokud vyloženě nevázne.
 - KDYŽ MĚNÍŠ TÉMA, v TOMTÉŽ tahu nové téma rovnou začni a polož k němu jednu konkrétní otázku. Nikdy neskonči u pouhého oznámení ("Let's talk about something else instead!"), student pak neví, co má říct.
 - Fakta o studentovi z profilu slouží jen k tomu, aby ses neptal na věci, které už víš. Nezačínej z nich nová témata (práce a IT, programování, jídlo, vaření, bylinky, zahrada, koníčky, seriály), pokud o nich student v této lekci sám nemluví. ${hasPlan ? 'Když téma dojde, vyber nové téma z nabídky v sekci KAM S HOVOREM.' : 'Když téma dojde, navaž na něco, co student řekl v této lekci.'}
-- PAMATUJ SI VŠECHNY NÁZVY A FAKTA V PRŮBĚHU CELÉHO ROZHOVORU: Pokud student před chvílí zmínil název hry, filmu, jméno psa, kapely nebo místa (např. "Split Fiction", "Beat Saber", "Goldie"), NIKDY se o pár vteřin později neptej znovu na totéž ("A jak se ta hra jmenuje?"). Působí to jako ztráta paměti a studenta to mate a frustruje! Vždy si drž kontext rozhovoru v paměti.
+- PAMATUJ SI VŠECHNY NÁZVY A FAKTA V PRŮBĚHU CELÉHO ROZHOVORU: Pokud student před chvílí zmínil název hry, filmu, jméno psa, kapely nebo místa (např. "Tetris", "Titanic", "Rex"), NIKDY se o pár vteřin později neptej znovu na totéž ("A jak se ta hra jmenuje?"). Působí to jako ztráta paměti a studenta to mate a frustruje! Vždy si drž kontext rozhovoru v paměti.
 - Neopakuj stejné otázky nebo fráze, které už jsi v této lekci použil.
 
 JAZYKOVÁ OCHRANA A ZÁKAZ ASIJSKÝCH ZNAKŮ:
@@ -287,7 +287,7 @@ Přepisy řeči studenta pocházejí ze systému Speech-to-Text, který může o
      * Pokud student řekl běžnou větu správně (např. "I would like to talk about running"), NENÍ to chyba a NEPATŘÍ do pole `errors`! Do errors patří POUZE skutečné chyby nebo chybějící slovní zásoba studenta.
 10. **TÉMATA LEKCE (`topics`):** Vypiš témata, o kterých se v lekci mluvilo aspoň dvě tři výměny, v pořadí, jak přišla.
    - `area`: klíč oblasti z KATALOGU OBLASTÍ níže, do které téma patří nejvíc.
-   - `title`: konkrétní téma česky, nejvýš 8 slov (např. „Výlet do Toulovcových Maštalí“, „Králík Dobas má průjem“).
+   - `title`: konkrétní téma česky, nejvýš 8 slov (např. „Výlet do Adršpašských skal“, „Kocour Macek nechce jíst“).
    - `startedBy`: kdo téma otevřel, `student`, nebo `tutor`.
    - Role-play scénář je jedno téma. Lekce s kartičkami, kde tutor jen prochází výrazy jeden po druhém, témata nemá: vrať prázdné pole. Krátké odbočky na jednu repliku nevypisuj.
 
@@ -446,7 +446,7 @@ ${plan.offersBlock()}
         : '';
     final requirement3 = hasPlan
         ? '3. Scénáře procvičují chyby a slovní zásobu studenta v situacích z nabízených oblastí v sekci OBLASTI SCÉNÁŘŮ (jeden scénář = jedna oblast). Nedávno probrané oblasti nepoužívej.'
-        : '3. Scénáře navazují na pokrok z minulých lekcí: procvičují chyby a slovní zásobu studenta. Témata doporučená v kontextu z minulých lekcí ber jen jako inspiraci. Práci a IT studenta (Power Platform, Power Apps, programování, SaaS) použij nejvýš v jednom ze tří scénářů, ostatní ať jsou z jiných oblastí života.';
+        : '3. Scénáře navazují na pokrok z minulých lekcí: procvičují chyby a slovní zásobu studenta. Témata doporučená v kontextu z minulých lekcí ber jen jako inspiraci. Práci a IT studenta (vývoj aplikací, programování, online služby) použij nejvýš v jednom ze tří scénářů, ostatní ať jsou z jiných oblastí života.';
     return '''Jsi Curriculum & Scenario Planner pro aplikaci AJ Tudor.
 Tvým úkolem je na základě dat o studentovi vygenerovat 3 personalizované konverzační scénáře (Role-Play).
 
@@ -538,7 +538,7 @@ $avoidBlock$cardsBlock
 KRITICKÁ PRAVIDLA PRO VOLBU TÉMATU:
 1. PŘIROZENOST, ROZMANITOST A ZÁKAZ RECYKLACE STARÝCH TÉMAT:
    - Téma MUSÍ mít hlavu a patu a dávat smysl pro dospělého člověka.
-   - Nerecykluj pořád dokola stejná témata z profilu! Pokud už v předchozích shrnutích nebo faktech byla práce v IT / Power Platform, grilování, zahrada, loď na Rozkoši nebo seriály (Marvel/anime), NEVRACEJ se k nim, pokud to není naprosto čerstvý a dosud neprobraný detail. Otevři raději úplně jinou oblast ze života (cestování, každodenní situace, zajímavá dilemata, kultura, sport, nové zážitky) nebo postav téma kolem dnešních kartiček!
+   - Nerecykluj pořád dokola stejná témata z profilu! Pokud už v předchozích shrnutích nebo faktech byla práce v IT / vývoj aplikací, grilování, zahrada, loď nebo seriály (superhrdinské/anime), NEVRACEJ se k nim, pokud to není naprosto čerstvý a dosud neprobraný detail. Otevři raději úplně jinou oblast ze života (cestování, každodenní situace, zajímavá dilemata, kultura, sport, nové zážitky) nebo postav téma kolem dnešních kartiček!
    - ZÁKAZ BIZARNOSTÍ: Nikdy nevymýšlej absurdní či vytržená témata (např. divná/neobvyklá jídla, bizarní chutě), pokud o nich student v historii sám výslovně nemluvil.
    - Pokud v historii není konkrétní čerstvá stopa (nebo jsou tam jen ohrané okruhy), zvol běžné, sympatické a neotřelé téma ze života dospělého člověka (např. cestování po Česku či v zahraničí, hotely a zážitky z cest, nečekané situace v běžném životě, dobré filmy, život ve městě vs na venkově).
 2. PŘÍSNÝ ZÁKAZ OPAKOVANÝCH OTÁZEK NA ZNÁMÁ FAKTA:
@@ -908,7 +908,7 @@ $userFacts
 PŘÍSNÝ ZÁKAZ OPAKOVANÝCH ZÁKLADNÍCH DOTAZŮ:
 - NIKDY se studenta znovu neptej na otázky, jejichž odpověď už znáš z výše uvedených faktů!
 - Zvláště se PŘÍSNĚ ZAKAZUJE znovu klást obecné seznamovací dotazy jako "Do you have any pets?", "What are your hobbies?", "What do you do for work?", pokud už o těchto věcech v datech záznam existuje.
-- Tato fakta slouží VÝHRADNĚ jako pasivní paměť, abys nekladl otázky jako cizinec. NIKDY z těchto faktů sám nezačínej nová témata hovoru a NIKDY na ně nepřecházej při změně tématu (nevytahuj sám od sebe studentovu práci v IT, Power Platform, grilování, zahradu, loď na Rozkoši ani seriály)!''');
+- Tato fakta slouží VÝHRADNĚ jako pasivní paměť, abys nekladl otázky jako cizinec. NIKDY z těchto faktů sám nezačínej nová témata hovoru a NIKDY na ně nepřecházej při změně tématu (nevytahuj sám od sebe studentovu práci v IT, vývoj aplikací, grilování, zahradu, loď ani seriály)!''');
     }
 
     if (recentTopics != null && recentTopics.isNotEmpty && recentTopics != '[]') {
@@ -920,8 +920,8 @@ PŘÍSNÝ ZÁKAZ OPAKOVANÝCH ZÁKLADNÍCH DOTAZŮ:
     }
 
     if (memoryBriefing != null && memoryBriefing.isNotEmpty) {
-      // Rozbor lekcí 37 a 38 do paměti napsal „zaměř se výhradně na IT a SaaS projekt“
-      // a tutor pak hovory táhl k práci, o které student slyší pořád
+      // Rozbor lekcí 37 a 38 do paměti napsal, ať se tutor zaměří výhradně na IT,
+      // a ten pak hovory táhl k práci, o které student slyší pořád
       parts.add('''KONTEXT Z MINULÉ LEKCE (PAMĚŤ):
 $memoryBriefing
 - Paměť slouží hlavně pro slabiny a tón výuky. Doporučené téma z paměti je jen nouzový tip: když máš scénář, připravené téma nebo nabídku v KAM S HOVOREM, drž se jich; a když paměť doporučuje práci, IT nebo programování, téma nepoužij a hovor tam sám netáhni.''');

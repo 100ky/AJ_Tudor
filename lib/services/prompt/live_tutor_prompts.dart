@@ -78,9 +78,9 @@ abstract final class LiveTutorPrompts {
   /// přímo do rady [whisper], zamaskuje se, aby ho tutor nevyslovil první.
   ///
   /// Rada vzniká z hovoru před poslední replikou studenta. Když student mezitím začal
-  /// o něčem jiném, tutor má zůstat u studenta (lekce 36: student začal o prodeji
-  /// monitoru a rada z dřívějška vrátila hovor k výletům). Stejně tak když na otázku z rady
-  /// neuměl odpovědět (lekce 45: rada se přesto držela „problem-solving at work“).
+  /// o něčem jiném, tutor má zůstat u studenta (lekce 36: rada z dřívějška vrátila
+  /// hovor k předchozímu tématu). Stejně tak když na otázku z rady neuměl odpovědět
+  /// (lekce 45: rada se přesto držela stejné otázky).
   static String directorWhisper(String whisper, {String? cardTarget, String? cardCzech}) {
     if (cardTarget == null || cardTarget.isEmpty) return '[DIRECTOR WHISPER] $whisper$_followStudent';
     final maskedWhisper = whisper.replaceAll(
@@ -99,7 +99,7 @@ abstract final class LiveTutorPrompts {
   /// Student odpovídá opakovaně jen pár slovy – zmírnit a odlehčit.
   ///
   /// Téma se kvůli tomu hned nemění: krátké odpovědi bývají i z jiných důvodů
-  /// (lekce 36: student smrkal) a tutor pak skočil na nové téma uprostřed živého.
+  /// (lekce 36: studenta něco vyrušilo) a tutor pak skočil na nové téma uprostřed živého.
   static const String frustrationRecalibration =
       'STUDENT IS GIVING VERY SHORT ANSWERS. They might be tired or unsure. Validate their effort and be encouraging. '
       'Ask an easier question about the same topic (yes/no or this-or-that). '
@@ -107,8 +107,8 @@ abstract final class LiveTutorPrompts {
 
   /// Tutor několikrát za sebou žádal studenta, ať zopakuje, co řekl.
   ///
-  /// Lekce 36: student smrkal a pak česky vysvětloval „Jsem akorát smrkal“, tutor
-  /// třikrát chtěl „repeat your answer in English“ a změna tématu to jen zakryla.
+  /// Lekce 36: studenta něco vyrušilo a česky to vysvětloval, tutor třikrát chtěl
+  /// „repeat your answer in English“ a změna tématu to jen zakryla.
   static const String breakRepairLoop =
       'You have asked the student several times to repeat what they said. Do NOT ask them to repeat again. '
       'Respond to what they actually said, even if it was in Czech or about something else '
@@ -133,7 +133,7 @@ abstract final class LiveTutorPrompts {
       "Naturally acknowledge changing the subject in English in one brief, friendly sentence "
       "(for example: \"Sure, let's switch gears!\" or \"Alright, let's move on to something else!\"), "
       "smoothly introduce a completely fresh, unexpected, and engaging topic OUTSIDE the student's profile facts "
-      "(strictly AVOID their work, IT/Power Platform, food/grilling, gardening, sailing/boat, and TV series/Marvel/anime), "
+      "(strictly AVOID their work, IT/app development, food/grilling, gardening, sailing/boat, and TV series/superhero films/anime), "
       "such as an intriguing 'what if' dilemma, travel & hotels, future technology, cultural curiosity, or an everyday life situation, "
       "and ask ONE clear open-ended question to invite the student to speak.";
 
