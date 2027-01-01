@@ -2,13 +2,22 @@
 
 Deník změn od nejnovější. Návod a otevřené body jsou ve [`vyvoj.md`](vyvoj.md), sem patří, co se měnilo a proč. Starší oddíly popisují stav v době zápisu a můžou zmiňovat kód, který už neexistuje. Názvy psané kurzívou (*Kontrola změn*, *Ruční test na zařízení*…) jsou oddíly návodu, ten byl do 1. 1. 2027 v `README.md`.
 
+## README pro návštěvníky a návod v docs/vyvoj.md (1. 1. 2027)
+
+Logika aplikace se nezměnila. Analýza je čistá a všech 907 testů prošlo před úpravami i po nich.
+
+- **README představuje aplikaci** lidem, kteří repozitář otevřou na GitHubu: co umí, jak jde hlas do Gemini a zpět, co bylo nejtěžší a jak ji spustit s vlastním klíčem. Má nejvýš 80 řádků. Tabulka pro tři snímky obrazovky je zatím zakomentovaná.
+- **Návod pro vývoj a otevřené body se celé přesunuly** do `docs/vyvoj.md`. Oddíly mají stejné názvy a body stejná čísla.
+- **Jména a příklady v promptech, testech, komentářích a v tomhle deníku jsou vymyšlené.** Pravidla v promptech zůstala. Test promptů proti Gemini neběžel, takže vliv nových příkladů na model není změřený.
+- **Obsah lekcí do repozitáře nepatří**, protože je veřejný. Pravidlo je v `CLAUDE.md`. Databázi z telefonu a zálohy aplikace git ignoruje (`*.sqlite*`).
+
 ## Dril: tutor ví, jaké věty zadal, a nezvládnuté se vrací (30. 12. 2026)
 
 Dril posílal modelu jen poslední zprávu, takže tutor opravoval překlad, aniž věděl, jakou větu sám zadal. Nový Dril je vyzkoušený se skutečným modelem, na hlavním 3.5 Flash-Lite i na záložním 3.1 Flash-Lite (výsledky níž). Obrazovka prošla v emulátoru s kopií databáze z telefonu a s napodobeným modelem, ještě před úpravami, které ze zkoušek vyšly. Převod databáze na schéma 8 prošel na téže kopii. Na telefonu úprava není. Testů je 907.
 
 - **Model dostane celou konverzaci** (`history` v `GeminiBatchClient.sendMessage`) a v pokynech očíslovaný seznam vět s tím, jak která dopadla. Chybí v ní jen anglická řešení, která si k novým větám napsal (`DrillReply.forModel`), protože podle nich odmítal jiné správné překlady.
 - **Nejdřív posoudí, pak odpoví.** Model ke každému překladu opíše, co student napsal, najde k němu větu, pojmenuje chybu a rozhodne (`right`, `typo`, `wrong`). Teprve potom píše text pro studenta (`getDrillReplySchema`).
-- **Procvičuje se jeden druh chyby**, stejný jako gramatický cíl lekce s kartičkami: nejčastější za posledních 5 lekcí. V databázi z 26. 12. to jsou předložky (4 chyby, čas slovesa 3).
+- **Procvičuje se jeden druh chyby**, stejný jako gramatický cíl lekce s kartičkami: nejčastější za posledních 5 lekcí.
 - **Každé kolo vychází z jedné chyby studenta** (náhodně z osmi posledních toho druhu). Tutor na ní vysvětlí jedno pravidlo a nové věty procvičují právě to.
 - **Nezvládnutá věta se vrátí za dva dny** a pak znovu, dokud ji student nepřeloží správně. Kolo má tři věty, z minula nejvýš dvě. U tématu, které si student vybere, se vrací jen věty k němu.
 - **Věty se neopakují.** Tabulka `drill_history` drží i zvládnuté a posledních 30 dostane model, aby je nezadal znovu.
@@ -23,7 +32,7 @@ Zkoušky proběhly se skutečným kódem Drilu nad kopií databáze z telefonu a
 - **Chybné překlady teď poznají oba modely.** Před úpravou pokynů 3.5 jednou uznal „I was on a concert“ a 3.1 tutéž větu v textu opravil, ale zapsal ji jako správnou. Psaly totiž nejdřív odpověď a až po ní `true` nebo `false`. Od změny pořadí poznal každý z nich všech 24 chybných překladů, z toho 5 ve větách, podle kterých se pokyny neladily.
 - **Jiný správný překlad někdy odmítnou.** Dokud měl model v konverzaci svoje řešení, neuznal ani „The train departs“ místo „leaves“. Bez něj uznal každý 10 z 12 správných překladů. Zbylé dva odmítly oba, protože znějí jinak než právě vysvětlené pravidlo: „Petr is in a meeting.“ (výklad „at a meeting“) a „We go swimming often.“ (výklad o příslovci před slovesem). Viz `vyvoj.md`, otevřený bod 18.
 - **Přeházené pořadí vět.** Když student přeložil nejdřív třetí a pak první větu, 3.5 jednou zapsal výsledky k jiným větám. Číslo věty proto vybírá, až když překlad opíše. Od té doby oba modely přiřadily správně všechny takové zprávy (3.5 šest, 3.1 pět), i „tu třetí nevím“ uprostřed. V textu ale „první věta“ někdy znamená první ve zprávě a někdy první v zadání.
-- **Nové věty byly napoprvé slabé.** Model skoro opisoval chyby studenta a ve výkladu míchal víc pravidel, proto teď kolo vychází z jedné chyby a u každé věty píše nejdřív anglické řešení, pak české zadání. Seznam známých slovíček z pokynů zmizel, vznikaly kvůli němu věty jako „Momentálně stážista pracuje na běžeckém pásu.“ Bez něj sedělo k vysvětlenému pravidlu všech 36 vět z 12 kol.
+- **Nové věty byly napoprvé slabé.** Model skoro opisoval chyby studenta a ve výkladu míchal víc pravidel, proto teď kolo vychází z jedné chyby a u každé věty píše nejdřív anglické řešení, pak české zadání. Seznam známých slovíček z pokynů zmizel, vznikaly kvůli němu věty, které nedávaly smysl. Bez něj sedělo k vysvětlenému pravidlu všech 36 vět z 12 kol.
 - **Další kolo hned po překladech** funguje na obou modelech, staré výsledky neopakují. Když 3.5 na zadání kola neodpověděl (třikrát po sobě chyba 503), věty přišly s další zprávou studenta.
 - **Odpověď trvala většinou do 3 s**, nejdéle 10 s. Selhalo 18 ze 104 dotazů na 3.5 a 12 ze 77 na 3.1 (chyba 503 nebo vypršel limit), v aplikaci pak odpoví další model z řady.
 - **3.8 Flash byl přetížený.** Všech 9 dotazů selhalo, srovnání kvality proto chybí.
