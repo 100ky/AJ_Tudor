@@ -20,23 +20,25 @@ Hovor i data na snímcích jsou ukázkové.
 - **Kartičky.** Vznikají z chyb a z výrazů, na které jste se v hovoru zeptali. Odpovídáte hlasem, nebo písemně, a co vám nejde, vrací se častěji.
 - **Dril a pokrok.** Dril zadává věty k překladu podle vaší nejčastější chyby v gramatice a nezvládnuté vrátí za dva dny. Pokrok ukazuje, co se zlepšuje a na čem pracovat.
 
-## Jak jde hlas do Gemini a zpět
-
-```mermaid
-flowchart LR
-    mic["Mikrofon<br>16 kHz"] --> vad["Detekce řeči<br>v telefonu"]
-    vad -->|řeč studenta| tutor["Gemini Live<br>hlasový tutor"]
-    vad -->|stejný zvuk| caption["Gemini Live<br>průběžný přepis"]
-    tutor -->|hlas, 24 kHz| speaker["Reproduktor"]
-    tutor -->|text tutora| screen["Obrazovka"]
-    caption -->|text studenta| screen
-```
-
 ## Co bylo nejtěžší
 
 1. **Poznat, kdy student domluvil.** Detekce řeči na serveru je vypnutá. Začátek a konec řeči hlídá aplikace podle hlasitosti a přizpůsobuje se šumu v místnosti. Hlas kratší než 0,7 s nejdřív ověří přepisem, aby tutor neodpovídal na zakašlání. ([kód](lib/services/agents/voice_tutor/speech_activity_detector.dart))
 2. **Udržet hovor při výpadku spojení.** Server posílá token, se kterým nové spojení naváže tam, kde staré skončilo. Když ho odmítne, tutor dostane shrnutí hovoru a pokračuje podle něj. ([kód](lib/services/gemini/live_session_continuity.dart))
 3. **Přetížené modely a denní limity.** Rozbor, překlad i přepis mají každý svou řadu modelů Gemini. Když jeden neodpoví, zkusí se další. Model s vyčerpaným denním limitem se vynechá, dokud se limit neobnoví. ([kód](lib/services/gemini/model_waterfall.dart))
+
+## Jak jde hlas do Gemini a zpět
+
+```mermaid
+%%{init: {"layout": "dagre", "flowchart": {"nodeSpacing": 20, "rankSpacing": 30, "diagramPadding": 8}}}%%
+flowchart TB
+    %% Delší šipka k reproduktoru drží vpravo dole volné místo, GitHub tam kreslí svoje tlačítka.
+    mic["Mikrofon<br>16 kHz"] --> vad["Detekce řeči<br>v telefonu"]
+    vad -->|řeč studenta| tutor["Gemini Live<br>hlasový tutor"]
+    vad -->|stejný zvuk| caption["Gemini Live<br>průběžný přepis"]
+    tutor ----->|hlas, 24 kHz| speaker["Reproduktor"]
+    tutor -->|text tutora| screen["Obrazovka"]
+    caption -->|text studenta| screen
+```
 
 ## Technologie
 
