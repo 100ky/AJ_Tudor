@@ -6,10 +6,11 @@ Deník změn od nejnovější. Návod a otevřené body jsou ve [`vyvoj.md`](vyv
 
 Logika aplikace se nezměnila. Analýza je čistá a všech 907 testů prošlo před úpravami i po nich.
 
-- **README představuje aplikaci** lidem, kteří repozitář otevřou na GitHubu: co umí, jak jde hlas do Gemini a zpět, co bylo nejtěžší a jak ji spustit s vlastním klíčem. Má nejvýš 80 řádků. Tabulka pro tři snímky obrazovky je zatím zakomentovaná.
+- **README představuje aplikaci** lidem, kteří repozitář otevřou na GitHubu: co umí, jak jde hlas do Gemini a zpět, co bylo nejtěžší a jak ji spustit s vlastním klíčem. Má nejvýš 80 řádků. Tři snímky obrazovky (`docs/screenshots/`) jsou z emulátoru, hovor i data na nich jsou vymyšlené.
 - **Návod pro vývoj a otevřené body se celé přesunuly** do `docs/vyvoj.md`. Oddíly mají stejné názvy a body stejná čísla.
 - **Jména a příklady v promptech, testech, komentářích a v tomhle deníku jsou vymyšlené.** Pravidla v promptech zůstala. Test promptů proti Gemini neběžel, takže vliv nových příkladů na model není změřený.
 - **Obsah lekcí do repozitáře nepatří**, protože je veřejný. Pravidlo je v `CLAUDE.md`. Databázi z telefonu a zálohy aplikace git ignoruje (`*.sqlite*`).
+- **Větev `refactor/structure` je sloučená do `main` a zrušená.** Kontrola na GitHubu na `main` prošla, otevřený bod 4 (CI) je tím hotový. Jeho číslo převzaly Drobnosti (dřív bod 5), ostatní čísla platí dál.
 
 ## Dril: tutor ví, jaké věty zadal, a nezvládnuté se vrací (30. 12. 2026)
 

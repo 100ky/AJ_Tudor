@@ -6,11 +6,11 @@ Aplikace pro Android, ve které si anglicky povídáte s hlasovým tutorem: opra
 
 **In English:** AJ Tudor is an Android app that helps Czech speakers practise spoken English. You talk to an AI voice tutor, and it explains your mistakes in Czech and turns them into flashcards. It is built with Flutter and the Gemini Live API and runs with your own API key.
 
-<!-- Snímky obrazovky: až budou v docs/screenshots/, smažte tento řádek a řádek s koncem komentáře pod tabulkou.
 | Hovor | Kartičky | Pokrok |
 |:---:|:---:|:---:|
 | <img src="docs/screenshots/hovor.png" width="240" alt="Hovor s tutorem"> | <img src="docs/screenshots/karticky.png" width="240" alt="Opakování kartiček"> | <img src="docs/screenshots/pokrok.png" width="240" alt="Přehled pokroku"> |
--->
+
+Hovor i data na snímcích jsou ukázkové.
 
 ## Co umí
 
