@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// Pravidla struktury z README (oddíl „Pravidla struktury“) jako test, aby je nebylo
+/// Pravidla struktury z docs/vyvoj.md (oddíl „Pravidla struktury“) jako test, aby je nebylo
 /// potřeba před každým commitem pouštět ručně.
 void main() {
   /// Vrstvy od nejnižší po nejvyšší. Soubor smí importovat jen svou vrstvu a nižší.
@@ -11,7 +11,7 @@ void main() {
   /// Nejvyšší délka souboru v `lib/` (řádky).
   const maxLines = 600;
 
-  /// Soubory, které limit překračují s vědomím (README, „Otevřené body“). Nový soubor
+  /// Soubory, které limit překračují s vědomím (docs/vyvoj.md, „Otevřené body“). Nový soubor
   /// sem nepatří: rozdělte ho. Když se některý z nich zkrátí pod limit, ze seznamu ho smažte.
   const knownOversized = {
     'services/prompt/system_prompt_builder.dart': 'výjimka z pravidla: texty promptů',

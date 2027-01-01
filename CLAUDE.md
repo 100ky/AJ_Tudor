@@ -1,6 +1,6 @@
 # AJ Tudor – poznámky pro Claude
 
-Struktura projektu, pravidla a kontrola změn jsou v `README.md`, testy v `test/README.md`. Zápisy o změnách a rozborech lekcí patří do `docs/historie.md` (nejnovější nahoře), do `README.md` jen návod a otevřené body.
+Struktura projektu, pravidla, kontrola změn a otevřené body jsou v `docs/vyvoj.md`, testy v `test/README.md`. Zápisy o změnách a rozborech lekcí patří do `docs/historie.md` (nejnovější nahoře). `README.md` je krátké představení pro návštěvníky GitHubu (česky, nejvýš 80 řádků), podrobnosti do něj nepatří. Když se změní něco, co v něm stojí, oprav ho.
 
 Repozitář je veřejný. Do dokumentace, komentářů, testů, promptů ani do zpráv commitů nepatří, o čem student v lekci mluvil (jména, práce, domov, záliby) ani jak dobře anglicky umí. Piš jen, co bylo v aplikaci špatně a jak se to opravilo, příklady si vymysli. Skutečné repliky smí být jen v `tool/prompt_eval/private/`, kterou git ignoruje.
 

@@ -126,7 +126,7 @@ test/
 │   └── prompt_eval/
 │       ├── checks_test.dart                              # Automatické kontroly testu promptu tutora (otázky, opravy, odbočení, opakování, zadání kartičky česky)
 │       └── common_test.dart                              # Limit požadavků testu promptu, modely rozhodčího a vyčerpaný denní limit
-├── architecture_test.dart                                # Pravidla struktury z README: směr závislostí, umístění testů, délka souborů, názvy modelů na jednom místě, jediná místa s Dio, klíč mimo adresu, prompty bez Flutteru
+├── architecture_test.dart                                # Pravidla struktury z docs/vyvoj.md: směr závislostí, umístění testů, délka souborů, názvy modelů na jednom místě, jediná místa s Dio, klíč mimo adresu, prompty bez Flutteru
 └── README.md                                             # Tento průvodce testováním
 ```
 

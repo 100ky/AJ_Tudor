@@ -1,6 +1,6 @@
 # Historie úprav
 
-Deník změn od nejnovější. Návod a otevřené body jsou v [`README.md`](../README.md), sem patří, co se měnilo a proč. Starší oddíly popisují stav v době zápisu a můžou zmiňovat kód, který už neexistuje.
+Deník změn od nejnovější. Návod a otevřené body jsou ve [`vyvoj.md`](vyvoj.md), sem patří, co se měnilo a proč. Starší oddíly popisují stav v době zápisu a můžou zmiňovat kód, který už neexistuje. Názvy psané kurzívou (*Kontrola změn*, *Ruční test na zařízení*…) jsou oddíly návodu, ten byl do 1. 1. 2027 v `README.md`.
 
 ## Dril: tutor ví, jaké věty zadal, a nezvládnuté se vrací (30. 12. 2026)
 
@@ -21,7 +21,7 @@ Dril posílal modelu jen poslední zprávu, takže tutor opravoval překlad, ani
 Zkoušky proběhly se skutečným kódem Drilu nad kopií databáze z telefonu a pokyny se mezi nimi upravovaly. Celkem to bylo 104 dotazů na 3.5 Flash-Lite, 77 na 3.1 Flash-Lite a 9 na 3.8 Flash.
 
 - **Chybné překlady teď poznají oba modely.** Před úpravou pokynů 3.5 jednou uznal „I was on a concert“ a 3.1 tutéž větu v textu opravil, ale zapsal ji jako správnou. Psaly totiž nejdřív odpověď a až po ní `true` nebo `false`. Od změny pořadí poznal každý z nich všech 24 chybných překladů, z toho 5 ve větách, podle kterých se pokyny neladily.
-- **Jiný správný překlad někdy odmítnou.** Dokud měl model v konverzaci svoje řešení, neuznal ani „The train departs“ místo „leaves“. Bez něj uznal každý 10 z 12 správných překladů. Zbylé dva odmítly oba, protože znějí jinak než právě vysvětlené pravidlo: „Petr is in a meeting.“ (výklad „at a meeting“) a „We go swimming often.“ (výklad o příslovci před slovesem). Viz README, otevřený bod 18.
+- **Jiný správný překlad někdy odmítnou.** Dokud měl model v konverzaci svoje řešení, neuznal ani „The train departs“ místo „leaves“. Bez něj uznal každý 10 z 12 správných překladů. Zbylé dva odmítly oba, protože znějí jinak než právě vysvětlené pravidlo: „Petr is in a meeting.“ (výklad „at a meeting“) a „We go swimming often.“ (výklad o příslovci před slovesem). Viz `vyvoj.md`, otevřený bod 18.
 - **Přeházené pořadí vět.** Když student přeložil nejdřív třetí a pak první větu, 3.5 jednou zapsal výsledky k jiným větám. Číslo věty proto vybírá, až když překlad opíše. Od té doby oba modely přiřadily správně všechny takové zprávy (3.5 šest, 3.1 pět), i „tu třetí nevím“ uprostřed. V textu ale „první věta“ někdy znamená první ve zprávě a někdy první v zadání.
 - **Nové věty byly napoprvé slabé.** Model skoro opisoval chyby studenta a ve výkladu míchal víc pravidel, proto teď kolo vychází z jedné chyby a u každé věty píše nejdřív anglické řešení, pak české zadání. Seznam známých slovíček z pokynů zmizel, vznikaly kvůli němu věty jako „Momentálně stážista pracuje na běžeckém pásu.“ Bez něj sedělo k vysvětlenému pravidlu všech 36 vět z 12 kol.
 - **Další kolo hned po překladech** funguje na obou modelech, staré výsledky neopakují. Když 3.5 na zadání kola neodpověděl (třikrát po sobě chyba 503), věty přišly s další zprávou studenta.
@@ -45,7 +45,7 @@ Tutor znal ze zprávy jen titulek a krátké shrnutí, takže na podrobnosti neu
 - **Kartičky v telefonu jsou kratší.** 60 z 91 má místo útržku věty výraz jako ze slovníku („záleží na → depends on“ je teď „záležet na → depend on“). Věta, vysvětlivka i postup učení zůstaly. U několika kartiček se proto vysvětlivka týká věty, a ne slova (u „garden“ je poznámka k „didn't go“).
 - **Po druhém „nevím“ jen jeden úkol.** Tutor řekl celou větu k zopakování a v tomtéž tahu zadal další kartičku. Pravidlo to teď výslovně zakazuje. S prvním zněním („Tím tah skončí“) skončila jedna odpověď ze dvou uprostřed věty, se současným byly tři ze tří celé.
 - **Tutor studentovi tyká.** V úvodu lekce mu vykal ve dvou zkouškách ze tří a dřív i v lekcích 10, 15 a 18. Úvod lekce má teď v promptu doslovné znění, protože obecný pokyn „tykej“ sám nestačil.
-- **Hledání na internetu nejde.** Google ho na bezplatném klíči nepovolí ani v hovoru, ani běžnému modelu (README, otevřený bod 15). Na otázku, kde leží Vánoční ostrov, ale tutor teď odpoví bez vymlouvání.
+- **Hledání na internetu nejde.** Google ho na bezplatném klíči nepovolí ani v hovoru, ani běžnému modelu (`vyvoj.md`, otevřený bod 15). Na otázku, kde leží Vánoční ostrov, ale tutor teď odpoví bez vymlouvání.
 - **Téma z minulých lekcí je konkrétní.** Telefon připravil dvě témata o určité věci z lekcí 1. 12. a 18. 12., ne o celé oblasti.
 - **Dvě odchylky zůstávají.** V pokecu po lekci tutor jednou „opravil“ větu, která byla správně, a k tématu z minulé lekce položil otázku o 17 slovech.
 - **Test promptu** dovolí na konci lekce nabídku pokecu i první otázku v jednom tahu.
@@ -61,7 +61,7 @@ Nahlášené potíže: tutor řekl, že nemá přístup k internetu, hovor po p�
 - **Výraz se pozná i v jiném tvaru** (`english_word_forms.dart`). „It depends on the weather“ splní v hovoru „depend on“ a z věty s „flown“ se udělá mezera i na kartičce „fly“. Gramatická kartička platí dál jen doslova.
 - **Téma „Z minulých lekcí“ navazuje na konkrétní lekci.** Model dřív dostal jen názvy oblastí, takže vznikala obecná témata („Domácí práce a úklid“). Teď vybírá z lekcí za posledních 30 dní podle toho, co v nich student říkal (`PastLesson`). V nabídce je u tématu datum lekce a tutor v hovoru ví, na co navazuje.
 - **Nabídka se doplní hned po hovoru.** Náhradu za použité náhodné téma nebo zprávu připravila aplikace až po rozboru lekce, a když selhal, řádek „Ze zpráv“ zůstal prázdný. Teď na rozbor nečeká a po návratu do aplikace doplní, co chybí. Hlavička hovoru ukazuje téma, kterým hovor začal, i když se nabídka mezitím změní.
-- **Tutor se nevymlouvá na internet.** Ze zprávy zná jen titulek a krátké shrnutí a pravidlo „víš jen to, co je tady napsané“ vztáhl i na obecné otázky, třeba kde leží Vánoční ostrov. Podrobnosti události dál nevymýšlí, na obecné otázky ale odpoví. Hledat na webu neumí (README, otevřený bod 15).
+- **Tutor se nevymlouvá na internet.** Ze zprávy zná jen titulek a krátké shrnutí a pravidlo „víš jen to, co je tady napsané“ vztáhl i na obecné otázky, třeba kde leží Vánoční ostrov. Podrobnosti události dál nevymýšlí, na obecné otázky ale odpoví. Hledat na webu neumí (`vyvoj.md`, otevřený bod 15).
 - **Zpráva o konci času** už nepřeruší pokec, když tutor lekci uzavřel dřív.
 - **Rozbory lekcí 48 a 49** v telefonu čekají. Aplikace hned po hovoru přešla na pozadí, kde nemá síť. Dokončí se, až bude chvíli otevřená.
 - **Test promptu** pozná lekci, která nezadává česky nebo se ptá na zážitky, a má novou sadu `private/lesson_cases_v5.json` (13 případů).
@@ -396,7 +396,7 @@ Refaktoring proběhl ve větvi `refactor/structure` ve čtyřech fázích. Sché
 
 ### Otevřené body a doporučení (stav k 13. 12. 2026, před úklidem)
 
-Aktuální seznam je v README.
+Aktuální seznam je ve `vyvoj.md`.
 1. **Ruční test na zařízení** (oddíl *Kontrola změn*) projít před sloučením do `main`.
 2. **`voice_tutor_agent.dart` má k 14. 11. už 2216 řádků** (po opravách z 9.–10. 10. měl 1562). Dalším krokem je vyčlenit do `services/agents/voice_tutor/` spuštění a ukončení lekce (`startSession` má asi 200 řádků, `stopSession` asi 120) a zpracování zvuku z mikrofonu (`_handleIncomingAudioChunk`, `_processAudioChunkForVAD` a časovače, asi 190 řádků). Dělat to až po úspěšném ručním testu. Jde o řízení živého hovoru a reálný zvuk automatické testy nepokryjí.
 3. **Další soubory nad 600 řádků.** Rozdělit je, až se na nich bude pracovat:

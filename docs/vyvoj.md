@@ -1,6 +1,6 @@
-# 🇬🇧 AJ Tudor – Konverzační AI Tutor angličtiny
+# AJ Tudor – návod pro vývoj
 
-**AJ Tudor** je pokročilá mobilní aplikace ve **Flutteru** pro výuku a procvičování konverzační angličtiny v reálném čase. Využívá **Google Gemini Multimodal Live API** (WebSocket Audio-to-Audio streamování) a multi-agentní architekturu pro přirozený, plynulý hlasový dialog bez znatelné latence.
+Struktura a pravidla projektu, spuštění, cesta zvuku v hovoru, kontrola změn, ruční test na telefonu a otevřené body. Krátké představení aplikace je v [`README.md`](../README.md).
 
 ---
 
@@ -25,7 +25,7 @@
 | `test/` | Testy ve stejných složkách jako kód: `lib/X/y.dart` ověřuje `test/X/y_test.dart`. Do aplikace se nedostanou |
 | `android/` | Obal pro Android: oprávnění, ikona, sestavení |
 | `assets/` | Obrázky přibalené do aplikace |
-| `docs/` | Historie úprav a plán výuky |
+| `docs/` | Tento návod, historie úprav a plán výuky |
 | `tool/` | Test promptu tutora, spouští se ručně |
 
 Všechno ostatní (`build/`, `.dart_tool/`, `.idea/`…) vytváří sestavení a editory. Git to ignoruje a VS Code to podle `.vscode/settings.json` neukazuje. Místo po sestavení uvolní `flutter clean`, další sestavení pak trvá déle.
@@ -256,13 +256,13 @@ Automatické testy nepokryjí mikrofon, přehrávání zvuku ani skutečné vol�
 
 ## 📋 Otevřené body
 
-Historie úprav včetně hotových bodů a podrobností z rozborů lekcí je v [`docs/historie.md`](docs/historie.md), plán výuky v [`docs/plan-vyuky.md`](docs/plan-vyuky.md).
+Historie úprav včetně hotových bodů a podrobností z rozborů lekcí je v [`historie.md`](historie.md), plán výuky v [`plan-vyuky.md`](plan-vyuky.md).
 
 **Kód**
 1. **Rozdělit `voice_tutor_agent.dart` (přes 2300 řádků).** Hovor řídí tucet příznaků (`_activityOpen`, `_awaitingResponse`, `_reconnectPending`, `_openerDue`…) vedle stavu na displeji a velká část oprav jsou souběhy mezi nimi. Vytáhnout řízení tahů do stavového automatu v čistém Dartu (události dovnitř, akce ven, bez Riverpodu a bez hodin) a do `services/agents/voice_tutor/` vyčlenit spuštění a ukončení lekce a zpracování zvuku z mikrofonu. Log lekce obsahuje čas i všechny události, takže by šel převést na vstup automatu a nahlášená lekce by se stala regresním testem. Dělat až po úspěšném ručním testu.
 2. **Přechod na Flutter 3.50** (Dart 3.14). Material je v něm samostatný balíček `material_ui` a `package:flutter/material.dart`, který importuje asi 80 souborů, je zastaralý. Přepsat importy najednou s novým SDK, pak půjde `xml` 7.2 a zmizí `AppTheme._withAppFont`. Verzi Flutteru změnit i v CI.
 3. **Release build pro denní používání.** Log do souboru a řádky `[VAD]` a `[DEBUG]` jsou vázané na `kDebugMode`, proto na telefonu běží pomalejší ladicí verze. Log by šel zapínat nastavením a sdílet z detailu lekce.
-4. **CI** (`.github/workflows/ci.yml`): ověřit první běh na GitHubu.
+4. **CI** (`.github/workflows/ci.yml`): na GitHubu prošla na větvi `refactor/structure` (ověřeno 1. 1. 2027). Po sloučení ověřit běh na `main`, podle něj svítí odznak v `README.md`.
 5. **Drobnosti:** cooldown modelů nepřežije restart aplikace. Adresa spojení s Gemini Live má klíč v parametru `key=` (v logu je maskovaný), dokumentace neříká, jestli server přijme hlavičku.
 
 **Modely**
